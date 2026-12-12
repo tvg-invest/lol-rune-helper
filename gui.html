@@ -16,6 +16,7 @@
   h2 { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); margin: 0 0 12px; font-weight: 600; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 14px; }
   .muted { color: var(--muted); }
+  .small { font-size: 12px; }
   .status { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
   .dot.on { background: var(--green); box-shadow: 0 0 8px var(--green); }
@@ -304,6 +305,9 @@
   .moment .tt { font-weight: 600; color: var(--gold2); }
   .moment .in { margin-top: 3px; }
   .moment .in b { color: var(--green); }
+  .coach-call .ai-tag { color: var(--gold2); font-weight: 800; }
+  .ai-live { margin-top: 10px; }
+  .ai-live button { margin-right: 6px; }
   .ov-coach { font-weight: 700; color: var(--gold2); margin: 0 0 6px; font-size: 13px; }
   .ai-box { margin-top: 12px; }
   .ai-box input { width: 340px; max-width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; }
@@ -1776,12 +1780,29 @@ function profileCard(p) {
 const LIVE_COACH_WARN = 'Live-coachen giver direkte råd under kampen, fx "3 fjender er døde - tag Baron nu" og "Lavt liv - gå tilbage".\n\n' +
   'Riots regler for tredjepartsprogrammer forbyder programmer, der træffer beslutninger for spilleren under kampen ("dictate player decisions"). ' +
   'Det er din egen risiko - i værste fald kan Riot straffe kontoen.\n\nSlå live-coach til?';
+const AI_LIVE_WARN = (max) => 'AI live-coachen sender kampens tilstand (kun champions og tal - ingen spillernavne) til Claude hvert minut og ved store hændelser, ' +
+  'og læser ét råd højt, som en Challenger-spiller ville give det.\n\nDet koster penge på din Anthropic-konto: anslået 2-4 cent pr. råd (ikke målt endnu - det præcise beløb står i kortet), ' +
+  `og den stopper af sig selv ved $${max} pr. kamp.\n\nSlå AI live-coach til?`;
+function aiLiveLine(s) {
+  const a = s.aiLive;
+  if (!a) return null;
+  if (!a.key) return el('div', { class: 'muted small' }, 'AI live-coach: indsæt en API-nøgle under AI-coach i kampgennemgangen for at slå den til.');
+  return el('div', { class: 'ai-live' },
+    el('button', { onclick: () => { if (!a.on && !confirm(AI_LIVE_WARN(a.max))) return; post('/api/ai-live', { enabled: !a.on }); } },
+      a.on ? 'AI live-coach: til' : 'AI live-coach: fra'),
+    a.on ? el('span', { class: 'muted small' }, ` ${a.calls} kald · $${a.usd.toFixed(3)} i denne kamp (grænse $${a.max})`) : null,
+    a.capped ? el('span', { class: 'muted small' }, ' · grænsen er nået - kun de faste regler resten af kampen') : null,
+    a.error ? el('div', { class: 'muted small' }, `AI live-coach fejlede: ${a.error}`) : null);
+}
 function coachNowCard(s) {
   const c = s.coachCalls;
   if (!c) return null;
   return el('div', { class: 'card coach-now' }, el('h2', {}, 'Coach lige nu'),
-    c.length ? c.map((x, i) => el('div', { class: 'coach-call' + (i ? ' minor' : '') }, x.text))
-      : el('div', { class: 'muted' }, 'Intet at gøre anderledes lige nu - spil videre.'));
+    c.length ? c.map((x, i) => el('div', { class: 'coach-call' + (i ? ' minor' : '') + (x.key === 'ai' ? ' ai' : '') },
+      x.key === 'ai' ? el('span', { class: 'ai-tag' }, 'AI ') : null, x.text,
+      x.why ? el('div', { class: 'muted small' }, x.why) : null))
+      : el('div', { class: 'muted' }, 'Intet at gøre anderledes lige nu - spil videre.'),
+    aiLiveLine(s));
 }
 function toolbar(s, local) {
   if (!local) { const a = opggLink(s); return a ? el('div', { class: 'toolbar' }, a) : null; }

@@ -209,6 +209,88 @@ run(`app.cfg = { ...DEFAULT_CONFIG }; dd.items = {};
   res = await run('runAiCoach(__g)');
   assert(/ikke kunne læse/.test(res.error));
   assert.strictEqual(plain(run('__g.ai')).summary, 'Du døde til ganks i mid.', 'en fejl sletter ikke den gamle analyse');
+  // ---------- 4) Challenger-reglerne ----------
+  const jg = { position: 'JUNGLE', hasSmite: true, champ: { key: '64', name: 'Lee Sin' } };
+  const kill = (t, killer, victim, assisters = []) => ({ EventID: t, EventName: 'ChampionKill', EventTime: t, KillerName: killer, VictimName: victim, Assisters: assisters });
+  const withEv = (o, events) => { const l = L(o); l.events = events; return l; };
+  // Deres jungler set i top for 20 sek. siden (dræbte jeres top): mid er sikker.
+  c = calls(withEv({ gameTime: 400, enemies: { 2: jg }, allies: { 3: { position: 'TOP' } } }, [kill(380, 'CHAOS2', 'ORDER3')]));
+  assert(c.some((x) => x.text === 'Deres jungler var top for 20 sek. siden - du er sikker: pres din bølge'), JSON.stringify(c));
+  // Er du selv jungler: tag den anden side.
+  c = calls(withEv({ gameTime: 400, me: { position: 'JUNGLE', hasSmite: true }, enemies: { 2: jg }, allies: { 3: { position: 'TOP' } } }, [kill(380, 'CHAOS2', 'ORDER3')]));
+  assert(c.some((x) => x.text === 'Deres jungler er top - tag bot-siden og dragen'), JSON.stringify(c));
+  // Deres jungler er død.
+  c = calls(withEv({ gameTime: 400, enemies: { 2: { ...jg, isDead: true, respawn: 25 } } }, []));
+  assert(c.some((x) => x.text === 'Deres jungler er død - pres hårdt i din lane nu'), JSON.stringify(c));
+  // Ikke set efter første clear (3:20) - og ikke set i lang tid (5:00).
+  c = calls(withEv({ gameTime: 200, enemies: { 2: jg } }, []));
+  assert(c.some((x) => x.key === 'jgfirst'), JSON.stringify(c));
+  c = calls(withEv({ gameTime: 300, enemies: { 2: jg } }, []));
+  assert(c.some((x) => x.text === 'Deres jungler er ikke set i 3:30 - spil sikkert, og skub ikke uden ward'), JSON.stringify(c));
+  // Level 6 før modstanderen.
+  c = calls(withEv({ gameTime: 600, me: { level: 6 }, opp: { level: 5 } }, []));
+  assert(c.some((x) => x.text === 'Du har ult, Zed har ikke - søg all-in nu'), JSON.stringify(c));
+  c = calls(withEv({ gameTime: 600, me: { level: 5 }, opp: { level: 6 } }, []));
+  assert(c.some((x) => x.text === 'Zed har ult før dig - spil sikkert, til du er 6'), JSON.stringify(c));
+  // De tog Baron for lidt siden.
+  c = calls(withEv({ gameTime: 1500 }, [{ EventID: 1, EventName: 'BaronKill', EventTime: 1450, KillerName: 'CHAOS3' }]));
+  assert(c.some((x) => /^De har Baron - forsvar/.test(x.text)), JSON.stringify(c));
+  // Deres inhibitor (T2 = CHAOS) er nede.
+  c = calls(withEv({ gameTime: 1500 }, [{ EventID: 1, EventName: 'InhibKilled', EventTime: 1480, InhibKilled: 'Barracks_T2_R1', KillerName: 'Mig' }]));
+  assert(c.some((x) => /^Deres inhibitor er nede/.test(x.text)), JSON.stringify(c));
+  // Sjæl-point: I har 3 drager og den næste er snart oppe.
+  { const l = withEv({ gameTime: 1300 }, []); l.score = { ORDER: { dragons: 3 }, CHAOS: { dragons: 1 } }; l.objectives = [{ key: 'dragon', name: 'Drage', up: false, in: 50, at: 1350 }];
+    c = calls(l); assert(c.some((x) => /^I er på sjæl-point/.test(x.text)), JSON.stringify(c)); }
+  // Efter laning: I vinder 5 mod 5.
+  c = calls(withEv({ gameTime: 1300, objectives: [], allies: { 2: { itemGold: 7000 }, 3: { itemGold: 6000 } } }, []));
+  assert(c.some((x) => /^I vinder 5 mod 5 lige nu/.test(x.text)), JSON.stringify(c));
+  // Lige død til et gank fra deres jungler.
+  c = calls(withEv({ gameTime: 405, enemies: { 2: jg } }, [kill(400, 'CHAOS1', 'Mig', ['CHAOS2'])]));
+  assert(c.some((x) => x.text === 'Død til gank - næste gang: ward floden og skub kun, når du ved hvor deres jungler er'), JSON.stringify(c));
+  // Shutdown: en fjende med 3 kills i træk.
+  c = calls(withEv({ gameTime: 1300, objectives: [] }, [kill(1000, 'CHAOS4', 'ORDER2'), kill(1100, 'CHAOS4', 'ORDER3'), kill(1200, 'CHAOS4', 'ORDER5')]));
+  assert(c.some((x) => /^CHAOS-champ4 har 3 kills i træk/.test(x.text)), JSON.stringify(c));
+  // Lavt mana.
+  { const l = withEv({ gameTime: 600 }, []); l.mana = 0.1; c = calls(l); assert(c.some((x) => x.key === 'mana'), JSON.stringify(c)); }
+
+  // ---------- 5) AI live-coach (falsk klient) ----------
+  run('app.cfg.liveCoach = true; app.cfg.aiLiveCoach = true; app.cfg.aiLiveMaxUsd = 1; app.coach = null; app.live = null;');
+  reply = { stop_reason: 'end_turn', usage: { input_tokens: 3000, output_tokens: 500, cache_read_input_tokens: 1000 },
+    content: [{ type: 'text', text: JSON.stringify({ skip: false, say: 'Skub bølgen og gå hjem nu - drage om 90 sek.', why: 'Du har 1.300 g.', urgent: false }) }] };
+  sent = null;
+  const live1 = withEv({ gameTime: 700, enemies: { 2: jg } }, [kill(650, 'CHAOS2', 'ORDER3')]);
+  run('runLiveCoach')(live1);
+  await new Promise((r) => setTimeout(r, 20));
+  assert(sent, 'AI live-coachen kaldte Claude');
+  assert.strictEqual(sent.model, 'claude-opus-5-5');
+  assert.strictEqual(sent.fallbacks, 'default');
+  assert.strictEqual(sent.output_config.effort, 'low');
+  assert.strictEqual(sent.output_config.format.type, 'json_schema');
+  assert.deepStrictEqual(sent.cache_control, { type: 'ephemeral' });
+  const st = sent.messages[0].content;
+  assert(!/ORDER3#1|CHAOS2#1|Mig#1/.test(st), 'ingen spillernavne til Claude');
+  assert(/"jungerSidstSet":\{"champion":"Lee Sin"/.test(st), st.slice(0, 400));
+  assert.strictEqual(plain(run('app.coach.ai')).say, 'Skub bølgen og gå hjem nu - drage om 90 sek.');
+  assert.strictEqual(run('app.coach.calls').find((x) => x.key === 'ai').text, 'Skub bølgen og gå hjem nu - drage om 90 sek.');
+  assert.strictEqual(Math.round(run('app.coach.aiUsd') * 1e5) / 1e5, 0.0224, '3k x $4 + 1k cache x $0,40 + 500 x $20 pr. million');
+  // Ikke igen med det samme (højst ét kald pr. 20 sek.).
+  sent = null;
+  run('runLiveCoach')(live1);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.strictEqual(sent, null);
+  // Beløbsgrænsen: ingen flere kald.
+  run('app.coach.aiAt = 0; app.cfg.aiLiveMaxUsd = 0.02;');
+  run('runLiveCoach')(live1);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.strictEqual(sent, null, 'stopper ved beløbsgrænsen');
+  assert.strictEqual(run('app.coach.aiCapped'), true);
+  // Slået fra: ingen kald.
+  run('app.cfg.aiLiveCoach = false; app.cfg.aiLiveMaxUsd = 1; app.coach.aiAt = 0;');
+  run('runLiveCoach')(live1);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.strictEqual(sent, null);
+  run('app.cfg.liveCoach = false; app.coach = null;');
+
   // Vinduet får aldrig nøglen.
   run('app.live = null; app.game = null;');
   const vm1 = JSON.stringify(run('viewModel()'));

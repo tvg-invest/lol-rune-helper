@@ -130,6 +130,25 @@ LIVE-COACH (VALGFRIT - SLÅET FRA SOM STANDARD - DIN EGEN RISIKO)
 overlayet: "3 fjender er døde - tag Baron nu", "Lavt liv - gå tilbage nu", "I er 2 færre -
 træk dig tilbage", "Drage om 1 minut - I er foran: saml jer ved dragen", "Zed er død - skub
 bølgen og slå på tårnet" og "Gå hjem og køb ...".
+Den tænker som en Challenger-spiller ud fra det spillet viser (TAB + kill-feedet):
+- Deres jungler: hvor han sidst blev set ("Deres jungler var top for 20 sek. siden - du er
+  sikker: pres din bølge"), når han er død, efter første clear og når han ikke er set længe.
+  Spillet giver ingen positioner, så "set" betyder ved et kill eller et objective.
+- Power spikes: level 2 og 6 før/efter din modstander og færdige items.
+- Baron/Elder, inhibitors, ydre tårne i din lane, sjæl-point (den 4. drage).
+- Hvem vinder en 5 mod 5 lige nu (items + levels), shutdowns, lavt mana.
+- Lige efter du dør: hvad du skal gøre anderledes ("Død til gank - ward floden ...").
+- Mens du er død: hvad du skal købe, og hvor du skal gå hen.
+
+AI LIVE-COACH (VALGFRIT - KOSTER PENGE)
+Med live-coachen slået til står "AI live-coach" i kortet "Coach lige nu". Den sender kampens
+tilstand (kun champions og tal - aldrig spillernavne) til Claude hvert minut og ved store
+hændelser (dødsfald, objectives, tårne), og Claude svarer med ét råd som en Challenger-
+spiller - fx bølge-styring og hvornår du skal gå hjem før et objective. Rådet læses højt og
+står i kortet med "AI" foran og en kort begrundelse.
+Det koster penge på din Anthropic-konto (anslået 2-4 cent pr. råd - ikke målt endnu; kortet
+viser det præcise beløb). Den stopper af sig selv ved "aiLiveMaxUsd" dollar pr. kamp
+(standard 1). Kræver samme API-nøgle som AI-coachen.
 VIGTIGT: Riots regler for tredjepartsprogrammer forbyder programmer, der træffer
 beslutninger for spilleren under kampen. Programmet spørger, før det slås til. Det er din
 egen risiko - i værste fald kan Riot straffe kontoen.
@@ -366,6 +385,9 @@ INDSTILLINGER (config.json ved siden af programmet)
   WebSocket-adgangskode; obsPort: standard 4455
 - recordGames: true = optag hele kampen med OBS (standard false)
 - liveCoach: true = direkte råd under kampen - mod Riots regler, din risiko (standard false)
+- aiLiveCoach: true = Claude giver også live-råd (koster penge, standard false)
+- aiLiveMaxUsd: højst så mange dollar til AI live-coach pr. kamp (standard 1)
+- aiLiveEverySec: sekunder mellem AI live-råd uden store hændelser (standard 60, mindst 30)
 - aiCoach: false = skjul AI-coachen; anthropicApiKey: din Anthropic API-nøgle (sættes i vinduet)
 - flashKey: "keep", "D" eller "F"
 - openWindow: false hvis browservinduet ikke skal åbne ved start
