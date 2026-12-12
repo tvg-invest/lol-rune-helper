@@ -1,5 +1,5 @@
 {
-  "main": "lol-helper.js",
+  "main": "dist/lol-helper.bundle.js",
   "output": "dist/sea-prep.blob",
   "disableExperimentalSEAWarning": true,
   "useCodeCache": false,

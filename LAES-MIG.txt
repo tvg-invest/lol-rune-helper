@@ -105,6 +105,35 @@ et klip ca. 3 sekunder efter. Efter kampen står klippene under "Dine dødsfald 
 kampgennemgangen med tid og drabsmand - klik "Afspil" eller "Åbn fil". Kører OBS ikke,
 står der én linje om det i vinduet (ingen fejlbeskeder i spillet).
 
+OPTAG HELE KAMPEN OG SE DEN MED COACHING (VALGFRIT - SLÅET FRA SOM STANDARD)
+Kræver OBS sat op som ovenfor (trin 1, 2, 4 og 5 - replay bufferen er ikke nødvendig).
+Vælg optageformat "MP4" eller "Hybrid MP4" (OBS: Indstillinger -> Output -> Optagelse),
+så videoen kan afspilles i vinduet. Klik "Optag kampe: fra" øverst i vinduet, så der står
+"Optag kampe: til". Programmet starter optagelsen, når kampen starter, og stopper den, når
+kampen er slut (en optagelse du selv har startet i OBS, rører programmet ikke).
+Efter kampen står videoen øverst i kampgennemgangen med en tidslinje: røde markører er
+dine dødsfald, grønne/grå er objectives (jeres/deres), guld er AI-coachens råd. Klik på en
+markør eller et råd for at springe derhen. "Pause ved hvert råd" stopper videoen ved hvert
+råd, så du kan læse det. En kamp på 30 min fylder typisk 1-3 GB.
+
+AI-COACH (CLAUDE) - KOSTER PENGE PR. ANALYSE
+Under kampgennemgangen: "Analysér kampen med AI-coach". Claude gennemgår kampens tal og
+giver et resumé, 3 ting at træne og 5-10 øjeblikke med "hvad skete" og "gør i stedet" -
+vist på optagelsens tidslinje (eller med "Se det"-knapper uden optagelse).
+Kræver en API-nøgle fra https://console.anthropic.com (betales pr. brug, anslået 5-20
+cent pr. kamp - den præcise pris står efter hver analyse). Indsæt nøglen i vinduet første
+gang. Den gemmes kun i config.json på din computer. Der sendes kun kampens tal og
+champions - aldrig spillernavne.
+
+LIVE-COACH (VALGFRIT - SLÅET FRA SOM STANDARD - DIN EGEN RISIKO)
+"Live-coach" øverst i vinduet giver direkte råd under kampen, i stemmen og i vinduet/
+overlayet: "3 fjender er døde - tag Baron nu", "Lavt liv - gå tilbage nu", "I er 2 færre -
+træk dig tilbage", "Drage om 1 minut - I er foran: saml jer ved dragen", "Zed er død - skub
+bølgen og slå på tårnet" og "Gå hjem og køb ...".
+VIGTIGT: Riots regler for tredjepartsprogrammer forbyder programmer, der træffer
+beslutninger for spilleren under kampen. Programmet spørger, før det slås til. Det er din
+egen risiko - i værste fald kan Riot straffe kontoen.
+
 OPDATERINGER
 Når en ny version er udgivet, viser vinduet "Ny version ... - Opdater nu". Et klik henter
 den, tjekker at filen er den rigtige, udskifter programmet og genstarter. Starter den nye
@@ -335,6 +364,9 @@ INDSTILLINGER (config.json ved siden af programmet)
 - replayJump: sættes af knappen "Slå replay-spring til/fra" - ret den ikke selv
 - obsClips: true = video af dine dødsfald med OBS (standard false); obsPassword: OBS'
   WebSocket-adgangskode; obsPort: standard 4455
+- recordGames: true = optag hele kampen med OBS (standard false)
+- liveCoach: true = direkte råd under kampen - mod Riots regler, din risiko (standard false)
+- aiCoach: false = skjul AI-coachen; anthropicApiKey: din Anthropic API-nøgle (sættes i vinduet)
 - flashKey: "keep", "D" eller "F"
 - openWindow: false hvis browservinduet ikke skal åbne ved start
 - remoteAccess: true = vinduet kan åbnes fra telefonen (via Tailscale)

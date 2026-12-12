@@ -1,0 +1,8 @@
+{
+  "name": "lol-rune-helper",
+  "private": true,
+  "description": "Kun til AI-coachen (Claude). Pakkes ind i programfilen af scripts/build.sh (esbuild).",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0"
+  }
+}

@@ -45,6 +45,16 @@ const DEFAULT_CONFIG = {
   obsClips: false,        // video af dine dødsfald via OBS' replay buffer (OBS 28+ med WebSocket slået til)
   obsPassword: '',        // OBS WebSocket-adgangskode (logges aldrig)
   obsPort: 4455,
+  // Optag hele kampen med OBS: optagelsen startes når kampen starter og stoppes når den slutter. Afspilles i
+  // kampgennemgangen med markører og AI-coachens råd på tidslinjen.
+  recordGames: false,
+  // Live-coach: direkte råd under kampen ("3 fjender er døde - tag Baron nu", "Lavt liv - gå tilbage"). OBS: Riots regler
+  // for tredjepartsprogrammer forbyder programmer der "dictate player decisions" under kampen - din egen risiko.
+  liveCoach: false,
+  // AI-coach (Claude) i kampgennemgangen: analyserer kampens data, når du klikker. Kræver en Anthropic API-nøgle
+  // (anthropicApiKey eller miljøvariablen ANTHROPIC_API_KEY) og koster penge pr. analyse (anslået 5-20 cent - den præcise pris vises efter analysen).
+  aiCoach: true,
+  anthropicApiKey: '',    // logges aldrig og sendes aldrig til vinduet
   // "Se det i replayet": hop til øjeblikket i League's eget replay. Kræver EnableReplayApi=1 i League's game.cfg,
   // som programmet KUN sætter når du slår "Replay-spring" til i vinduet (med backup - samme knap slår det fra igen).
   replayJump: false,
@@ -2370,7 +2380,7 @@ const HISTORY_FILE = process.env.LOL_HELPER_HISTORY || path.join(APP_DIR, 'histo
 const srGames = () => history.games.filter((g) => !g.gameMode || ['CLASSIC', 'SWIFTPLAY'].includes(g.gameMode));
 const history = (() => {
   try {
-    const { games, recent, pendingClips, clipDir } = JSON.parse(fs.readFileSync(HISTORY_FILE, 'utf8').replace(/^﻿/, ''));
+    const { games, recent, pendingClips, clipDir, pendingRecording } = JSON.parse(fs.readFileSync(HISTORY_FILE, 'utf8').replace(/^﻿/, ''));
     // Spring ødelagte/håndredigerede poster over i stedet for at fejle senere.
     return {
       games: Array.isArray(games) ? games.filter((g) => g && typeof g === 'object' && g.champion) : [],
@@ -2380,9 +2390,11 @@ const history = (() => {
       pendingClips: Array.isArray(pendingClips) ? pendingClips.filter((p) => p && typeof p.file === 'string' && typeof p.t === 'number' && typeof p.at === 'number') : [],
       // OBS' optagemappe (GetRecordDirectory), husket til at finde klip efter en genstart.
       clipDir: typeof clipDir === 'string' && clipDir ? clipDir : null,
+      // OBS-optagelse programmet har startet i en kamp der kører (så en genstart midt i kampen stadig stopper den).
+      pendingRecording: pendingRecording && typeof pendingRecording.startedAt === 'number' ? pendingRecording : null,
     };
   } catch {
-    return { games: [], recent: [], pendingClips: [], clipDir: null };
+    return { games: [], recent: [], pendingClips: [], clipDir: null, pendingRecording: null };
   }
 })();
 
@@ -2391,6 +2403,9 @@ function trackGame(data, L) {
   const t = L.gameTime;
   if (!app.game || app.game.championKey !== L.me.champ?.key) {
     app.game = { championKey: L.me.champ?.key, seen: new Map(), adapted: new Set(), buys: [], lastItems: [...L.me.itemIds], result: null, deaths: [], events: new Set() };
+    // Programmet blev genstartet midt i en kamp, det selv optog: fortsæt med samme optagelse (stoppes ved kampens slut).
+    const pr = history.pendingRecording;
+    if (pr && pr.champ === L.me.champ?.key && Date.now() - pr.startedAt < RECORDING_MAX_MS) app.game.rec = { startedAt: pr.startedAt, t0: pr.t0 };
   }
   const g = app.game;
   // Dine dødsfald fra kill-feedet: hvem, med hvor mange hjælpere, og styrkeforholdet mod drabsmanden.
@@ -2502,6 +2517,9 @@ function finishGame() {
   const plan = app.plan;
   app.game = null;
   clearPick();
+  // Stop optagelsen FØR forbindelsen til OBS lukkes (obsCloseSoon venter 20 sek.).
+  const rec = g?.rec && !g.rec.external ? g.rec : null;
+  const recording = rec ? obsStopRecording() : null;
   obsCloseSoon();
   if (!g?.last || g.last.gameTime < 300) return; // remakes og afbrudte kampe tæller ikke
   if (['PRACTICETOOL', 'TUTORIAL'].includes(g.gameMode)) return log('Træningskamp - gemmes ikke i historikken.');
@@ -2549,6 +2567,13 @@ function finishGame() {
   if (g.oppKey) summary.oppChampionId = Number(g.oppKey);
   if (g.jgKey) summary.enemyJunglerId = Number(g.jgKey);
   g.summary = summary;
+  // Optagelsen: filen kendes først, når OBS har stoppet den. t0 = kamptid ved videoens start (videoens sekund s = kamptid t0 + s).
+  if (recording) recording.then((file) => {
+    if (!file) return;
+    summary.recording = { file, t0: rec.t0, startedAt: rec.startedAt };
+    saveHistory();
+    broadcast();
+  });
   history.games.unshift(summary);
   history.games.length = Math.min(history.games.length, 100);
   saveHistory();
@@ -2942,7 +2967,7 @@ const firstBuys = (g) => (g.buys || []).slice(0, 4).map((b) => ({ id: b.id, t: M
 function reviewView() {
   if (!app.cfg.matchReview) return null;
   const all = srGames();
-  const games = all.slice(0, 15).filter((g) => g.review || gameClips(g).length);
+  const games = all.slice(0, 15).filter((g) => g.review || g.recording || gameClips(g).length);
   return games.slice(0, 10).map((g) => {
     const r = g.review?.v >= REVIEW_MIN ? g.review : null;
     const item = (id) => ({ id, name: itemName(id), icon: dd.items[id]?.icon });
@@ -2977,7 +3002,15 @@ function reviewView() {
         items: firstBuys(g).map((x) => ({ ...item(x.id), t: x.t })),
         climb: app.cfg.climbCheck ? safeView(() => gameLeaks(g)) : null,
         coach: app.cfg.coach ? safeView(() => coachGame(g)) : null,
+        // Markører på optagelsens tidslinje.
+        objectives: (r.objectives || []).map((o) => ({ t: o.t, k: o.k, mine: o.mine })),
       } : null,
+      // Optagelse af hele kampen (OBS). t0 = kamptid ved videoens start.
+      recording: typeof g.recording?.file === 'string' ? { file: g.recording.file, name: path.basename(g.recording.file),
+        t0: Number(g.recording.t0) || 0, exists: fs.existsSync(g.recording.file) } : null,
+      ai: g.ai || null,
+      aiKey: aiKeyOf(g),
+      aiJob: aiJobs.get(aiKeyOf(g)) || null,
       // Klip der ikke hører til et dødsfald i gennemgangen (eller kampe uden gennemgang) - de andre står ved dødsfaldet.
       // Klip uden kendt dødsfald (t = null, est = anslået kamptid) står her som "Andre klip fra kampen".
       clips: gameClips(g).filter((c) => !(r && c.t != null && r.deaths.some((x) => Math.abs(x.t - c.t) <= CLIP_MATCH_SEC)))
@@ -3790,6 +3823,9 @@ function coachPick(position, championId) {
 const OBS_CLIP_DELAY = 3000; // vent 3 sek. efter dødsfaldet, så selve dødsfaldet er med i klippet
 const obs = { ws: null, ready: false, prepared: false, status: null, nextTry: 0, pending: new Map(), seq: 0, lastPath: null, closeTimer: null };
 const obsUrl = () => process.env.LOL_HELPER_OBS || `ws://127.0.0.1:${Number(app.cfg.obsPort) || 4455}`;
+// OBS bruges til klip af dødsfald (replay buffer) og/eller optagelse af hele kampen.
+const obsWanted = () => Boolean(app.cfg.obsClips || app.cfg.recordGames);
+const RECORDING_MAX_MS = 2 * 3600 * 1000; // en husket optagelse ældre end 2 timer hører ikke til kampen der kører
 
 function setObsStatus(text) {
   if (obs.status === text) return;
@@ -3798,7 +3834,7 @@ function setObsStatus(text) {
 }
 
 function obsConnect() {
-  if (!app.cfg.obsClips || obs.ws || Date.now() < obs.nextTry) return;
+  if (!obsWanted() || obs.ws || Date.now() < obs.nextTry) return;
   clearTimeout(obs.closeTimer);
   obs.nextTry = Date.now() + 60000; // højst ét forsøg i minuttet, og kun én statuslinje
   if (typeof WebSocket !== 'function') { setObsStatus('OBS-klip: denne version af programmet mangler WebSocket.'); return; }
@@ -3814,7 +3850,7 @@ function obsConnect() {
     obs.prepared = false;
     for (const p of obs.pending.values()) p.reject(new Error('OBS-forbindelsen lukkede'));
     obs.pending.clear();
-    if (!app.cfg.obsClips) return;
+    if (!obsWanted()) return;
     if (e?.code === 4009) setObsStatus('OBS afviste adgangskoden - tjek "obsPassword" i config.json.');
     else if (!was) setObsStatus(`OBS svarer ikke (${obsUrl()}) - start OBS og slå WebSocket-serveren til. Prøver igen om lidt.`);
     else setObsStatus('Forbindelsen til OBS blev afbrudt - prøver igen om lidt.');
@@ -3860,19 +3896,73 @@ function obsRequest(requestType, requestData) {
 // Start replay bufferen hvis den ikke kører, og husk det sidst gemte klip (så et nyt kan kendes).
 async function obsPrepare() {
   obs.prepared = true;
-  try {
-    const st = await obsRequest('GetReplayBufferStatus');
-    if (!st.outputActive) {
-      await obsRequest('StartReplayBuffer');
-      log('OBS: replay buffer startet.');
+  const doing = [];
+  let failed = null;
+  if (app.cfg.obsClips) {
+    try {
+      const st = await obsRequest('GetReplayBufferStatus');
+      if (!st.outputActive) {
+        await obsRequest('StartReplayBuffer');
+        log('OBS: replay buffer startet.');
+      }
+      try { obs.lastPath = (await obsRequest('GetLastReplayBufferReplay')).savedReplayPath || null; } catch {}
+      doing.push('dine dødsfald gemmes som klip');
+    } catch (e) {
+      failed = `OBS: replay bufferen kunne ikke startes (${e.message}) - slå den til i OBS: Indstillinger -> Output -> Replay Buffer.`;
     }
-  } catch (e) {
-    setObsStatus(`OBS: replay bufferen kunne ikke startes (${e.message}) - slå den til i OBS: Indstillinger -> Output -> Replay Buffer.`);
-    return;
   }
-  try { obs.lastPath = (await obsRequest('GetLastReplayBufferReplay')).savedReplayPath || null; } catch {}
+  if (app.cfg.recordGames) {
+    const r = await obsStartRecording();
+    if (r === true) doing.push('kampen optages');
+    else if (r) failed = failed ? `${failed} ${r}` : r;
+  }
   await obsRememberDir().catch(() => {});
-  setObsStatus('OBS forbundet - dine dødsfald gemmes som klip.');
+  setObsStatus(failed || `OBS forbundet - ${doing.join(' og ')}.`);
+}
+
+// ---------- Optag hele kampen (kun med recordGames: true) ----------
+// StartRecord når kampen kører, StopRecord når den er slut (finishGame). Startede du selv optagelsen i OBS, røres den ikke.
+// t0 = kamptid i det øjeblik optagelsen startede, så videoens sekund s svarer til kamptid t0 + s (+/- ca. 1 sek.).
+// Returnerer true (optager), eller en tekst om hvorfor ikke.
+async function obsStartRecording() {
+  const g = app.game;
+  if (!g || !app.live) return 'OBS: ingen kamp at optage.';
+  if (g.rec) return g.rec.external ? 'OBS optog allerede, da kampen startede - programmet starter og stopper ikke din egen optagelse.' : true;
+  try {
+    const st = await obsRequest('GetRecordStatus');
+    if (st.outputActive) {
+      g.rec = { external: true };
+      return 'OBS optog allerede, da kampen startede - programmet starter og stopper ikke din egen optagelse.';
+    }
+    await obsRequest('StartRecord');
+    const L = app.live;
+    const t0 = L ? L.gameTime + Math.max(0, Date.now() - (app.liveAt || Date.now())) / 1000 : 0;
+    g.rec = { startedAt: Date.now(), t0: Math.round(t0 * 10) / 10 };
+    history.pendingRecording = { ...g.rec, champ: g.championKey };
+    saveHistory();
+    log(`OBS: optager kampen (fra ${mmss(t0)}).`);
+    return true;
+  } catch (e) {
+    return `OBS: optagelsen kunne ikke startes (${e.message}).`;
+  }
+}
+
+// Optager programmet kampen lige nu? (Så forbindelsen til OBS ikke lukkes før optagelsen er stoppet.)
+const obsRecordingNow = () => Boolean(app.game?.rec && !app.game.rec.external);
+
+// Returnerer stien til den færdige fil (eller null).
+async function obsStopRecording() {
+  history.pendingRecording = null;
+  saveHistory();
+  try {
+    const r = await obsRequest('StopRecord');
+    const file = typeof r.outputPath === 'string' && r.outputPath ? r.outputPath : null;
+    log(file ? `OBS: optagelsen er gemt (${path.basename(file)}).` : 'OBS: optagelsen er stoppet.');
+    return file;
+  } catch (e) {
+    log(`OBS: optagelsen kunne ikke stoppes (${e.message}) - stop den selv i OBS.`);
+    return null;
+  }
 }
 
 function obsClipDeath(g, death) {
@@ -3930,7 +4020,8 @@ function obsCloseSoon() {
 // til kampen) og kun fra deres egen mappe.
 function allowedClip(p) {
   if (typeof p !== 'string' || !p) return null;
-  const clips = history.games.flatMap((g) => gameClips(g).map((c) => c.file));
+  // Klip + optagelser af hele kampe (recording.file - kun dem programmet selv har startet i OBS).
+  const clips = history.games.flatMap((g) => [...gameClips(g).map((c) => c.file), ...(typeof g.recording?.file === 'string' ? [g.recording.file] : [])]);
   const dirs = new Set(clips.map((c) => path.resolve(path.dirname(c))));
   const want = path.resolve(p);
   if (!clips.some((c) => path.resolve(c) === want) || !dirs.has(path.dirname(want))) return null;
@@ -4722,7 +4813,7 @@ function poolPick(championId, position) {
 
 // ---------- Opdateringer ----------
 
-const VERSION = '1.26.0';
+const VERSION = '1.27.0';
 const UPDATE_URL = process.env.LOL_HELPER_UPDATE_URL || 'https://api.github.com/repos/tvg-invest/lol-rune-helper/releases/latest';
 const UPDATE_ASSET = { win32: 'LoL-Rune-Helper.exe', darwin: 'LoL-Rune-Helper-mac' }[process.platform];
 
@@ -5176,7 +5267,10 @@ function analyzeLive(data, build) {
   inventory.starter = starterAdvice(itemBuild, plan, me, gold, data.gameData?.gameTime || 0, mapNumber);
   // Objective-timere kun på Summoner's Rift (map 11).
   const objectives = mapNumber === 11 ? objectiveTimers(data.events?.Events, data.gameData?.gameTime || 0, score) : null;
-  return { me, allies, enemies, gold, gameTime: data.gameData?.gameTime || 0, gameMode: data.gameData?.gameMode, score, enemy, advice, matchup, skill, inventory, objectives };
+  // Dit eget liv (activePlayer.championStats) - til live-coachens "gå tilbage".
+  const cs = data.activePlayer?.championStats;
+  const hp = cs && cs.maxHealth > 0 && typeof cs.currentHealth === 'number' ? Math.max(0, Math.min(1, cs.currentHealth / cs.maxHealth)) : null;
+  return { me, allies, enemies, gold, hp, gameTime: data.gameData?.gameTime || 0, gameMode: data.gameData?.gameMode, score, enemy, advice, matchup, skill, inventory, objectives };
 }
 
 // 2-3 forslag fra championens egen item-pulje, scoret efter popularitet + modstandernes faktiske builds.
@@ -5522,7 +5616,9 @@ function announce(L) {
   const newAfford = afford.filter((id) => !v.afford.has(id));
   // Kun det vigtigste forslag (de står i prioriteret rækkefølge) - kort besked midt i en kamp.
   // Blev beskeden ikke sagt (samme slags for nylig), prøves den igen næste gang.
-  if (newAfford.length && say('afford', `Råd til ${itemName(newAfford[0])}`)) newAfford.forEach((id) => v.afford.add(id));
+  // Med live-coachen som en direkte besked (du har allerede guldet - tiden i basen er det eneste der koster).
+  const affordText = (id) => (app.cfg.liveCoach && !L.me.isDead ? `Gå hjem og køb ${itemName(id)}` : `Råd til ${itemName(id)}`);
+  if (newAfford.length && say('afford', affordText(newAfford[0]))) newAfford.forEach((id) => v.afford.add(id));
   announceObjectives(L, say);
   // Dit eget level 6 (egen tilstand - tilladt). Evelynn får også camouflage.
   let level6 = false;
@@ -5565,6 +5661,7 @@ async function updateLive(data) {
   }
   const first = !app.live;
   app.live = analyzeLive(data, app.liveBuild.build);
+  app.liveAt = Date.now(); // hvornår kamptiden i app.live blev målt (optagelsens t0)
   if (app.live) {
     trackGame(data, app.live);
     const opp = app.live.matchup?.player;
@@ -5573,10 +5670,10 @@ async function updateLive(data) {
     trackOpponent(app.live, data.events?.Events);
     announce(app.live);
     // Nye funktioner fejler stille - de må aldrig stoppe live-løkken.
-    for (const fn of [ensureScout, updateEnemyJungleLive, winconsFromLive, ensurePlayerEstimate]) {
+    for (const fn of [ensureScout, updateEnemyJungleLive, winconsFromLive, ensurePlayerEstimate, runLiveCoach]) {
       try { fn(app.live); } catch {}
     }
-    if (app.cfg.obsClips) {
+    if (obsWanted()) {
       obsConnect();
       if (obs.ready && !obs.prepared) obsPrepare().catch(() => {}); // forbindelsen fandtes allerede (fx fra "Find klip")
     }
@@ -5619,12 +5716,259 @@ async function liveLoop() {
       app.liveBuild = null;
       app.voice = null;
       app.starterAnnounced = false;
+      app.coach = null;
       app.objSpoken = null;
       log('Kampen er slut.');
       finishGame();
       broadcast();
     }
     await sleep(wait);
+  }
+}
+
+// ---------- Live-coach (kun med liveCoach: true) ----------
+// Direkte råd under kampen, ud fra det du også kan se på TAB og kill-feedet: hvem der er døde, dit liv, guld,
+// objective-timere og din lane. Slået fra som standard: Riots regler for tredjepartsprogrammer forbyder programmer der
+// træffer beslutninger for spilleren under kampen ("dictate player decisions") - slås kun til på brugerens eget valg.
+const COACH_LOW_HP = 0.25;          // under 25 % liv: gå tilbage
+const COACH_DOWN_SEC = 8;           // en død spiller tæller kun med, hvis der er mindst 8 sek. til respawn
+const COACH_TEAM_LEAD = 1500;       // holdets item-guld foran/bagud før objective-rådet skifter
+const COACH_LANE_END = 14 * 60;     // laning-fasen (som PHASES)
+const COACH_SAY_GAP = 6000;         // mindst 6 sek. mellem to coach-beskeder
+// Hvor længe samme slags råd ikke siges igen (sek.).
+const COACH_REPEAT = { lowhp: 25, ace: 40, numbers: 30, down: 30, oppdead: 45, obj: 600, lead: 150, behind: 240, fed: 600 };
+const objThe = (o) => (o.name.toLowerCase() === 'drage' ? 'dragen' : o.name);
+
+// Råd lige nu, vigtigste først: { key, id, text, prio }. id = hvad der tæller som "samme råd".
+function liveCoachCalls(L) {
+  if (!L || L.gameTime < 90) return [];
+  const calls = [];
+  const add = (key, text, prio, id = key) => calls.push({ key, id, text, prio });
+  const me = L.me;
+  const down = (list) => list.filter((p) => p.isDead && p.respawn >= COACH_DOWN_SEC).length;
+  const enemiesDown = down(L.enemies);
+  const alliesDown = down(L.allies);
+  const objs = L.objectives || [];
+  const sr = Boolean(L.objectives); // objective-timere findes kun på Summoner's Rift
+  const ready = objs.filter((o) => o.up || o.in <= 15);
+  const target = ready.find((o) => o.key === 'baron') || ready.find((o) => o.key === 'dragon') || ready[0] || null;
+  const name = (p) => p?.champ?.name || p?.name || '?';
+
+  if (!me.isDead && L.hp != null && L.hp < COACH_LOW_HP) add('lowhp', 'Lavt liv - gå tilbage nu', 100);
+  // Antal: døde modstandere giver et vindue - døde holdkammerater betyder at du skal væk.
+  if (L.enemies.length >= 5 && enemiesDown === L.enemies.length) {
+    add('ace', target ? `Ace - tag ${objThe(target)} og gå mod deres base` : 'Ace - gå mod deres base og tag tårne nu', 95);
+  } else if (enemiesDown >= 2 && enemiesDown > alliesDown) {
+    if (target) add('numbers', `${enemiesDown} fjender er døde - tag ${objThe(target)} nu`, 90, `numbers:${target.key}`);
+    else if (sr) add('numbers', `${enemiesDown} fjender er døde - pres et tårn nu`, 80);
+  } else if (!me.isDead && alliesDown >= 2 && alliesDown > enemiesDown) {
+    add('down', `I er ${alliesDown - enemiesDown} færre - træk dig tilbage og tag ingen kamp`, 85);
+  }
+  // Objective om ca. 1 minut: hvad holdet skal gøre, ud fra holdets item-guld.
+  const soon = objs.find((o) => !o.up && o.in <= 60 && o.in > 35 && ['dragon', 'baron', 'herald', 'grubs'].includes(o.key));
+  if (soon && !me.isDead) {
+    const diff = L.allies.reduce((s, p) => s + p.itemGold, 0) - L.enemies.reduce((s, p) => s + p.itemGold, 0);
+    const text = diff >= COACH_TEAM_LEAD ? `${soon.name} om 1 minut - I er foran: skub din bølge og saml jer ved ${objThe(soon)}`
+      : diff <= -COACH_TEAM_LEAD ? `${soon.name} om 1 minut - I er bagud: giv den, hvis de står klar, og tag tårne i den anden side`
+      : `${soon.name} om 1 minut - skub din bølge og gå mod ${objThe(soon)} nu`;
+    add('obj', text, 75, `obj:${soon.key}@${soon.at}`);
+  }
+  // Laning: din lane-modstander er død, du er foran eller bagud.
+  const opp = L.matchup?.player;
+  const jungle = me.position === 'JUNGLE' || (!me.position && me.hasSmite);
+  if (opp && !jungle && !me.isDead && L.gameTime < COACH_LANE_END) {
+    if (opp.isDead && opp.respawn >= 10) add('oppdead', `${name(opp)} er død - skub bølgen og slå på tårnet`, 70, `oppdead:${Math.round((L.gameTime + opp.respawn) / 5)}`);
+    else {
+      const bal = balanceOf(me, opp, name(opp));
+      if (bal.side === 'opp') add('behind', `Du er bagud mod ${name(opp)} - farm under tårnet og kæmp ikke uden din jungler`, 40);
+    }
+  }
+  const lead = leadAdvice(L, objs);
+  if (lead && !me.isDead) add('lead', lead.short, 50);
+  // En fed modstander: kæmp kun mod ham med holdet.
+  const fed = L.enemy?.fed?.[0];
+  if (fed && !me.isDead) add('fed', `${name(fed)} er fed - kæmp kun mod ${name(fed)} sammen med holdet`, 45, `fed:${name(fed)}`);
+  return calls.sort((a, b) => b.prio - a.prio);
+}
+
+// Kaldes fra live-løkken: gem rådene til vinduet og sig det vigtigste nye højt (hvis stemmen er slået til).
+function runLiveCoach(L) {
+  if (!app.cfg.liveCoach) { app.coach = null; return; }
+  const c = app.coach || (app.coach = { calls: [], said: new Map(), lastSay: 0 });
+  c.calls = liveCoachCalls(L);
+  if (!app.cfg.voice || Date.now() - c.lastSay < COACH_SAY_GAP) return;
+  const now = Date.now();
+  const fresh = c.calls.find((x) => now - (c.said.get(x.id) || -Infinity) > (COACH_REPEAT[x.key] || 60) * 1000
+    && now - (c.said.get(x.key) || -Infinity) > (COACH_REPEAT[x.key] || 60) * 1000);
+  if (!fresh) return;
+  if (speak(`coach-${fresh.key}`, fresh.text)) {
+    c.said.set(fresh.id, now);
+    c.said.set(fresh.key, now);
+    c.lastSay = now;
+  }
+}
+
+// ---------- AI-coach (Claude) ----------
+// Kun når du klikker "AI-coach" i kampgennemgangen, og kun med en API-nøgle. Sender kampens tal (gennemgangen fra
+// klientens timeline + dine køb) til Claude og får 5-10 øjeblikke med tidspunkt, hvad der skete og hvad du skal gøre i
+// stedet. Ingen navne på andre spillere sendes - kun champions. Svaret gemmes i history.json (ai).
+const AI_MODEL = 'claude-opus-5-5';
+const AI_PRICE = { input: 4, output: 20 }; // USD pr. million tokens (Claude Opus 5.5) - til "kostede ca."
+const AI_MAX_MOMENTS = 12;
+const AI_KINDS = ['death', 'objective', 'laning', 'rotation', 'items', 'teamfight', 'vision', 'other'];
+const AI_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['summary', 'focus', 'moments'],
+  properties: {
+    summary: { type: 'string', description: '2-4 sætninger om kampen som helhed.' },
+    focus: { type: 'array', items: { type: 'string' }, description: 'De 3 vigtigste ting at træne i de næste kampe.' },
+    moments: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['t', 'kind', 'title', 'happened', 'instead'],
+        properties: {
+          t: { type: 'integer', description: 'Kamptid i sekunder for øjeblikket (fra dataene).' },
+          kind: { type: 'string', enum: AI_KINDS },
+          title: { type: 'string', description: 'Kort overskrift, højst 8 ord.' },
+          happened: { type: 'string', description: 'Hvad der skete, 1-2 sætninger.' },
+          instead: { type: 'string', description: 'Hvad spilleren konkret skal gøre i stedet næste gang, 1-2 sætninger.' },
+        },
+      },
+    },
+  },
+};
+const AI_SYSTEM = [
+  'Du er en erfaren League of Legends-coach. Du får data fra én kamp, spilleren selv har spillet, og skal give en kampgennemgang på dansk.',
+  'Dataene kommer fra League-klientens timeline (én position pr. minut, kills, objectives og bygninger med tidspunkt) og fra programmets live-data (spillerens egne køb).',
+  'Der er ingen data om wards pr. tidspunkt, abilities, summoner spells eller hvor fjenderne stod mellem minutterne. Påstå aldrig noget dataene ikke viser. Når du udleder noget (fx at et dødsfald sandsynligvis var et gank), så sig at det er sandsynligt.',
+  'Vælg 5-10 øjeblikke der betød mest for kampen, i tidsorden. Hvert øjeblik skal have et tidspunkt t (sekunder kamptid) fra dataene, så spilleren kan se det i optagelsen.',
+  '"happened" beskriver hvad der skete. "instead" er en direkte, konkret handling til næste gang (fx "Ward fjendens raptors ved 6:00 og stå i bølgens side mod mid"). Ingen generelle råd som "spil bedre".',
+  'Skriv kort og direkte, du-form, ægte æ/ø/å og ingen lang tankestreg.',
+].join('\n');
+
+const aiJobs = new Map(); // kampens nøgle -> { step, error, at }
+// Udskiftes i testene (falsk klient). SDK'en pakkes ind i programfilen af scripts/build.sh (esbuild).
+let makeAiClient = () => {
+  const mod = require('@anthropic-ai/sdk');
+  const Anthropic = mod.default || mod;
+  const key = String(app.cfg.anthropicApiKey || '').trim();
+  return { Anthropic, client: key ? new Anthropic({ apiKey: key }) : new Anthropic() };
+};
+const aiKeyAvailable = () => Boolean(String(app.cfg.anthropicApiKey || '').trim() || process.env.ANTHROPIC_API_KEY);
+const aiKeyOf = (g) => (g.gameId ? `id:${g.gameId}` : `d:${g.date}`);
+
+// Kampens tal til Claude: kun champions, aldrig spillernavne.
+function aiGameData(g) {
+  const r = g.review?.v >= REVIEW_MIN ? g.review : null;
+  if (!r) return null;
+  const champ = (id) => (id ? dd.champions[id]?.name || String(id) : null);
+  const zone = (p) => (p ? `${laneAt(p[0], p[1]) || 'Jungle'}, ${(r.side === 'RED' ? p[0] + p[1] > MAP_SIZE : p[0] + p[1] < MAP_SIZE) ? 'egen' : 'fjendens'} halvdel` : null);
+  const st = r.stats || {};
+  return {
+    champion: g.champion,
+    rolle: g.position || null,
+    resultat: g.result || null,
+    varighed: mmss(durOf(g) || 0),
+    side: r.side,
+    kda: `${g.kills}/${g.deaths}/${g.assists}`,
+    killParticipation: st.teamKills ? Math.round(((st.kills || 0) + (st.assists || 0)) / st.teamKills * 100) / 100 : null,
+    csPrMin: g.csPerMin ?? null,
+    laneModstander: champ(r.opp),
+    fjendensJungler: champ(r.jg),
+    matchupWinRate: g.matchup?.winRate ?? null,
+    vision: { score: st.vision, wardsPlaced: st.wardsPlaced, wardsKilled: st.wardsKilled, controlWards: st.controlWards },
+    skade: { champions: st.damage, taarne: st.turretDamage, objectives: st.objectiveDamage },
+    vedMinut: r.at, // cs, oppCs, guld- og XP-forskel mod lane-modstanderen ved 10 og 15 min
+    guldModLaneModstanderPrMinut: r.gold, // [minut, din guld minus hans]
+    holdetsGuldforskelPrMinut: r.team,    // [minut, jeres guld minus deres]
+    csPrMinutSamlet: r.csm,                // index = minut
+    dinPositionPrMinut: (r.path || []).map((p, i) => ({ minut: i + 1, sted: zone(p) })),
+    doedsfald: (r.deaths || []).map((d) => ({
+      t: d.t, tid: mmss(d.t), draebtAf: champ(d.killer), hvem: d.by, fjenderOmDrabet: d.n, sted: d.zone,
+      egenHalvdel: d.own, level: d.lvl, doedISek: d.dead, aleneISidelane: d.alone ?? null,
+    })),
+    objectives: (r.objectives || []).map((o) => ({ t: o.t, tid: mmss(o.t), type: o.k, jeres: o.mine, duVarDoed: o.dead,
+      duVarTaet: o.near ?? null, jeresTaet: o.al ?? null, deresTaet: o.en ?? null })),
+    ganks: (r.ganks || []).map((x) => ({ t: x.t, tid: mmss(x.t), lane: x.lane, kill: x.kill, offer: champ(x.victim), doedeBagefter: x.died })),
+    roams: (r.roams || []).map((x) => ({ t: x.t, tid: mmss(x.t), lane: x.lane, kill: x.kill })),
+    koeb: (g.buys || []).map((b) => ({ t: b.t, tid: mmss(b.t), item: itemName(b.id) })),
+    items: (g.items || []).map(itemName),
+    wincon: g.wincon || null,
+    programmetsLektioner: g.lessons || [],
+  };
+}
+
+async function runAiCoach(g) {
+  const key = aiKeyOf(g);
+  const data = aiGameData(g);
+  if (!data) return { ok: false, error: 'Kampen har ingen gennemgang endnu (timeline fra klienten).' };
+  if (!aiKeyAvailable()) return { ok: false, error: 'Mangler en Anthropic API-nøgle - indsæt den under AI-coach.' };
+  if (aiJobs.get(key)?.step) return { ok: false, error: 'AI-coachen arbejder allerede på kampen.' };
+  aiJobs.set(key, { step: 'Claude analyserer kampen...', at: Date.now() });
+  broadcast();
+  let Anthropic = null;
+  try {
+    const ai = makeAiClient();
+    Anthropic = ai.Anthropic;
+    const msg = await ai.client.beta.messages.create({
+      model: AI_MODEL,
+      max_tokens: 16000,
+      // Afviser Claude Opus 5.5 forespørgslen, kører API'et den igen på en fallback-model i samme kald.
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      thinking: { type: 'adaptive' },
+      output_config: { effort: 'high', format: { type: 'json_schema', schema: AI_SCHEMA } },
+      system: AI_SYSTEM,
+      messages: [{ role: 'user', content: `Kampdata (JSON):\n${JSON.stringify(data)}` }],
+    });
+    if (msg.stop_reason === 'refusal') throw new Error('Claude afviste at analysere kampen.');
+    if (msg.stop_reason === 'max_tokens') throw new Error('Svaret blev for langt og blev skåret af - prøv igen.');
+    const text = (msg.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
+    let out;
+    try { out = JSON.parse(text); } catch { throw new Error('Claude sendte et svar programmet ikke kunne læse.'); }
+    const dur = durOf(g) || Infinity;
+    const str = (x, n) => String(x || '').trim().slice(0, n);
+    const moments = (Array.isArray(out.moments) ? out.moments : [])
+      .filter((m) => m && Number.isFinite(Number(m.t)) && Number(m.t) >= 0 && Number(m.t) <= dur + 60)
+      .map((m) => ({ t: Math.round(Number(m.t)), kind: AI_KINDS.includes(m.kind) ? m.kind : 'other', title: str(m.title, 120), happened: str(m.happened, 600), instead: str(m.instead, 600) }))
+      .filter((m) => m.title && m.instead)
+      .sort((a, b) => a.t - b.t)
+      .slice(0, AI_MAX_MOMENTS);
+    if (!moments.length) throw new Error('Claude fandt ingen øjeblikke i kampen.');
+    const u = msg.usage || {};
+    const inTok = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
+    const outTok = u.output_tokens || 0;
+    g.ai = {
+      at: Date.now(),
+      model: msg.model || AI_MODEL,
+      summary: str(out.summary, 1200),
+      focus: (Array.isArray(out.focus) ? out.focus : []).map((x) => str(x, 300)).filter(Boolean).slice(0, 5),
+      moments,
+      tokens: { in: inTok, out: outTok },
+      usd: Math.round(((inTok * AI_PRICE.input + outTok * AI_PRICE.output) / 1e6) * 1000) / 1000,
+    };
+    saveHistory();
+    aiJobs.delete(key);
+    log(`AI-coach: ${g.champion} ${new Date(g.date).toLocaleDateString('da-DK')} - ${moments.length} øjeblikke (ca. $${g.ai.usd}).`);
+    broadcast();
+    return { ok: true };
+  } catch (e) {
+    const A = Anthropic;
+    const is = (cls) => Boolean(A && A[cls] && e instanceof A[cls]);
+    const error = is('AuthenticationError') ? 'API-nøglen blev afvist - tjek den under AI-coach.'
+      : is('PermissionDeniedError') ? 'API-nøglen har ikke adgang til Claude Opus 5.5.'
+      : is('RateLimitError') ? 'For mange forespørgsler lige nu - prøv igen om lidt.'
+      : is('BadRequestError') ? `Claude afviste forespørgslen: ${e.message}`
+      : is('APIConnectionError') ? 'Kunne ikke nå Claude - tjek internettet.'
+      : is('APIError') ? `Fejl fra Claude (${e.status}): ${e.message}`
+      : e.message;
+    aiJobs.set(key, { step: null, error, at: Date.now() });
+    log(`AI-coach fejlede: ${error}`);
+    broadcast();
+    return { ok: false, error };
   }
 }
 
@@ -5927,7 +6271,13 @@ function viewModel() {
     // Tilt-vagten også i champion select før du låser (draften).
     climbGuard: app.live || !app.cfg.climbCheck ? null : safeView(() => tiltGuard()),
     obsClips: Boolean(app.cfg.obsClips),
-    obs: app.cfg.obsClips ? { status: obs.status, ready: obs.ready } : null,
+    recordGames: Boolean(app.cfg.recordGames),
+    obs: obsWanted() ? { status: obs.status, ready: obs.ready } : null,
+    // Live-coachen: de vigtigste råd lige nu (kun under kampen og kun når den er slået til).
+    liveCoach: Boolean(app.cfg.liveCoach),
+    coachCalls: app.live && app.cfg.liveCoach ? (app.coach?.calls || []).slice(0, 3).map((c) => ({ key: c.key, text: c.text })) : null,
+    // AI-coachen: om der er en nøgle (selve nøglen sendes aldrig til vinduet) og prisen pr. million tokens.
+    ai: app.cfg.aiCoach ? { key: aiKeyAvailable(), model: AI_MODEL, price: AI_PRICE } : null,
     // "Se det i replayet": kun før/efter kampen.
     replay: app.live ? null : safeView(replayView),
     pool: app.live ? null : safeView(championPoolView),
@@ -6306,12 +6656,65 @@ async function handleRequest(req, res, html) {
       obs.nextTry = 0;
       if (app.live) obsConnect();
     } else {
-      obsClose();
-      obs.status = null;
+      if (!obsWanted() && !obsRecordingNow()) { obsClose(); obs.status = null; }
       log('OBS-klip slået fra.');
     }
     broadcast();
     return json(200, { ok: true, enabled: app.cfg.obsClips });
+  }
+  // Optag hele kampen med OBS. Slås det fra midt i en kamp, stoppes optagelsen stadig ved kampens slut.
+  if (req.method === 'POST' && req.url === '/api/record') {
+    if (!LOOPBACK.has(req.socket.remoteAddress)) return json(403, { error: 'Kun fra computeren selv' });
+    const { enabled } = await readBody(req);
+    app.cfg.recordGames = Boolean(enabled);
+    saveConfigValue('recordGames', app.cfg.recordGames);
+    if (app.cfg.recordGames) {
+      log('Optagelse af kampe slået til - OBS optager næste kamp (kræver OBS med WebSocket slået til).');
+      obs.nextTry = 0;
+      if (app.live) {
+        obsConnect();
+        if (obs.ready) obsStartRecording().then((r) => setObsStatus(r === true ? 'OBS forbundet - kampen optages.' : r)).catch(() => {});
+      }
+    } else {
+      if (!obsWanted() && !obsRecordingNow()) { obsClose(); obs.status = null; }
+      log(obsRecordingNow() ? 'Optagelse slået fra - den igangværende optagelse stoppes ved kampens slut.' : 'Optagelse af kampe slået fra.');
+    }
+    broadcast();
+    return json(200, { ok: true, enabled: app.cfg.recordGames });
+  }
+  // Live-coach (direkte råd under kampen). Vinduet spørger først, fordi det er mod Riots regler.
+  if (req.method === 'POST' && req.url === '/api/live-coach') {
+    const { enabled } = await readBody(req);
+    app.cfg.liveCoach = Boolean(enabled);
+    saveConfigValue('liveCoach', app.cfg.liveCoach);
+    if (!app.cfg.liveCoach) app.coach = null;
+    log(app.cfg.liveCoach ? 'Live-coach slået til (direkte råd under kampen).' : 'Live-coach slået fra.');
+    broadcast();
+    return json(200, { ok: true, enabled: app.cfg.liveCoach });
+  }
+  // AI-coachens API-nøgle: gemmes i config.json, logges aldrig og sendes aldrig tilbage til vinduet.
+  if (req.method === 'POST' && req.url === '/api/ai-key') {
+    if (!LOOPBACK.has(req.socket.remoteAddress)) return json(403, { error: 'Kun fra computeren selv' });
+    const key = String((await readBody(req)).key || '').trim();
+    if (key.length > 300 || /\s/.test(key)) return json(400, { error: 'Det ligner ikke en API-nøgle' });
+    app.cfg.anthropicApiKey = key;
+    saveConfigValue('anthropicApiKey', key);
+    log(key ? 'AI-coach: API-nøgle gemt.' : 'AI-coach: API-nøgle fjernet.');
+    broadcast();
+    return json(200, { ok: true });
+  }
+  // Kør AI-coachen på en kamp (koster penge - kun på dit klik og kun fra computeren selv). Svaret kommer via /events.
+  if (req.method === 'POST' && req.url === '/api/ai-coach') {
+    if (!LOOPBACK.has(req.socket.remoteAddress)) return json(403, { error: 'Kun fra computeren selv' });
+    if (!app.cfg.aiCoach) return json(400, { error: 'AI-coachen er slået fra (aiCoach)' });
+    const { key } = await readBody(req);
+    const g = history.games.find((x) => aiKeyOf(x) === key);
+    if (!g) return json(404, { error: 'Kampen findes ikke' });
+    if (!aiGameData(g)) return json(409, { error: 'Kampen har ingen gennemgang endnu (timeline fra klienten).' });
+    if (!aiKeyAvailable()) return json(409, { error: 'Mangler en Anthropic API-nøgle - indsæt den under AI-coach.' });
+    if (aiJobs.get(key)?.step) return json(409, { error: 'AI-coachen arbejder allerede på kampen.' });
+    runAiCoach(g).catch(() => {});
+    return json(202, { ok: true });
   }
   // "Se det i replayet": kun fra computeren selv, kun dine egne kampe (fra history.json).
   if (req.method === 'POST' && req.url === '/api/replay') {

@@ -284,6 +284,29 @@
   .phone { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
   .phone .qr { background: #fff; padding: 8px; border-radius: 8px; }
   .phone a { color: var(--gold2); word-break: break-all; font-size: 12px; }
+  /* Live-coach, optagelse og AI-coach */
+  .coach-now { border-color: var(--gold); }
+  .coach-call { font-size: 18px; font-weight: 700; color: var(--gold2); }
+  .coach-call.minor { font-size: 14px; font-weight: 500; color: var(--text); margin-top: 4px; }
+  .rec { margin: 4px 0 12px; }
+  .rec video { display: block; width: 100%; border-radius: 8px; background: #000; }
+  .rec-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 13px; margin-top: 6px; }
+  .rec-track { position: relative; height: 22px; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; margin: 6px 0; }
+  .rec-track .m { position: absolute; top: 3px; width: 8px; height: 14px; margin-left: -4px; border-radius: 3px; cursor: pointer; border: 0; padding: 0; }
+  .rec-track .m.death { background: var(--red); }
+  .rec-track .m.obj-us { background: var(--green); }
+  .rec-track .m.obj-them { background: var(--muted); }
+  .rec-track .m.ai { background: var(--gold); top: -1px; height: 22px; width: 4px; margin-left: -2px; }
+  .rec-track .pos { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--gold2); pointer-events: none; }
+  .moment { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); margin-top: 6px; cursor: pointer; font-size: 13px; }
+  .moment:hover { border-color: var(--gold); }
+  .moment.active { border-color: var(--gold); background: var(--panel2); }
+  .moment .tt { font-weight: 600; color: var(--gold2); }
+  .moment .in { margin-top: 3px; }
+  .moment .in b { color: var(--green); }
+  .ov-coach { font-weight: 700; color: var(--gold2); margin: 0 0 6px; font-size: 13px; }
+  .ai-box { margin-top: 12px; }
+  .ai-box input { width: 340px; max-width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; }
 </style>
 </head>
 <body>
@@ -553,6 +576,7 @@ function reviewCard(s) {
     el('div', { class: 'plan-head' }, el('h2', { style: 'margin:0' }, 'Kampgennemgang'),
       list.length > 1 ? el('select', { style: 'margin-left:auto', onchange: (e) => { reviewIdx = Number(e.target.value); render(lastState); } },
         list.map((x, i) => el('option', i === reviewIdx ? { value: i, selected: 'selected' } : { value: i }, label(x)))) : el('span', { class: 'muted', style: 'margin-left:auto' }, label(g))),
+    recordingBlock(s, g),
     r ? [
       el('div', { class: 'review-top' },
         minimap(s, r),
@@ -576,6 +600,7 @@ function reviewCard(s) {
       r.team && r.team.length > 1 ? [el('div', { class: 'plan-sub' }, 'Holdets guldforskel pr. minut'), goldChart(r.team)] : null,
       r.items.length ? [el('div', { class: 'plan-sub' }, 'Dine første færdige items (fra live-data under kampen)'),
         el('div', { class: 'buys' }, r.items.map((it) => el('div', { class: 'buy' }, img(it.icon, it.name), clock(it.t))))] : null,
+      aiBlock(s, g),
       coachGameBlock(r.coach, s, g),
       climbGameBlock(r.climb),
     ] : el('div', { class: 'muted' }, g.outdated
@@ -586,6 +611,126 @@ function reviewCard(s) {
     replayJumpBox(s),
     findClipsBox(s),
     olderButton());
+}
+
+// ---------- Optagelse af hele kampen + AI-coachens råd på tidslinjen ----------
+// Videoens sekund s = kamptid t0 + s. Markører: dødsfald (rød), objectives (grøn = jeres, grå = deres), AI-råd (guld).
+// Øjeblikkene: AI-coachens, ellers dine dødsfald fra gennemgangen. Klik = spring til 5 sek. før.
+const rec = { file: null, time: 0, dur: 0, active: -1, lastT: null };
+const REC_LEAD = 5;
+const recVideo = () => document.getElementById('rec-video');
+function momentsOf(g) {
+  if (g.ai && g.ai.moments && g.ai.moments.length) return g.ai.moments.map((m) => ({ ...m, ai: true }));
+  const r = g.review;
+  return r ? r.deaths.map((d) => ({ t: d.t, title: `Død til ${d.killer || '?'}`, happened: deathText(d).replace(/^\d+:\d+ /, ''), instead: null })) : [];
+}
+function seekGame(g, t) {
+  const v = recVideo();
+  if (!v || !g.recording) return;
+  v.currentTime = Math.max(0, t - g.recording.t0 - REC_LEAD);
+  v.play().catch(() => {});
+}
+function activeMoment(ms, gameT) {
+  let k = -1;
+  ms.forEach((m, i) => { if (m.t - REC_LEAD <= gameT && gameT <= m.t + 25) k = i; });
+  return k;
+}
+function onRecTime(g) {
+  const v = recVideo();
+  if (!v) return;
+  const t = v.currentTime + g.recording.t0;
+  const ms = momentsOf(g);
+  // Pause ved hvert råd: når afspilningen passerer et øjeblik (ikke ved spring).
+  if (settings.recPause && rec.lastT != null && !v.paused && t - rec.lastT < 2) {
+    const hit = ms.find((m) => rec.lastT < m.t && m.t <= t);
+    if (hit) v.pause();
+  }
+  rec.lastT = t;
+  rec.time = v.currentTime;
+  const k = activeMoment(ms, t);
+  if (k !== rec.active || Math.abs((rec.shown || 0) - t) >= 1) { rec.active = k; rec.shown = t; render(lastState); }
+}
+function momentRow(s, g, m, i, video) {
+  return el('div', { class: 'moment' + (video && i === rec.active ? ' active' : ''), onclick: video ? () => seekGame(g, m.t) : null },
+    el('div', {}, el('span', { class: 'tt' }, `${clock(m.t)} ${m.title}`), !video ? replayBtn(s, g.replay, m.t) : null),
+    m.happened ? el('div', { class: 'muted' }, m.happened) : null,
+    m.instead ? el('div', { class: 'in' }, el('b', {}, 'Gør i stedet: '), m.instead) : null);
+}
+function recordingBlock(s, g) {
+  const R = g.recording;
+  if (!R) return null;
+  if (!isLocal()) return el('div', { class: 'muted', style: 'font-size:12px;margin:6px 0' }, 'Optagelsen kan kun ses på computeren selv.');
+  if (!R.exists) return el('div', { class: 'muted', style: 'font-size:12px;margin:6px 0' }, `Optagelsen ${R.name} findes ikke længere.`);
+  if (rec.file !== R.file) Object.assign(rec, { file: R.file, time: 0, dur: 0, active: -1, lastT: null });
+  const ms = momentsOf(g);
+  // Kun øjeblikke der er med i videoen (før optagelsen startede eller efter den sluttede: ingen markør).
+  const pos = (t) => { const x = rec.dur ? (t - R.t0) / rec.dur * 100 : null; return x == null || x < 0 || x > 100 ? null : x; };
+  const mark = (t, cls, title) => { const p = pos(t); return p == null ? null : el('button', { class: 'm ' + cls, style: `left:${p}%`, title: `${clock(t)} ${title}`, onclick: () => seekGame(g, t) }); };
+  const r = g.review;
+  return el('div', { class: 'rec' },
+    el('video', { id: 'rec-video', src: '/clip?f=' + encodeURIComponent(R.file), controls: 'controls', preload: 'metadata',
+      onloadedmetadata: (e) => { rec.dur = e.target.duration || 0; render(lastState); },
+      ontimeupdate: () => onRecTime(g),
+      onerror: () => { rec.error = true; render(lastState); } }),
+    rec.error ? el('div', { class: 'muted', style: 'font-size:12px' }, 'Browseren kan ikke afspille filen. Sæt OBS til at optage som MP4 eller Hybrid MP4 (Indstillinger -> Output -> Optagelse), eller åbn filen.') : null,
+    el('div', { class: 'rec-track' },
+      r ? r.deaths.map((d) => mark(d.t, 'death', `Død til ${d.killer || '?'}`)) : null,
+      r && r.objectives ? r.objectives.filter((o) => o.k !== 'TOWER').map((o) => mark(o.t, o.mine ? 'obj-us' : 'obj-them', `${OBJ_NAMES[o.k] || o.k} (${o.mine ? 'jer' : 'dem'})`)) : null,
+      g.ai ? g.ai.moments.map((m) => mark(m.t, 'ai', m.title)) : null,
+      pos(rec.time + R.t0) != null ? el('div', { class: 'pos', style: `left:${pos(rec.time + R.t0)}%` }) : null),
+    el('div', { class: 'rec-head' },
+      el('span', {}, `Kamptid ${clock(rec.time + R.t0)}`),
+      el('label', { class: 'muted' }, el('input', { type: 'checkbox', checked: settings.recPause ? 'checked' : null,
+        onchange: (e) => { settings.recPause = e.target.checked; saveSettings(); } }), ' Pause ved hvert råd'),
+      el('span', { class: 'muted' }, 'Rød = dødsfald · grøn/grå = objectives (jer/dem) · guld = AI-råd'),
+      el('button', { class: 'rbtn', onclick: () => post('/api/open-clip', { file: R.file }) }, 'Åbn fil')),
+    ms.length ? el('div', {}, ms.map((m, i) => momentRow(s, g, m, i, true))) : null);
+}
+const OBJ_NAMES = { DRAGON: 'Drage', BARON_NASHOR: 'Baron', RIFTHERALD: 'Rift Herald', HORDE: 'Voidgrubs', ATAKHAN: 'Atakhan', ELDER_DRAGON: 'Elder Drage', INHIBITOR: 'Inhibitor' };
+
+// AI-coach: Claude analyserer kampens tal, når du klikker (koster penge - prisen står ved knappen og efter analysen).
+let aiKeyMsg = null;
+function aiBlock(s, g) {
+  if (!s.ai) return null;
+  const A = g.ai;
+  const job = g.aiJob;
+  const run = () => post('/api/ai-coach', { key: g.aiKey });
+  const head = el('div', { class: 'plan-sub' }, 'AI-coach (Claude)');
+  if (job && job.step) return el('div', { class: 'ai-box' }, head, el('div', { class: 'replay-line' }, job.step));
+  const err = job && job.error ? el('div', { class: 'replay-line err' }, job.error) : null;
+  if (A) {
+    return el('div', { class: 'ai-box' }, head,
+      A.summary ? el('div', {}, A.summary) : null,
+      A.focus && A.focus.length ? [el('div', { class: 'muted', style: 'margin-top:6px;font-size:12px' }, 'Træn i de næste kampe:'),
+        el('ul', { class: 'notes', style: 'margin-top:2px' }, A.focus.map((f) => el('li', {}, f)))] : null,
+      // Med optagelse står øjeblikkene under videoen; ellers her med "Se det i replayet".
+      g.recording && g.recording.exists && isLocal() ? null : A.moments.map((m, i) => momentRow(s, g, m, i, false)),
+      err,
+      el('div', { class: 'muted', style: 'font-size:11px;margin-top:6px' },
+        `Analyseret ${new Date(A.at).toLocaleString('da-DK')} med ${A.model} · kostede ca. $${String(A.usd).replace('.', ',')}`,
+        isLocal() && s.ai.key ? el('button', { class: 'rbtn', onclick: () => { if (confirm('Analysér kampen igen? Det koster det samme igen.')) run(); } }, 'Analysér igen') : null));
+  }
+  if (!isLocal()) return null;
+  if (!s.ai.key) {
+    const save = async () => {
+      const input = document.getElementById('ai-key');
+      const res = await fetch('/api/ai-key', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: input.value }) });
+      aiKeyMsg = res.ok ? null : ((await res.json().catch(() => ({}))).error || 'Kunne ikke gemme');
+      if (res.ok) input.value = '';
+      render(lastState);
+    };
+    return el('div', { class: 'ai-box' }, head,
+      el('div', { class: 'muted', style: 'font-size:12px' }, 'Claude gennemgår kampen og giver 5-10 konkrete råd med tidspunkt - vist på optagelsens tidslinje. ' +
+        'Kræver en API-nøgle fra console.anthropic.com (betales pr. analyse). Nøglen gemmes kun i config.json på denne computer.'),
+      el('div', { style: 'margin-top:6px' }, el('input', { id: 'ai-key', type: 'password', placeholder: 'sk-ant-...', autocomplete: 'off' }),
+        el('button', { class: 'rbtn', onclick: save }, 'Gem nøgle')),
+      aiKeyMsg ? el('div', { class: 'replay-line err' }, aiKeyMsg) : null);
+  }
+  return el('div', { class: 'ai-box' }, head,
+    el('button', { onclick: run, title: `${s.ai.model}: $${s.ai.price.input} pr. million tokens ind og $${s.ai.price.output} ud. Den præcise pris står efter analysen.` },
+      'Analysér kampen med AI-coach'),
+    el('span', { class: 'muted', style: 'font-size:12px;margin-left:8px' }, 'anslået 5-20 cent pr. kamp'),
+    err);
 }
 
 // "Find klip til mine kampe": kobler OBS-klip i optagemappen til dine kampe (kun på computeren selv).
@@ -1350,6 +1495,7 @@ function renderLive(s) {
       el('div', {}, el('h1', {}, el('span', { class: 'live-badge' }, 'LIVE'), L.me.champion.name),
         el('div', { class: 'meta' }, `${clock(L.gameTime)} · ${L.gameMode || ''} · ${L.me.kills}/${L.me.deaths}/${L.me.assists}`), statusLine(s), obsLine(s), matchupLine(L.matchup), skillLine(L)),
       el('div', { class: 'right' }, el('div', { class: 'gold' }, gold(L.gold)), el('div', { class: 'meta' }, 'dit guld'))),
+    coachNowCard(s),
     adviceCard(L),
     objectivesCard(L.objectives),
     estimateCard(s.estimate),
@@ -1538,6 +1684,7 @@ function overlayContent(s) {
   if (L) {
     return [
       el('div', { class: 'ov-head' }, el('span', { class: 'gold' }, gold(L.gold)), skillLine(L, true), el('span', { class: 'muted' }, clock(L.gameTime))),
+      s.coachCalls && s.coachCalls.length ? el('div', { class: 'ov-coach' }, s.coachCalls[0].text) : null,
       L.inventory && L.inventory.starter ? el('div', { class: 'ov-row progress' },
         L.inventory.starter.items.map((it) => img(it.icon, it.name)),
         el('div', { class: 't' }, el('div', { class: 'n' }, 'Start'), el('div', { class: 'r' }, L.inventory.starter.items.map((it) => `${it.count > 1 ? `${it.count}x ` : ''}${it.name}`).join(', '))),
@@ -1626,6 +1773,16 @@ function profileCard(p) {
     p.opgg === 'none' ? el('div', { class: 'prof-src' }, 'OP.GG svarede ikke - kun klientens tal.') : null);
 }
 
+const LIVE_COACH_WARN = 'Live-coachen giver direkte råd under kampen, fx "3 fjender er døde - tag Baron nu" og "Lavt liv - gå tilbage".\n\n' +
+  'Riots regler for tredjepartsprogrammer forbyder programmer, der træffer beslutninger for spilleren under kampen ("dictate player decisions"). ' +
+  'Det er din egen risiko - i værste fald kan Riot straffe kontoen.\n\nSlå live-coach til?';
+function coachNowCard(s) {
+  const c = s.coachCalls;
+  if (!c) return null;
+  return el('div', { class: 'card coach-now' }, el('h2', {}, 'Coach lige nu'),
+    c.length ? c.map((x, i) => el('div', { class: 'coach-call' + (i ? ' minor' : '') }, x.text))
+      : el('div', { class: 'muted' }, 'Intet at gøre anderledes lige nu - spil videre.'));
+}
 function toolbar(s, local) {
   if (!local) { const a = opggLink(s); return a ? el('div', { class: 'toolbar' }, a) : null; }
   return el('div', { class: 'toolbar' },
@@ -1643,6 +1800,14 @@ function toolbar(s, local) {
       title: 'Gemmer et klip af dine dødsfald med OBS\' replay buffer (kræver OBS 28+ med WebSocket slået til - se LÆS MIG)',
       onclick: () => post('/api/obs', { enabled: !s.obsClips }),
     }, s.obsClips ? 'OBS-klip: til' : 'OBS-klip: fra'),
+    el('button', {
+      title: 'Optager hele kampen med OBS (starter og stopper selv) - afspil den i kampgennemgangen med markører og AI-coachens råd. Kræver OBS 28+ med WebSocket slået til.',
+      onclick: () => post('/api/record', { enabled: !s.recordGames }),
+    }, s.recordGames ? 'Optag kampe: til' : 'Optag kampe: fra'),
+    el('button', {
+      title: 'Direkte råd under kampen (stemme + vindue): "3 fjender er døde - tag Baron nu", "Lavt liv - gå tilbage" osv. Mod Riots regler - din egen risiko.',
+      onclick: () => { if (!s.liveCoach && !confirm(LIVE_COACH_WARN)) return; post('/api/live-coach', { enabled: !s.liveCoach }); },
+    }, s.liveCoach ? 'Live-coach: til' : 'Live-coach: fra'),
     el('button', { onclick: openOverlay, title: 'Lille vindue der altid ligger øverst - kræver Borderless i League' }, pip ? 'Overlay åben' : 'Overlay'));
 }
 
