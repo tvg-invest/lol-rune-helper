@@ -18,8 +18,8 @@ for f in dist/release/LoL-Rune-Helper.exe dist/release/LoL-Rune-Helper-mac dist/
   [ -f "$f" ] || fail "$f mangler - kør bash scripts/build.sh"
 done
 for f in dist/release/LoL-Rune-Helper.exe dist/release/LoL-Rune-Helper-mac; do
-  # esbuild skriver strengen med "..." i programfilen.
-  LC_ALL=C grep -q "const VERSION = [\"']$VERSION[\"'];" "$f" || fail "$f er ikke bygget med VERSION $VERSION - kør bash scripts/build.sh igen"
+  # build.sh sætter mærket øverst i programmet (esbuild kan omdøbe selve VERSION-konstanten).
+  LC_ALL=C grep -a -q "LoL Rune Helper version $VERSION \*/" "$f" || fail "$f er ikke bygget med VERSION $VERSION - kør bash scripts/build.sh igen"
   [ "$f" -nt lol-helper.js ] || fail "$f er ældre end lol-helper.js - kør bash scripts/build.sh igen"
 done
 gh release view "v$VERSION" --repo tvg-invest/lol-rune-helper >/dev/null 2>&1 && fail "v$VERSION findes allerede - hæv VERSION i lol-helper.js"

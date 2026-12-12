@@ -30,8 +30,10 @@ done
 # 2) Program-blob: lol-helper.js + Anthropic SDK (AI-coachen) samlet i én fil med esbuild, + gui.html
 # SEA kan kun køre ét script uden node_modules, så SDK'en pakkes ind. Versionen er låst i package-lock.json.
 [ -d node_modules/@anthropic-ai/sdk ] || npm ci --silent
+# esbuild kan omdøbe VERSION (SDK'en har sin egen) - derfor et fast mærke øverst, som release.sh tjekker.
+APP_VERSION="$(node -p "/const VERSION = '([^']+)'/.exec(require('fs').readFileSync('lol-helper.js','utf8'))[1]")"
 npx --yes esbuild@0.28.2 lol-helper.js --bundle --platform=node --format=cjs --target=node22 \
-  --legal-comments=none --log-level=warning --outfile="$DIST/lol-helper.bundle.js"
+  --legal-comments=none --log-level=warning --banner:js="/* LoL Rune Helper version $APP_VERSION */" --outfile="$DIST/lol-helper.bundle.js"
 node --experimental-sea-config sea-config.json
 
 POSTJECT="npx --yes postject@1.0.0-alpha.6"
