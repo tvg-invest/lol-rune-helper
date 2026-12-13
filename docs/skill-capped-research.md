@@ -100,3 +100,31 @@ Champion-pulje: én champion i 100+ kampe; mid: en blind pick, en anti-assassin 
 - Tredjepartsråd (Dignitas, mid.gg, Mobalytics, exitlag) er IKKE brugt.
 - Auto-tekster har stavefejl; S16-tal (homeguards, 2:55 scuttle, 3:45 camps, bølge-intervaller, 7 min TP) er Skill Cappeds egne tal - ikke tjekket mod Riots patch notes.
 - Modstrid: drage-prioritet (S16-video: drage > grubs; low elo-videoer: en enkelt drage er lidt værd); pause efter 2 kampe (2018) vs. "ingen enkelt kamp betyder noget" (2026).
+
+## Jungle (Season 16) og Nidalee - tilføjet 14/12-2026
+
+Kilde: Skill Cappeds S16-jungle-videoer (auto-tekster) + build-siden for Nidalee jungle (patch 26.23). Der findes
+ingen offentlig Nidalee-video fra Skill Capped; hendes rute, spyd-afstande og gank-plan ligger i deres betalte kurser.
+
+| Princip | Kilde | Data |
+|---|---|---|
+| Hurtig clear er det vigtigste; første clear færdig før scuttle (2:55) | zeMhXijaV3Y, AQpRvcTQ__M, UJwVFw2Q3MA | b (CS ved 3:00), a |
+| Clear-regler: clear først, vær ved camps når de respawner (små 2:15, buffs 5:00), afslut kvadranten | zeMhXijaV3Y | b |
+| 80 %-reglen: forlad kun camps der er oppe for en play, der lykkes ca. 80 % af gangene | zeMhXijaV3Y, 67QbfkAAmYU | b |
+| Har du guld til dit item: farm ikke videre - gå hjem; lige efter et spike er camps lidt værd - kæmp/invadér | 2GZCS-98n7k | a |
+| Spor deres jungler: hver camp = 4 CS (12 CS = tre camps, på vej op) | cFMt7wVSBdo | a/b |
+| Invadér når du er foran, eller deres jungler er død | AQpRvcTQ__M | a |
+| Gank når bølgen er langt fra deres tårn, og når laneren har brugt Flash | zeMhXijaV3Y, 0EQSmjB2MCA | c |
+| Timere: scuttle 2:55, camps ca. 3:45, drage 5:00, grubs 8:00, Herald 15:00. Drage frem for grubs i S16 | cFMt7wVSBdo | a |
+| Anden scuttle lige efter 5:00 er den mest værdifulde camp | UJwVFw2Q3MA | a |
+| Bagud som hold: tag ikke kampen om dragen | 1Ynm3RqYECA | a |
+
+**Nidalee (build-siden):** max Q > E > W (R ved 6/11/16). Cougar skalerer med R -> kæmp ikke i level 10, kæmp ved
+11-12 (også PMq3eN-_WuE). "Q in, leap out": afslut campen med cougar Q og pounce til næste (pounce nulstilles til
+2,5 sek. ved camp-kill). Kast spydet fra max range ved 0:54. Korte sikre spyd frem for max-range (Hunted-mærket).
+Conqueror + Sudden Impact (Q og så pounce før en kamp). Dark Seal tidligt; Lich Bane -> Sorcerer's Shoes ->
+Rocketbelt (Helia hvis bagud); Lich Bane + støvler = spil meget aggressivt. Snowball eller intet (MvcHPXBAiAQ);
+falder af efter ca. 25 min -> spil forfra-bagud og hold E-healen på ADC'en. Kendt fejl (1nU2LdWvNj0): invadere
+med meget ubrugt guld uden at tjekke om deres jungler lige har fået et item. Gennemsnitlig clear 3:14.
+
+Forbehold: Skill Capped har lige udgivet "Season 17"-videoer - homeguards, grubs/drage og Smite-tal kan ændre sig.

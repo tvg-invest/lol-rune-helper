@@ -279,6 +279,27 @@ run(`app.cfg = { ...DEFAULT_CONFIG }; dd.items = {};
   { const l = withEv({ gameTime: 500, me: { level: 8, champ: { key: '7', id: 'Leblanc', name: 'LeBlanc' } } }, []); l.gold = 400;
     c = calls(l); assert(c.some((x) => x.key === 'seal'), JSON.stringify(c)); assert(c.some((x) => /^LeBlanc level 7-10/.test(x.text)), JSON.stringify(c)); }
 
+  // ---------- 7) Nidalee + jungle (Skill Capped) ----------
+  run(`dd.items['3100'] = { name: 'Lich Bane', gold: 2900, tags: [], into: [], from: ['x'] }; dd.items['3020'] = { name: "Sorcerer's Shoes", gold: 1100, tags: ['Boots'], into: [], from: ['1001'] };`);
+  const nid = { champ: { key: '76', id: 'Nidalee', name: 'Nidalee' }, position: 'JUNGLE', hasSmite: true };
+  c = calls(withEv({ gameTime: 1000, objectives: [], me: { ...nid, level: 10 } }, []));
+  assert(c.some((x) => /^Nidalee level 10: tag ikke kampen nu/.test(x.text)), JSON.stringify(c));
+  c = calls(withEv({ gameTime: 1000, objectives: [], me: { ...nid, level: 11 } }, []));
+  assert(c.some((x) => /^Nidalee level 11/.test(x.text)));
+  c = calls(withEv({ gameTime: 1000, objectives: [], me: { ...nid, level: 9, itemIds: ['3100', '3020'] } }, []));
+  assert(c.some((x) => /^Lich Bane og støvler/.test(x.text)), JSON.stringify(c));
+  // Jungle: scuttle 2:55, recall med guld, drage frem for grubs.
+  c = calls(withEv({ gameTime: 165, objectives: [], me: { ...nid, level: 3 } }, []));
+  assert(c.some((x) => /^Scuttle kommer 2:55/.test(x.text)), JSON.stringify(c));
+  { const l = withEv({ gameTime: 500, objectives: [], me: { ...nid, level: 6 } }, []); l.gold = 1500;
+    c = calls(l); assert(c.some((x) => /^Du har 1\.500 g - gå hjem og køb, før du clearer videre/.test(x.text)), JSON.stringify(c)); }
+  { const l = withEv({ gameTime: 700, me: { ...nid, level: 7 } }, []);
+    l.objectives = [{ key: 'dragon', name: 'Drage', up: true, in: 0, at: 660 }, { key: 'grubs', name: 'Voidgrubs', up: true, in: 0, at: 480 }];
+    c = calls(l); assert(c.some((x) => /^Drage og voidgrubs samtidig: tag dragen/.test(x.text)), JSON.stringify(c)); }
+  // AI live-staten får Nidalee-noterne.
+  run('app.coach = null;');
+  assert(/Nidalee jungle \(Skill Capped\)/.test(JSON.stringify(run('aiLiveState')(withEv({ gameTime: 700, objectives: [], me: { ...nid, level: 7 } }, [])))));
+
   // ---------- 5) AI live-coach (falsk klient) ----------
   run('app.cfg.liveCoach = true; app.cfg.aiLiveCoach = true; app.cfg.aiLiveMaxUsd = 1; app.coach = null; app.live = null;');
   reply = { stop_reason: 'end_turn', usage: { input_tokens: 3000, output_tokens: 500, cache_read_input_tokens: 1000 },

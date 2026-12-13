@@ -2924,6 +2924,7 @@ const SC_FOCUS = {
   unspent: 'Gå hjem når du har 1.300+ g - kæmp ikke med ubrugt guld.',
   cs: 'CS: sigt efter 7-9 pr. minut - tag bølgen før du roamer eller går til et objective.',
   deaths: 'Dø mindre: før hver kamp, spørg "ved jeg hvor deres jungler er, og er vi flere?"',
+  nid10: 'Nidalee: tag ikke kampe i level 10 - vent til 11, hvor dine cougar-evner bliver stærkere.',
 };
 function scDeathType(d, prev, r) {
   const laning = d.t < 840;
@@ -2949,6 +2950,7 @@ function scReview(g) {
   // Gratis recalls: kom du hjem mens din lane-modstander var død? (kræver køb-turene fra kampen)
   const shops = Array.isArray(g.shops) ? g.shops : null;
   let missedRecall = 0;
+  let score10 = 0;
   if (shops && Array.isArray(r.oppDeaths) && r.oppDeaths.length && r.lane !== 'Jungle') {
     const used = r.oppDeaths.filter((o) => shops.some((s) => s.t >= o.t && s.t <= o.t + o.dead + 25)).length;
     missedRecall = r.oppDeaths.length - used;
@@ -2962,6 +2964,21 @@ function scReview(g) {
   if (csMin != null && r.lane !== 'Jungle' && g.position !== 'UTILITY') checks.push({ ok: !csLow, text: `CS pr. minut: ${(Math.round(csMin * 10) / 10).toString().replace('.', ',')} (mål 7-9)` });
   const lostWhileDead = (r.objectives || []).filter((o) => !o.mine && o.dead && ['DRAGON', 'BARON_NASHOR'].includes(o.k)).length;
   if ((r.objectives || []).length) checks.push({ ok: lostWhileDead === 0, text: `Drager/Baron de tog, mens du var død: ${lostWhileDead}` });
+  // Jungle (Skill Capped S16): hurtig første clear (ca. 24 CS ved 3:00 = 6 camps), ganks der lykkes (80 %-reglen).
+  if (r.lane === 'Jungle' || g.position === 'JUNGLE') {
+    const cs3 = Array.isArray(r.csm) ? r.csm[3] : null;
+    if (typeof cs3 === 'number') checks.push({ ok: cs3 >= 20, text: `CS ved 3:00: ${cs3}` + (cs3 < 20 ? ' - første clear er langsom (Skill Capped: hurtig clear er det vigtigste; Nidalee-gennemsnit 3:14)' : '') });
+    const gk = r.ganks || [];
+    if (gk.length) {
+      const bad = gk.filter((x) => x.died).length;
+      checks.push({ ok: bad === 0, text: `Ganks før 10 min: ${gk.length}, du døde selv bagefter i ${bad}` + (bad ? ' - gank kun når det er næsten sikkert (80 %-reglen), ellers farm' : '') });
+    }
+    if (dd.champions[g.championId]?.id === 'Nidalee') {
+      const lvl10 = (r.deaths || []).filter((d) => d.lvl === 10).length;
+      checks.push({ ok: lvl10 === 0, text: `Dødsfald i level 10 (Nidalees svage punkt): ${lvl10}` });
+      if (lvl10) score10 = lvl10;
+    }
+  }
   const roams = r.roams || [];
   if (roams.length) checks.push({ ok: true, text: `Roams med kill/assist: ${roams.length} (${roams.map((x) => `${mmss(x.t)} ${x.lane}`).join(', ')}) - skubbede du bølgen først?` });
   // ÉT fokus: det største problem (vægtet), som Skill Capped anbefaler.
@@ -2969,7 +2986,7 @@ function scReview(g) {
     ['gank', (count.gank || 0) * 3], ['outnumbered', (count.outnumbered || 0) * 3], ['items', (count.items || 0) * 2.5],
     ['deep', (count.deep || 0) * 2.5], ['tilt', (count.tilt || 0) * 2.5], ['alone', (count.alone || 0) * 2], ['tower', (count.tower || 0) * 2],
     ['recall', missedRecall * 2], ['unspent', unspent && unspent.length >= 3 ? unspent.length : 0], ['cs', csLow ? 3 : 0],
-    ['deaths', early > 3 ? early : 0],
+    ['deaths', early > 3 ? early : 0], ['nid10', score10 * 2.5],
   ].sort((a, b) => b[1] - a[1]);
   const focusKey = score[0][1] > 0 ? score[0][0] : null;
   return {
@@ -5870,9 +5887,11 @@ const COACH_BARON_DOWN_SEC = 20;    // "gratis Baron": 2+ flere i live i mindst 
 const COACH_GANK_WINDOW = [150, 210]; // 2:30-3:30: første gank-vindue (scuttle 2:55)
 const COACH_RECALL_GOLD = 1300;     // recall-tjek: guld til et rigtigt item/komponent (mage: Lost Chapter)
 const COACH_UNSPENT_GOLD = 1500;    // ubrugt guld efter laning: gå hjem før næste kamp
-const COACH_DARK_SEAL = new Set(['Leblanc', 'Ahri']); // build-siderne: Dark Seal når du har 350 g tilovers
+const COACH_DARK_SEAL = new Set(['Leblanc', 'Ahri', 'Nidalee']); // build-siderne: Dark Seal når du har 350 g tilovers
 const DARK_SEAL = '1082';
 const MEJAIS = '3041';
+const LICH_BANE = '3100';
+const hasTier2Boots = (p) => p.itemIds.some((id) => isBoots(dd.items[id]) && (dd.items[id]?.gold || 0) > 300);
 const CONTROL_WARD = '2055';
 const STEALTH_WARD = '3340';
 const ORACLE_LENS = '3364';
@@ -5937,7 +5956,30 @@ function killStreak(L, p) {
 }
 
 // Champion-specifikke live-råd (Skill Cappeds guides): championens id -> (L, ctx) => [{ id, text, prio? }].
-const CHAMP_COACH = {};
+const CHAMP_COACH = {
+  // Nidalee jungle (skill-capped.com build-side + "Q in, leap out"): cougar-evnerne skalerer med R (level 6/11/16),
+  // så level 10 er et svagt punkt; Lich Bane + støvler er et stort spike; hun skal vinde tidligt.
+  Nidalee: (L, { t }) => {
+    const me = L.me;
+    const out = [];
+    if (me.level === 10) out.push({ id: 'nid10', text: 'Nidalee level 10: tag ikke kampen nu - din cougar bliver først stærkere ved 11', prio: 66 });
+    if (me.level === 11) out.push({ id: 'nid11', text: 'Nidalee level 11: cougar-evnerne er stærkere nu - søg kampe og invadér', prio: 60 });
+    if (me.itemIds.includes(LICH_BANE) && hasTier2Boots(me)) out.push({ id: 'nidlich', text: 'Lich Bane og støvler: dit store spike - spil meget aggressivt nu', prio: 62 });
+    if (t >= 25 * 60) out.push({ id: 'nid25', text: 'Efter 25 min falder Nidalee af: spil forfra-bagud, hold E-healen på din ADC og poke med spyd før kampen', prio: 34 });
+    return out;
+  },
+};
+// Champion-noter til AI-coachen (samme kilder) - kun champions Skill Capped har konkrete råd om.
+const CHAMP_NOTES = {
+  Nidalee: 'Nidalee jungle (Skill Capped): max Q > E > W; cougar skalerer med R (6/11/16) - kæmp ikke ved level 10, kæmp ved 11-12. '
+    + 'Clear: "Q in, leap out" (afslut campen med cougar Q og pounce til næste camp - pounce nulstilles til 2,5 sek. ved camp-kill). Kast spydet fra max range ved 0:54. '
+    + 'Spyd: korte sikre spyd frem for max-range - pointen er Hunted-mærket. Runer: Conqueror (brawler) + Sudden Impact (Q og så pounce før en kamp). '
+    + 'Items: Dark Seal tidligt, Lich Bane -> Sorcerer\'s Shoes -> Rocketbelt (Helia hvis bagud); Lich Bane + støvler = spil meget aggressivt. '
+    + 'Snowball eller intet: hun skal vinde tidligt (invader) og falder af efter ca. 25 min - spil så forfra-bagud og heal ADC\'en med E. '
+    + 'Kendt fejl: invadere med meget ubrugt guld uden at tjekke om deres jungler lige har fået et item.',
+  Leblanc: 'LeBlanc (Skill Capped): Electrocute; trade når den er klar (Q -> W -> auto, W tilbage). Skub ikke med W. Level 7-10: normal W slår hårdere end ult-W. Gå hjem efter solo-kill.',
+  Ahri: 'Ahri (Skill Capped): Deathfire Touch; W ved max range; gem W til at undvige; level 3 med 2 point i Q rydder casters -> skub og gratis recall/roam.',
+};
 
 // Råd lige nu, vigtigste først: { key, id, text, prio }. id = hvad der tæller som "samme råd".
 function liveCoachCalls(L) {
@@ -6104,6 +6146,16 @@ function liveCoachCalls(L) {
   if (alive && !jungle && t < COACH_LANE_END && t >= 300 && oppDeadLong && opp.respawn >= 15) {
     add('plates', 'Plates falder 14:00 - slå på tårnet, mens han er død', 49, `plates:${Math.round((t + opp.respawn) / 5)}`);
   }
+  // Jungle (Skill Capped S16): scuttle 2:55, 2. scuttle lige efter 5:00 (den mest værdifulde camp), farm ikke med
+  // guld til et item (gå hjem), og drage frem for voidgrubs.
+  if (alive && jungle && t < COACH_LANE_END) {
+    if (t >= 160 && t < 175) add('jgplan', 'Scuttle kommer 2:55 - afslut din clear og vær klar ved floden', 52, 'scuttle1');
+    if (t >= 285 && t < 300) add('jgplan', 'Anden scuttle kommer lige efter 5:00 - den mest værdifulde camp lige nu', 51, 'scuttle2');
+    if (L.gold >= COACH_RECALL_GOLD && t >= 240) add('jgplan', `Du har ${L.gold.toLocaleString('da-DK')} g - gå hjem og køb, før du clearer videre`, 56, `jgrecall:${Math.floor(t / 90)}`);
+    const grubs = objs.find((o) => o.key === 'grubs' && (o.up || o.in <= 30));
+    const drake = objs.find((o) => o.key === 'dragon' && (o.up || o.in <= 60));
+    if (grubs && drake) add('jgobj', 'Drage og voidgrubs samtidig: tag dragen - grubs er en luksus (Skill Capped S16)', 53, `jgobj:${drake.at}`);
+  }
   // Champion-råd fra Skill Cappeds guides.
   if (alive && COACH_DARK_SEAL.has(champId) && L.gold >= 350 && t < 900 && !me.itemIds.includes(DARK_SEAL) && !me.itemIds.includes(MEJAIS)) {
     add('seal', 'Køb Dark Seal, næste gang du er hjemme (du har 350 g)', 32, 'seal');
@@ -6246,6 +6298,7 @@ function aiLiveState(L) {
     seneste2Min: recent,
     wincons: app.wincons ? { jeres: app.wincons.ally?.wincon?.name || null, deres: app.wincons.enemy?.wincon?.name || null } : null,
     programmetsRaad: (c?.calls || []).filter((x) => x.key !== 'ai').slice(0, 3).map((x) => x.text),
+    championRaad: CHAMP_NOTES[L.me.champ?.id] || null,
     senesteRaad: (c?.aiHistory || []).slice(-3),
   };
 }
@@ -6408,6 +6461,7 @@ function aiGameData(g) {
     wincon: g.wincon || null,
     programmetsLektioner: g.lessons || [],
     skillCappedTjek: safeView(() => scReview(g)),
+    championRaad: CHAMP_NOTES[dd.champions[g.championId]?.id] || null,
     koebTure: (g.shops || []).map((x) => ({ tid: mmss(x.t), guld: x.gold })),
     minutterMedUbrugtGuld: r.unspent || null,
   };

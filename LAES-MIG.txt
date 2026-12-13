@@ -140,6 +140,18 @@ Den tænker som en Challenger-spiller ud fra det spillet viser (TAB + kill-feede
 - Lige efter du dør: hvad du skal gøre anderledes ("Død til gank - ward floden ...").
 - Mens du er død: hvad du skal købe, og hvor du skal gå hen.
 
+SKILL CAPPED-REGLER
+Live-coachen og kampgennemgangen følger Skill Cappeds råd (fra deres gratis videoer - se
+docs/skill-capped-research.md): "gratis Baron" kun når deres jungler er død eller I er 2+ flere,
+skub bølgen før objectives, gratis recall når din modstander dør, gå hjem efter et solo-kill,
+kæmp ikke med ubrugt guld eller lige efter et objective. Jungle: scuttle 2:55, anden scuttle efter
+5:00, drage frem for voidgrubs, gå hjem når du har guld til dit item.
+Nidalee: kæmp ikke i level 10 (cougar bliver først stærkere ved 11), Lich Bane + støvler = spil
+aggressivt, efter 25 min spil forfra-bagud og heal din ADC. LeBlanc og Ahri har også egne råd.
+Kampgennemgangen har et "Skill Capped-tjek": hvert dødsfald får en type (gank, undertal, mindre
+guld, tårn, deres halvdel, alene, død igen kort efter), en tjekliste (gratis recalls, ubrugt guld,
+CS pr. minut, clear-tid og ganks for junglere) og ÉT fokus til næste kamp.
+
 AI LIVE-COACH (VALGFRIT - KOSTER PENGE)
 Med live-coachen slået til står "AI live-coach" i kortet "Coach lige nu". Den sender kampens
 tilstand (kun champions og tal - aldrig spillernavne) til Claude hvert minut og ved store

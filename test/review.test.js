@@ -70,6 +70,16 @@ assert.deepStrictEqual(adc.deaths, [{ t: 125, x: 12000, y: 1300, killer: null, b
   assert(['gank', 'outnumbered', 'unspent'].includes(sc.focus.key), sc.focus.key);
   // Uden køb-ture (gamle kampe) springes recall-tjekket over.
   assert(!H.scReview({ review: r, position: 'MIDDLE' }).checks.some((c) => /Gratis recalls/.test(c.text))); }
+{ // Jungle/Nidalee: langsom clear (16 CS ved 3:00), et gank hvor du døde bagefter, to dødsfald i level 10.
+  vm.runInContext("dd.champions['76'] = { id: 'Nidalee', name: 'Nidalee' };", ctx);
+  const r = { v: H.REVIEW_VERSION, lane: 'Jungle', dur: 1500, stats: {}, objectives: [], roams: [], csm: [0, 0, 8, 16],
+    ganks: [{ t: 400, lane: 'Top', kill: true, died: true }, { t: 500, lane: 'Mid', kill: false, died: false }],
+    deaths: [{ t: 1000, by: 'other', n: 1, al: 1, own: true, dead: 30, lvl: 10 }, { t: 1100, by: 'other', n: 1, al: 1, own: true, dead: 30, lvl: 10 }] };
+  const sc = H.scReview({ review: r, championId: 76, position: 'JUNGLE' });
+  assert(sc.checks.some((c) => /^CS ved 3:00: 16 - første clear er langsom/.test(c.text)), JSON.stringify(sc.checks));
+  assert(sc.checks.some((c) => c.text.startsWith('Ganks før 10 min: 2, du døde selv bagefter i 1')));
+  assert(sc.checks.some((c) => c.text === 'Dødsfald i level 10 (Nidalees svage punkt): 2' && !c.ok));
+  assert.strictEqual(sc.focus.key, 'nid10', JSON.stringify(sc.focus)); }
 assert.deepStrictEqual(adc.at['10'], { cs: 80, oppCs: 70, gold: 500, xp: 0 });
 assert.deepStrictEqual(adc.team.find((x) => x[0] === 20), [20, 5 * 20 * 50], 'holdets guldforskel');
 assert.strictEqual(adc.path.length, 14);
