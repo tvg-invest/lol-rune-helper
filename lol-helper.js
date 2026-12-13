@@ -2407,7 +2407,8 @@ const history = (() => {
 function trackGame(data, L) {
   const t = L.gameTime;
   if (!app.game || app.game.championKey !== L.me.champ?.key) {
-    app.game = { championKey: L.me.champ?.key, seen: new Map(), adapted: new Set(), buys: [], lastItems: [...L.me.itemIds], result: null, deaths: [], events: new Set() };
+    app.game = { championKey: L.me.champ?.key, seen: new Map(), adapted: new Set(), buys: [], lastItems: [...L.me.itemIds], result: null, deaths: [], events: new Set(),
+      shops: [], lastItemGold: L.me.itemGold };
     // Programmet blev genstartet midt i en kamp, det selv optog: fortsæt med samme optagelse (stoppes ved kampens slut).
     const pr = history.pendingRecording;
     if (pr && pr.champ === L.me.champ?.key && Date.now() - pr.startedAt < RECORDING_MAX_MS) app.game.rec = { startedAt: pr.startedAt, t0: pr.t0 };
@@ -2437,6 +2438,16 @@ function trackGame(data, L) {
     if (isCompleted(dd.items[id])) g.buys.push({ id, t, suggested: g.seen.has(id), adapted: g.adapted.has(id) });
   }
   g.lastItems = [...L.me.itemIds];
+  // Køb-ture (Skill Capped-tjekket af recalls): item-guldet stiger med 250+ g; køb inden for 25 sek. er samme tur.
+  // Startkøbet (før 1:00) tæller ikke.
+  if (!Array.isArray(g.shops)) { g.shops = []; g.lastItemGold = L.me.itemGold; }
+  const spent = L.me.itemGold - (g.lastItemGold ?? L.me.itemGold);
+  if (spent >= 250 && t >= 60) {
+    const last = g.shops[g.shops.length - 1];
+    if (last && t - last.t <= 25) last.gold += spent;
+    else g.shops.push({ t: Math.round(t), gold: spent });
+  }
+  g.lastItemGold = L.me.itemGold;
   // Til kampgennemgangen: kampens id (fra klienten) og hvem der var lane-modstander/fjendens jungler.
   if (g.gameId === undefined && app.client && app.cfg.matchReview) {
     g.gameId = null;
@@ -2545,6 +2556,7 @@ function finishGame() {
     csPerMin: Math.round((L.me.cs / minutes) * 10) / 10,
     items: L.me.itemIds.filter((id) => isCompleted(dd.items[id])),
     buys: g.buys,
+    shops: g.shops || [],
     followed: g.buys.length ? g.buys.filter((b) => b.suggested).length / g.buys.length : null,
     adaptedBought: g.buys.filter((b) => b.adapted).map((b) => itemName(b.id)),
     goldDiff: L.allies.reduce((s, p) => s + p.itemGold, 0) - L.enemies.reduce((s, p) => s + p.itemGold, 0),
@@ -2814,6 +2826,26 @@ function buildReview(game, timeline, s) {
     }
     return o;
   }).filter(Boolean);
+  // Skill Capped-tjekket: holdkammerater tæt på dødsfaldet og din guldforskel mod drabsmanden (minuttet før).
+  for (const d of deaths) {
+    if (d.x == null) continue;
+    d.al = parts.filter((p) => p.team === me.team && p.id !== me.id && nearAt(p.id, d.x, d.y, d.t)).length;
+  }
+  const killEv = new Map(kills.filter((e) => e.victimId === me.id).map((e) => [sec(e), e]));
+  for (const d of deaths) {
+    const e = killEv.get(d.t);
+    const f = [...frames].reverse().find((x, i) => minute(x, frames.length - 1 - i) * 60 <= d.t);
+    const a = pf(f, me.id)?.totalGold; const b = e && e.killerId > 0 ? pf(f, e.killerId)?.totalGold : null;
+    if (typeof a === 'number' && typeof b === 'number') d.kg = a - b;
+  }
+  // Minutter hvor du gik rundt med 1.500+ g ubrugt (currentGold) og var i live.
+  const hasCurrent = frames.some((f) => typeof pf(f, me.id)?.currentGold === 'number');
+  const unspent = !hasCurrent ? null : frames.map((f, i) => [minute(f, i), pf(f, me.id)?.currentGold]).filter(([m, g]) => m >= 2 && typeof g === 'number' && g >= 1500 && !deadAt(m * 60)).map(([m]) => m);
+  // Lane-modstanderens dødsfald i laning (8-sekunders-reglen: en gratis recall for dig).
+  const oppDeaths = opp ? kills.filter((e) => e.victimId === opp.id && sec(e) < 840).map((e) => {
+    const f = [...frames].reverse().find((x, i) => minute(x, frames.length - 1 - i) * 60 <= sec(e));
+    return { t: sec(e), dead: Math.round(respawnSeconds(pf(f, opp.id)?.level || 1, sec(e))), byMe: e.killerId === me.id };
+  }) : [];
   // Dødsfald i en sidelane (top/bot) efter Baron er kommet (20 min) uden en holdkammerat tæt på.
   for (const d of deaths) {
     if (d.t >= COACH_LATE_SEC && (d.zone === 'Top' || d.zone === 'Bot') && d.x != null) {
@@ -2862,6 +2894,88 @@ function buildReview(game, timeline, s) {
     jgPath: jungle && jg ? frames.filter((f, i) => minute(f, i) >= 1 && minute(f, i) <= 8).map((f) => pos(f, jg.id)).filter(Boolean) : [],
     ganks,
     roams,
+    unspent,
+    oppDeaths,
+  };
+}
+
+// ---------- Skill Capped-tjek af en kamp (docs/skill-capped-research.md) ----------
+// Hvert dødsfald får én type (den første der passer), og kampen får en tjekliste og ÉT fokus til næste kamp.
+const SC_DEATH = {
+  gankwindow: 'Gank i første gank-vindue (2:30-3:30)',
+  gank: 'Gank fra deres jungler i laning',
+  outnumbered: 'Kæmpede i undertal',
+  items: 'Kæmpede med mindre guld end drabsmanden',
+  tower: 'Dræbt af tårn eller minions',
+  deep: 'Død på deres halvdel i laning',
+  alone: 'Alene i en sidelane efter 20 min',
+  tilt: 'Død igen kort efter du kom tilbage',
+  other: 'Kamp',
+};
+const SC_FOCUS = {
+  gank: 'Spil sikkert 2:30-3:30 og når deres jungler ikke er set: ward floden, og stå i den side af lanen der er væk fra ham.',
+  outnumbered: 'Tæl fjenderne på kortet, før du går ind - kæmp kun når I er flere, eller når de mangler nogen.',
+  items: 'Vent på dit item, før du trader: et færdigt item slår komponenter. Gå hjem og køb før kampen.',
+  deep: 'Skub ikke forbi midten af lanen, når deres jungler ikke er set.',
+  tilt: 'Efter et dødsfald: spil det næste minut sikkert - farm, og jag ikke dit tab.',
+  alone: 'Efter 20 min: farm kun en sidelane, når du ved hvor de fleste af dem er.',
+  tower: 'Dyk ikke under tårnet uden at minions tager slagene - dø ikke for et tårn.',
+  recall: 'Når din modstander dør: skub bølgen og gå hjem med det samme (gratis recall).',
+  unspent: 'Gå hjem når du har 1.300+ g - kæmp ikke med ubrugt guld.',
+  cs: 'CS: sigt efter 7-9 pr. minut - tag bølgen før du roamer eller går til et objective.',
+  deaths: 'Dø mindre: før hver kamp, spørg "ved jeg hvor deres jungler er, og er vi flere?"',
+};
+function scDeathType(d, prev, r) {
+  const laning = d.t < 840;
+  if (d.by === 'jungle' && d.t >= 150 && d.t <= 210) return 'gankwindow';
+  if (d.by === 'jungle' && laning && r.lane !== 'Jungle') return 'gank';
+  if (typeof d.al === 'number' && d.n >= d.al + 2) return 'outnumbered';
+  if (typeof d.kg === 'number' && d.kg <= -1000) return 'items';
+  if (d.n === 0) return 'tower';
+  if (d.own === false && laning && r.lane !== 'Jungle') return 'deep';
+  if (d.alone) return 'alone';
+  if (prev && d.t - (prev.t + (prev.dead || 0)) <= 60) return 'tilt';
+  return 'other';
+}
+function scReview(g) {
+  const r = g.review?.v >= REVIEW_MIN ? g.review : null;
+  if (!r) return null;
+  const deaths = (r.deaths || []).map((d, i, all) => ({ t: d.t, type: scDeathType(d, all[i - 1], r) }));
+  const count = {};
+  for (const d of deaths) count[d.type === 'gankwindow' ? 'gank' : d.type] = (count[d.type === 'gankwindow' ? 'gank' : d.type] || 0) + 1;
+  const checks = [];
+  const early = deaths.filter((d) => d.t < 840).length;
+  checks.push({ ok: early <= 2, text: `Dødsfald i laning (før 14:00): ${early}` + (early > 2 ? ' - at dø er fejl nr. 1 (du tjener intet mens du er død)' : '') });
+  // Gratis recalls: kom du hjem mens din lane-modstander var død? (kræver køb-turene fra kampen)
+  const shops = Array.isArray(g.shops) ? g.shops : null;
+  let missedRecall = 0;
+  if (shops && Array.isArray(r.oppDeaths) && r.oppDeaths.length && r.lane !== 'Jungle') {
+    const used = r.oppDeaths.filter((o) => shops.some((s) => s.t >= o.t && s.t <= o.t + o.dead + 25)).length;
+    missedRecall = r.oppDeaths.length - used;
+    checks.push({ ok: missedRecall === 0, text: `Gratis recalls da ${dd.champions[r.opp]?.name || 'modstanderen'} var død: ${used} af ${r.oppDeaths.length} brugt` });
+  }
+  const unspent = Array.isArray(r.unspent) ? r.unspent : null;
+  if (unspent) checks.push({ ok: unspent.length <= 1, text: unspent.length ? `Minutter med 1.500+ g ubrugt: ${unspent.length} (${unspent.slice(0, 6).map((m) => `${m}:00`).join(', ')})` : 'Ingen minutter med 1.500+ g ubrugt' });
+  const dur = durOf(g) || r.dur || 0;
+  const csMin = typeof g.csPerMin === 'number' ? g.csPerMin : r.stats?.cs > 0 && dur ? r.stats.cs / (dur / 60) : null;
+  const csLow = csMin != null && r.lane !== 'Jungle' && g.position !== 'UTILITY' && csMin < 7;
+  if (csMin != null && r.lane !== 'Jungle' && g.position !== 'UTILITY') checks.push({ ok: !csLow, text: `CS pr. minut: ${(Math.round(csMin * 10) / 10).toString().replace('.', ',')} (mål 7-9)` });
+  const lostWhileDead = (r.objectives || []).filter((o) => !o.mine && o.dead && ['DRAGON', 'BARON_NASHOR'].includes(o.k)).length;
+  if ((r.objectives || []).length) checks.push({ ok: lostWhileDead === 0, text: `Drager/Baron de tog, mens du var død: ${lostWhileDead}` });
+  const roams = r.roams || [];
+  if (roams.length) checks.push({ ok: true, text: `Roams med kill/assist: ${roams.length} (${roams.map((x) => `${mmss(x.t)} ${x.lane}`).join(', ')}) - skubbede du bølgen først?` });
+  // ÉT fokus: det største problem (vægtet), som Skill Capped anbefaler.
+  const score = [
+    ['gank', (count.gank || 0) * 3], ['outnumbered', (count.outnumbered || 0) * 3], ['items', (count.items || 0) * 2.5],
+    ['deep', (count.deep || 0) * 2.5], ['tilt', (count.tilt || 0) * 2.5], ['alone', (count.alone || 0) * 2], ['tower', (count.tower || 0) * 2],
+    ['recall', missedRecall * 2], ['unspent', unspent && unspent.length >= 3 ? unspent.length : 0], ['cs', csLow ? 3 : 0],
+    ['deaths', early > 3 ? early : 0],
+  ].sort((a, b) => b[1] - a[1]);
+  const focusKey = score[0][1] > 0 ? score[0][0] : null;
+  return {
+    deaths: deaths.map((d) => ({ t: d.t, type: d.type, text: SC_DEATH[d.type] })),
+    checks,
+    focus: focusKey ? { key: focusKey, text: SC_FOCUS[focusKey] } : null,
   };
 }
 
@@ -3007,6 +3121,7 @@ function reviewView() {
         items: firstBuys(g).map((x) => ({ ...item(x.id), t: x.t })),
         climb: app.cfg.climbCheck ? safeView(() => gameLeaks(g)) : null,
         coach: app.cfg.coach ? safeView(() => coachGame(g)) : null,
+        sc: safeView(() => scReview(g)),
         // Markører på optagelsens tidslinje.
         objectives: (r.objectives || []).map((o) => ({ t: o.t, k: o.k, mine: o.mine })),
       } : null,
@@ -5750,13 +5865,22 @@ const COACH_LANE_END = 14 * 60;     // laning-fasen (som PHASES)
 const COACH_JG_FRESH = 40;          // deres jungler "lige set" (sek.)
 const COACH_JG_MISSING = 100;       // deres jungler "ikke set" i laning (sek.)
 const COACH_SAY_GAP = 6000;         // mindst 6 sek. mellem to coach-beskeder
+// Skill Capped (se docs/skill-capped-research.md):
+const COACH_BARON_DOWN_SEC = 20;    // "gratis Baron": 2+ flere i live i mindst 20 sek. (eller deres jungler død)
+const COACH_GANK_WINDOW = [150, 210]; // 2:30-3:30: første gank-vindue (scuttle 2:55)
+const COACH_RECALL_GOLD = 1300;     // recall-tjek: guld til et rigtigt item/komponent (mage: Lost Chapter)
+const COACH_UNSPENT_GOLD = 1500;    // ubrugt guld efter laning: gå hjem før næste kamp
+const COACH_DARK_SEAL = new Set(['Leblanc', 'Ahri']); // build-siderne: Dark Seal når du har 350 g tilovers
+const DARK_SEAL = '1082';
+const MEJAIS = '3041';
 const CONTROL_WARD = '2055';
 const STEALTH_WARD = '3340';
 const ORACLE_LENS = '3364';
 // Hvor længe samme slags råd ikke siges igen (sek.). Råd med et unikt id (fx et bestemt tårn) siges kun én gang.
 const COACH_REPEAT = { lowhp: 25, mana: 60, ace: 40, numbers: 30, down: 30, oppdead: 45, obj: 600, lead: 150, behind: 240, fed: 600,
   jgsafe: 40, jgmissing: 120, jgdead: 60, jgfirst: 9999, spike: 30, item: 60, respawn: 60, ward: 120, oracle: 9999, tower: 30, inhib: 60,
-  baron: 120, soul: 120, fight: 180, shutdown: 120, death: 20, ai: 20 };
+  baron: 120, soul: 120, fight: 180, shutdown: 120, death: 20, ai: 20, recall: 90, unspent: 120, killrecall: 60, oppgone: 45, afterobj: 60,
+  push7: 9999, plates: 120, champ: 9999, seal: 9999, jgplan: 60, jgobj: 90 };
 const objThe = (o) => (o.name.toLowerCase() === 'drage' ? 'dragen' : o.name);
 const LANE_OF_POS = { TOP: 'top', MIDDLE: 'mid', BOTTOM: 'bot', UTILITY: 'bot' };
 const LANE_NAME = { top: 'top', mid: 'mid', bot: 'bot' };
@@ -5812,6 +5936,9 @@ function killStreak(L, p) {
   return n;
 }
 
+// Champion-specifikke live-råd (Skill Cappeds guides): championens id -> (L, ctx) => [{ id, text, prio? }].
+const CHAMP_COACH = {};
+
 // Råd lige nu, vigtigste først: { key, id, text, prio }. id = hvad der tæller som "samme råd".
 function liveCoachCalls(L) {
   if (!L || L.gameTime < 90) return [];
@@ -5835,6 +5962,8 @@ function liveCoachCalls(L) {
   const alive = !me.isDead;
   const power = (list) => list.filter((p) => !p.isDead).reduce((s, p) => s + p.itemGold + p.level * 350, 0);
   const myTeam = me.team;
+  const J = enemyJunglerSeen(L);
+  const champId = me.champ?.id || '';
 
   // --- Overlev ---
   if (alive && L.hp != null && L.hp < COACH_LOW_HP) add('lowhp', 'Lavt liv - gå tilbage nu', 100);
@@ -5844,7 +5973,13 @@ function liveCoachCalls(L) {
   if (L.enemies.length >= 5 && enemiesDown === L.enemies.length) {
     add('ace', target ? `Ace - tag ${objThe(target)} og gå mod deres base` : 'Ace - gå mod deres base og tag tårne nu', 95);
   } else if (enemiesDown >= 2 && enemiesDown > alliesDown) {
-    if (target) add('numbers', `${enemiesDown} fjender er døde - tag ${objThe(target)} nu`, 90, `numbers:${target.key}`);
+    // Skill Cappeds "gratis Baron": kun når deres jungler er død, eller I har 2+ flere i live i mindst 20 sek.
+    // (Baron tæller som en 6. fjende). Ellers dragen/et tårn i stedet.
+    const longDown = L.enemies.filter((p) => p.isDead && p.respawn >= COACH_BARON_DOWN_SEC).length
+      - L.allies.filter((p) => p.isDead && p.respawn >= COACH_BARON_DOWN_SEC).length;
+    const baronFree = (J?.jg.isDead && J.jg.respawn >= COACH_BARON_DOWN_SEC) || longDown >= 2;
+    const pick = target?.key === 'baron' && !baronFree ? ready.find((o) => o.key !== 'baron') || null : target;
+    if (pick) add('numbers', `${enemiesDown} fjender er døde - tag ${objThe(pick)} nu`, 90, `numbers:${pick.key}`);
     else if (sr) add('numbers', `${enemiesDown} fjender er døde - pres et tårn nu`, 80);
   } else if (alive && alliesDown >= 2 && alliesDown > enemiesDown) {
     add('down', `I er ${alliesDown - enemiesDown} færre - træk dig tilbage og tag ingen kamp`, 85);
@@ -5886,9 +6021,10 @@ function liveCoachCalls(L) {
   const soon = objs.find((o) => !o.up && o.in <= 60 && o.in > 35 && ['dragon', 'baron', 'herald', 'grubs'].includes(o.key));
   if (soon && alive) {
     const diff = L.allies.reduce((s, p) => s + p.itemGold, 0) - L.enemies.reduce((s, p) => s + p.itemGold, 0);
-    const text = diff >= COACH_TEAM_LEAD ? `${soon.name} om 1 minut - I er foran: skub din bølge og saml jer ved ${objThe(soon)}`
-      : diff <= -COACH_TEAM_LEAD ? `${soon.name} om 1 minut - I er bagud: giv den, hvis de står klar, og tag tårne i den anden side`
-      : `${soon.name} om 1 minut - skub din bølge og gå mod ${objThe(soon)} nu`;
+    // Skill Capped: saml jer ikke et helt minut før - skub bølgen (mid først) og gå hjem/køb, så I kommer frisk.
+    const text = diff >= COACH_TEAM_LEAD ? `${soon.name} om 1 minut - I er foran: skub din bølge nu, og vær ved ${objThe(soon)} lige før den kommer`
+      : diff <= -COACH_TEAM_LEAD ? `${soon.name} om 1 minut - I er bagud: giv den, hvis de står klar, og tag bølger og tårne i den anden side`
+      : `${soon.name} om 1 minut - skub din bølge først, gå så mod ${objThe(soon)}`;
     add('obj', text, 75, `obj:${soon.key}@${soon.at}`);
     // Vision før objectivet.
     if (t >= 360 && L.gold >= 75 && !me.itemIds.includes(CONTROL_WARD)) add('ward', `Køb en Control Ward til ${objThe(soon)}`, 48, `ward:${soon.at}`);
@@ -5904,7 +6040,6 @@ function liveCoachCalls(L) {
   }
 
   // --- Deres jungler ---
-  const J = enemyJunglerSeen(L);
   if (J && laning) {
     if (J.jg.isDead && J.jg.respawn >= 15) {
       add('jgdead', jungle ? `Deres jungler er død - invadér hans jungle${next ? ` eller tag ${objThe(next)}` : ''}` : 'Deres jungler er død - pres hårdt i din lane nu',
@@ -5916,9 +6051,9 @@ function liveCoachCalls(L) {
       } else if (myLane && J.seen.lane !== myLane && alive) {
         add('jgsafe', `Deres jungler var ${J.seen.lane} for ${Math.round(J.ago)} sek. siden - du er sikker: pres din bølge`, 55, `jgsafe:${J.seen.t}`);
       }
-    } else if (!jungle && alive && t >= 195) {
+    } else if (!jungle && alive && t >= COACH_GANK_WINDOW[0]) {
       const since = J.seen ? J.ago : t - 90; // junglerne starter 1:30
-      if (!J.seen && t <= 240) add('jgfirst', 'Deres jungler er færdig med første clear nu - pas på gank, og ward floden', 50, 'jgfirst');
+      if (!J.seen && t >= COACH_GANK_WINDOW[0] && t <= COACH_GANK_WINDOW[1]) add('jgfirst', 'Første gank-vindue (2:30-3:30) - spil sikkert, og ward floden', 50, 'jgfirst');
       else if (since >= COACH_JG_MISSING) add('jgmissing', `Deres jungler er ikke set i ${mmss(since)} - spil sikkert, og skub ikke uden ward`, 35, `jgmissing:${Math.floor(since / 120)}`);
     }
   }
@@ -5941,6 +6076,43 @@ function liveCoachCalls(L) {
   }
   const lead = leadAdvice(L, objs);
   if (lead && alive) add('lead', lead.short, 50);
+
+  // --- Skill Capped: recall, 8-sekunders-reglen, efter kill/objective, level 7, plates ---
+  const lastKill = [...(L.events || [])].reverse().find((e) => e.EventName === 'ChampionKill' && isPlayer(me, e.KillerName));
+  const oppDeadLong = opp && opp.isDead && opp.respawn >= 8;
+  if (alive && !jungle && laning) {
+    // Efter et solo-kill i laning (level 6 eller lavere): gå hjem i stedet for at grådig-pushe.
+    if (lastKill && t - lastKill.EventTime <= 10 && me.level <= 6 && opp && isPlayer(opp, lastKill.VictimName)) {
+      add('killrecall', `Du dræbte ${name(opp)} - skub bølgen og gå hjem nu, så du ikke giver føringen væk`, 71, `killrecall:${lastKill.EventTime}`);
+    } else if (oppDeadLong && L.gold >= 800) {
+      // 8-sekunders-reglen (mid ca. 4 sek.): hans respawn + gåturen er din gratis recall.
+      add('oppgone', `${name(opp)} er væk i ${Math.round(opp.respawn)} sek. - skub bølgen og gå hjem nu (gratis recall)`, 70.5, `oppgone:${Math.round((t + opp.respawn) / 5)}`);
+    }
+  }
+  if (alive && laning && L.gold >= COACH_RECALL_GOLD && ((L.hp != null && L.hp < 0.6) || (L.mana != null && L.mana < 0.35))) {
+    add('recall', `Du har ${L.gold.toLocaleString('da-DK')} g og mangler liv/mana - skub bølgen og gå hjem og køb`, 57, `recall:${Math.floor(t / 60)}`);
+  }
+  if (alive && !laning && L.gold >= COACH_UNSPENT_GOLD) {
+    add('unspent', `Du går rundt med ${L.gold.toLocaleString('da-DK')} g - gå hjem og køb, før næste kamp`, 59, `unspent:${Math.floor(t / 90)}`);
+  }
+  // Kæmp ikke lige efter et objective - skub bølger eller gå hjem (fjenden har brugt tiden til at samle sig).
+  const lastObj = [...(L.events || [])].reverse().find((e) => ['DragonKill', 'BaronKill', 'HeraldKill', 'HordeKill'].includes(e.EventName));
+  if (alive && lastObj && t - lastObj.EventTime <= 20 && L.allies.some((p) => isPlayer(p, lastObj.KillerName)) && lastObj.EventName !== 'BaronKill') {
+    add('afterobj', 'I tog den - kæmp ikke nu: skub bølgerne eller gå hjem', 63, `afterobj:${lastObj.EventTime}`);
+  }
+  if (alive && myLane === 'mid' && laning && me.level >= 7) add('push7', 'Level 7: frys ikke mere - skub bølgen hurtigt, og brug tiden på ward eller roam', 33, 'push7');
+  if (alive && !jungle && t < COACH_LANE_END && t >= 300 && oppDeadLong && opp.respawn >= 15) {
+    add('plates', 'Plates falder 14:00 - slå på tårnet, mens han er død', 49, `plates:${Math.round((t + opp.respawn) / 5)}`);
+  }
+  // Champion-råd fra Skill Cappeds guides.
+  if (alive && COACH_DARK_SEAL.has(champId) && L.gold >= 350 && t < 900 && !me.itemIds.includes(DARK_SEAL) && !me.itemIds.includes(MEJAIS)) {
+    add('seal', 'Køb Dark Seal, næste gang du er hjemme (du har 350 g)', 32, 'seal');
+  }
+  if (alive && champId === 'Leblanc' && me.level >= 7 && me.level <= 10) add('champ', 'LeBlanc level 7-10: din normale W slår hårdest - brug ult-W til at lukke afstanden', 31, 'lb7');
+  if (alive && champId === 'Leblanc' && me.level >= 11) add('champ', 'LeBlanc level 11: ult-W er stærkest igen', 31, 'lb11');
+  if (alive && champId === 'Ahri' && me.level === 3 && t < 300) add('champ', 'Ahri level 3: to Q rydder casters - skub bølgen og tag en gratis recall eller roam', 31, 'ahri3');
+  const champTips = CHAMP_COACH[champId];
+  if (alive && champTips) for (const tip of champTips(L, { t, laning, J, jungle })) add('champ', tip.text, tip.prio ?? 31, tip.id);
 
   // --- Shutdowns ---
   const fed = L.enemy?.fed?.[0];
@@ -6007,6 +6179,22 @@ const AI_LIVE_SCHEMA = {
     urgent: { type: 'boolean', description: 'true hvis det skal gøres inden for 10 sek.' },
   },
 };
+// Skill Cappeds principper (genfortalt fra deres gratis videoer - docs/skill-capped-research.md). Bruges af AI-coachen
+// både efter kampen og live, så rådene følger samme skole som tjeklisten.
+const SC_PRINCIPLES = [
+  'Coach efter Skill Cappeds principper:',
+  '- Guld og stats vinder, ikke kills. At dø er fejl nr. 1 (man tjener intet mens man er død). Tænk i forventet værdi: en sikker bølge slår et usikkert kill.',
+  '- Al makro starter fra en skubbet bølge: skub før du roamer, før du går hjem og før hvert objective. En mistet bølge er det næstværste efter at dø.',
+  '- Recall-tjek: bølgen skubber mod dig, du har guld til et rigtigt item/komponent (mage ca. 1.300 g), og du ser på liv og mana for jer begge. En dårlig recall er bedre end at dø.',
+  '- 8-sekunders-reglen (mid ca. 4 sek.): når din modstander dør eller går hjem, er hans respawn + gåturen din gratis recall. Efter et solo-kill før level 6: gå hjem.',
+  '- Mid: slow push tidligt, skub hurtigt fra level 7 og brug tiden på ward eller roam. Roam kun til kampe din ankomst vender, og kun med bølgen skubbet.',
+  '- Deres jungler: spil sikkert 2:30-3:30 (første gank-vindue); hver camp er 4 CS; skub ikke forbi midten når han ikke er set.',
+  '- Objectives: saml jer ikke et helt minut før - skub mid først. "Gratis Baron" kun når deres jungler er død eller I er 2+ flere i 20+ sek. Kæmp ikke lige efter et objective. En enkelt drage er lidt værd uden for sjæl-point.',
+  '- Foran: kvæl i stedet for at tvinge, vent på item-spikes, kæmp ikke med ubrugt guld. Bagud: byt på den anden side af kortet i stedet for at gå ind i en tabt kamp.',
+  '- Teamfight: kæmp ikke i undertal; skab plads frem for maks skade; dræb deres front/peel før carryen.',
+  '- Afslut gennemgangen med ÉT konkret fokus ("hvornår skal jeg fryse?" - ikke "wave control").',
+].join('\n');
+
 const AI_LIVE_SYSTEM = [
   'Du er en Challenger League of Legends-spiller, der coacher en spiller live via stemme, mens han spiller. Du får kampens tilstand lige nu som JSON.',
   'Svar med højst ét råd: det vigtigste spilleren skal gøre de næste 30-60 sekunder. Er der intet der ændrer hans næste handling, så sæt skip=true.',
@@ -6023,6 +6211,7 @@ const AI_LIVE_SYSTEM = [
   '- Numre: kæmp ikke i undertal; når 2+ af dem er døde, er det tid til objective eller tårn.',
   '- Shutdowns: fokusér en fed carry; dø ikke selv, når du er meget værd.',
   'Er spilleren død, så giv et råd til når han er i live igen (fx hvad han skal købe eller hvor han skal gå hen).',
+  SC_PRINCIPLES,
 ].join('\n');
 
 const aiLiveTrigger = (e) => ['ChampionKill', 'DragonKill', 'BaronKill', 'HeraldKill', 'HordeKill', 'TurretKilled', 'InhibKilled', 'Ace'].includes(e.EventName);
@@ -6165,6 +6354,8 @@ const AI_SYSTEM = [
   'Vælg 5-10 øjeblikke der betød mest for kampen, i tidsorden. Hvert øjeblik skal have et tidspunkt t (sekunder kamptid) fra dataene, så spilleren kan se det i optagelsen.',
   '"happened" beskriver hvad der skete. "instead" er en direkte, konkret handling til næste gang (fx "Ward fjendens raptors ved 6:00 og stå i bølgens side mod mid"). Ingen generelle råd som "spil bedre".',
   'Skriv kort og direkte, du-form, ægte æ/ø/å og ingen lang tankestreg.',
+  '"skillCappedTjek" er programmets egen tjekliste (dødsfaldstyper, gratis recalls, ubrugt guld) - brug den, og sæt "focus" så det første punkt er kampens ene vigtigste fokus.',
+  SC_PRINCIPLES,
 ].join('\n');
 
 const aiJobs = new Map(); // kampens nøgle -> { step, error, at }
@@ -6216,6 +6407,9 @@ function aiGameData(g) {
     items: (g.items || []).map(itemName),
     wincon: g.wincon || null,
     programmetsLektioner: g.lessons || [],
+    skillCappedTjek: safeView(() => scReview(g)),
+    koebTure: (g.shops || []).map((x) => ({ tid: mmss(x.t), guld: x.gold })),
+    minutterMedUbrugtGuld: r.unspent || null,
   };
 }
 

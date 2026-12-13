@@ -73,7 +73,7 @@ run(`app.cfg = { ...DEFAULT_CONFIG }; dd.items = {};
   // Drage om ~50 sek. og holdet 2.000 g foran: saml jer ved dragen. Bagud: giv den.
   const ahead = { 2: { itemGold: 5000 } };
   c = calls(L({ gameTime: 250, events: [], allies: ahead }));
-  assert(c.some((x) => x.text === 'Drage om 1 minut - I er foran: skub din bølge og saml jer ved dragen'), JSON.stringify(c));
+  assert(c.some((x) => x.text === 'Drage om 1 minut - I er foran: skub din bølge nu, og vær ved dragen lige før den kommer'), JSON.stringify(c));
   c = calls(L({ gameTime: 250, events: [], enemies: { 2: { itemGold: 5000 } } }));
   assert(c.some((x) => /I er bagud: giv den/.test(x.text)), JSON.stringify(c));
   // Bagud i lanen: farm under tårnet.
@@ -252,6 +252,32 @@ run(`app.cfg = { ...DEFAULT_CONFIG }; dd.items = {};
   assert(c.some((x) => /^CHAOS-champ4 har 3 kills i træk/.test(x.text)), JSON.stringify(c));
   // Lavt mana.
   { const l = withEv({ gameTime: 600 }, []); l.mana = 0.1; c = calls(l); assert(c.some((x) => x.key === 'mana'), JSON.stringify(c)); }
+
+  // ---------- 6) Skill Capped-reglerne ----------
+  // Gratis Baron: 2 fjender døde i kun 12 sek. og deres jungler i live -> ikke Baron (dragen hvis oppe, ellers tårn).
+  { const l = withEv({ gameTime: 1300, enemies: { 2: jg, 3: { isDead: true, respawn: 12 }, 4: { isDead: true, respawn: 12 } } }, []);
+    l.objectives = [{ key: 'baron', name: 'Baron', up: true, in: 0, at: 1200 }];
+    c = calls(l); assert(c.some((x) => x.text === '2 fjender er døde - pres et tårn nu'), JSON.stringify(c)); assert(!c.some((x) => /Baron nu/.test(x.text)));
+    // Deres jungler død i 30 sek. -> gratis Baron.
+    const l2 = withEv({ gameTime: 1300, enemies: { 2: { ...jg, isDead: true, respawn: 30 }, 3: { isDead: true, respawn: 12 } } }, []);
+    l2.objectives = l.objectives; c = calls(l2); assert(c.some((x) => x.text === '2 fjender er døde - tag Baron nu'), JSON.stringify(c)); }
+  // Efter et solo-kill i laning (level 5): gå hjem.
+  c = calls(withEv({ gameTime: 400, me: { level: 5 }, opp: { level: 5, isDead: true, respawn: 14 } }, [kill(395, 'Mig', 'CHAOS1')]));
+  assert(c.some((x) => /^Du dræbte Zed - skub bølgen og gå hjem nu/.test(x.text)), JSON.stringify(c));
+  // 8-sekunders-reglen: modstanderen død, 900 g -> gratis recall.
+  { const l = withEv({ gameTime: 500, me: { level: 8 }, opp: { isDead: true, respawn: 20 } }, []); l.gold = 900;
+    c = calls(l); assert(c.some((x) => /^Zed er væk i 20 sek\. - skub bølgen og gå hjem nu/.test(x.text)), JSON.stringify(c)); }
+  // Ubrugt guld efter laning.
+  { const l = withEv({ gameTime: 1300, objectives: [] }, []); l.gold = 1800; c = calls(l); assert(c.some((x) => x.key === 'unspent' && /1\.800 g/.test(x.text)), JSON.stringify(c)); }
+  // Kæmp ikke lige efter jeres drage.
+  c = calls(withEv({ gameTime: 1300, objectives: [] }, [{ EventID: 1, EventName: 'DragonKill', EventTime: 1290, KillerName: 'ORDER2', DragonType: 'Fire' }]));
+  assert(c.some((x) => x.text === 'I tog den - kæmp ikke nu: skub bølgerne eller gå hjem'), JSON.stringify(c));
+  // Første gank-vindue 2:30-3:30 (ikke 4:00).
+  c = calls(withEv({ gameTime: 230, enemies: { 2: jg } }, []));
+  assert(!c.some((x) => x.key === 'jgfirst'), JSON.stringify(c));
+  // LeBlanc: Dark Seal og W-tip level 7-10.
+  { const l = withEv({ gameTime: 500, me: { level: 8, champ: { key: '7', id: 'Leblanc', name: 'LeBlanc' } } }, []); l.gold = 400;
+    c = calls(l); assert(c.some((x) => x.key === 'seal'), JSON.stringify(c)); assert(c.some((x) => /^LeBlanc level 7-10/.test(x.text)), JSON.stringify(c)); }
 
   // ---------- 5) AI live-coach (falsk klient) ----------
   run('app.cfg.liveCoach = true; app.cfg.aiLiveCoach = true; app.cfg.aiLiveMaxUsd = 1; app.coach = null; app.live = null;');

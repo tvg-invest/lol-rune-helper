@@ -308,6 +308,16 @@
   .coach-call .ai-tag { color: var(--gold2); font-weight: 800; }
   .ai-live { margin-top: 10px; }
   .ai-live button { margin-right: 6px; }
+  .sc-box { margin-top: 10px; }
+  .sc-focus { background: rgba(200,170,110,0.12); border-left: 3px solid var(--gold2); padding: 6px 10px; margin: 6px 0; }
+  .sc-checks { list-style: none; padding: 0; margin: 6px 0; }
+  .sc-checks li { margin: 2px 0; }
+  .sc-checks li.ok { color: #3fbf7f; }
+  .sc-checks li.bad { color: #e8a0a8; }
+  .sc-deaths { display: flex; flex-wrap: wrap; gap: 6px; }
+  .sc-death { font-size: 12px; padding: 3px 8px; border-radius: 4px; border: 1px solid #e84057; background: transparent; color: inherit; }
+  .sc-death.minor { border-color: var(--muted); }
+  button.sc-death { cursor: pointer; }
   .ov-coach { font-weight: 700; color: var(--gold2); margin: 0 0 6px; font-size: 13px; }
   .ai-box { margin-top: 12px; }
   .ai-box input { width: 340px; max-width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; }
@@ -604,6 +614,7 @@ function reviewCard(s) {
       r.team && r.team.length > 1 ? [el('div', { class: 'plan-sub' }, 'Holdets guldforskel pr. minut'), goldChart(r.team)] : null,
       r.items.length ? [el('div', { class: 'plan-sub' }, 'Dine første færdige items (fra live-data under kampen)'),
         el('div', { class: 'buys' }, r.items.map((it) => el('div', { class: 'buy' }, img(it.icon, it.name), clock(it.t))))] : null,
+      scBlock(s, g, r.sc),
       aiBlock(s, g),
       coachGameBlock(r.coach, s, g),
       climbGameBlock(r.climb),
@@ -653,6 +664,19 @@ function onRecTime(g) {
   rec.time = v.currentTime;
   const k = activeMoment(ms, t);
   if (k !== rec.active || Math.abs((rec.shown || 0) - t) >= 1) { rec.active = k; rec.shown = t; render(lastState); }
+}
+// Skill Capped-tjekket: ét fokus til næste kamp, tjeklisten og hvert dødsfalds type (klik = spring i optagelsen).
+function scBlock(s, g, sc) {
+  if (!sc) return null;
+  const video = g.recording && g.recording.exists && isLocal();
+  return el('div', { class: 'sc-box' },
+    el('div', { class: 'plan-sub' }, 'Skill Capped-tjek'),
+    sc.focus ? el('div', { class: 'sc-focus' }, el('b', {}, 'Dit fokus næste kamp: '), sc.focus.text) : el('div', { class: 'muted' }, 'Ingen tydelige fejl efter Skill Cappeds tjekliste - godt spillet.'),
+    el('ul', { class: 'sc-checks' }, sc.checks.map((c) => el('li', { class: c.ok ? 'ok' : 'bad' }, (c.ok ? '✓ ' : '✗ ') + c.text))),
+    sc.deaths.length ? el('div', { class: 'sc-deaths' }, sc.deaths.map((d) => el(video ? 'button' : 'span', {
+      class: 'sc-death' + (d.type === 'other' ? ' minor' : ''), onclick: video ? () => seekGame(g, d.t) : null,
+      title: video ? 'Se det i optagelsen' : '' }, `${clock(d.t)} ${d.text}`))) : null,
+    el('div', { class: 'muted', style: 'font-size:11px;margin-top:4px' }, 'Ud fra Skill Cappeds gratis videoer (laning, makro, VOD-review). Dødsfaldstyperne er programmets sammenfatning, regnet ud fra kampens timeline - omtrentligt.'));
 }
 function momentRow(s, g, m, i, video) {
   return el('div', { class: 'moment' + (video && i === rec.active ? ' active' : ''), onclick: video ? () => seekGame(g, m.t) : null },

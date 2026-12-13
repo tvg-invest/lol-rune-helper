@@ -16,9 +16,9 @@ process.env.LOL_HELPER_HISTORY = path.join(require('os').tmpdir(), 'lol-review-t
 const ctx = vm.createContext({ require: createRequire(file), process, console, Buffer, URL, fetch, AbortSignal,
   setTimeout, clearTimeout, setInterval, clearInterval, __dirname: path.dirname(file), __filename: file });
 vm.runInContext(src.slice(0, cut), ctx, { filename: file });
-const H0 = vm.runInContext('({ buildReview, REVIEW_VERSION, laneAt })', ctx);
+const H0 = vm.runInContext('({ buildReview, REVIEW_VERSION, laneAt, scReview })', ctx);
 // Objekter fra vm-konteksten har andre prototyper - JSON gør dem sammenlignelige (og svarer til det der gemmes).
-const H = { ...H0, buildReview: (...a) => JSON.parse(JSON.stringify(H0.buildReview(...a))) };
+const H = { ...H0, buildReview: (...a) => JSON.parse(JSON.stringify(H0.buildReview(...a))), scReview: (g) => JSON.parse(JSON.stringify(H0.scReview(g))) };
 
 // 1) Fixturen afviser felter der ikke findes i klientens rigtige format (fx Riot API v5's teamPosition/puuid på deltageren).
 assert.throws(() => fill(SHAPE.game.participants[0], { teamPosition: 'MIDDLE' }, 'p'), /teamPosition findes ikke/);
@@ -52,7 +52,24 @@ assert.strictEqual(adc.v, H.REVIEW_VERSION);
 assert.strictEqual(adc.opp, '202', 'ADC mod fjendens carry');
 assert.strictEqual(adc.oppBy, 'position');
 assert.strictEqual(adc.win, true);
-assert.deepStrictEqual(adc.deaths, [{ t: 125, x: 12000, y: 1300, killer: null, by: 'other', n: 0, zone: 'Bot', own: true, lvl: 1, dead: 10 }], 'tårn-død (killerId 0) på din halvdel');
+assert.deepStrictEqual(adc.deaths, [{ t: 125, x: 12000, y: 1300, killer: null, by: 'other', n: 0, zone: 'Bot', own: true, lvl: 1, dead: 10, al: 1 }], 'tårn-død (killerId 0) på din halvdel - supporten stod tæt på');
+// Skill Capped-tjekket: tårn-død, ingen ubrugt guld-data i den falske timeline (currentGold mangler).
+{ const sc = H.scReview({ review: adc, position: 'ADC', csPerMin: 8 });
+  assert.deepStrictEqual(sc.deaths.map((d) => d.type), ['tower']);
+  assert.strictEqual(sc.focus.key, 'tower', JSON.stringify(sc));
+  assert(sc.checks.some((c) => /Dødsfald i laning \(før 14:00\): 1/.test(c.text) && c.ok)); }
+{ // Håndlavet gennemgang: gank i 2:30-3:30, undertal, item-ulempe, død igen lige efter respawn; 2 gratis recalls, kun én brugt.
+  const r = { v: H.REVIEW_VERSION, lane: 'Mid', opp: '238', dur: 1500, stats: { cs: 200 }, objectives: [], roams: [],
+    deaths: [{ t: 180, by: 'jungle', n: 1, al: 0, own: true, dead: 12 }, { t: 600, by: 'other', n: 3, al: 0, own: true, dead: 20 },
+      { t: 900, by: 'lane', n: 1, al: 1, kg: -1500, own: true, dead: 25 }, { t: 950, by: 'lane', n: 1, al: 1, kg: 0, own: true, dead: 25 }],
+    oppDeaths: [{ t: 300, dead: 14 }, { t: 700, dead: 20 }], unspent: [16, 17, 18] };
+  const sc = H.scReview({ review: r, position: 'MIDDLE', csPerMin: 8, shops: [{ t: 310, gold: 1100 }] });
+  assert.deepStrictEqual(sc.deaths.map((d) => d.type), ['gankwindow', 'outnumbered', 'items', 'tilt'], JSON.stringify(sc.deaths));
+  assert(sc.checks.some((c) => /^Gratis recalls da (Zed|modstanderen) var død: 1 af 2 brugt$/.test(c.text) && !c.ok), JSON.stringify(sc.checks));
+  assert(sc.checks.some((c) => /^Minutter med 1\.500\+ g ubrugt: 3 \(16:00, 17:00, 18:00\)/.test(c.text) && !c.ok));
+  assert(['gank', 'outnumbered', 'unspent'].includes(sc.focus.key), sc.focus.key);
+  // Uden køb-ture (gamle kampe) springes recall-tjekket over.
+  assert(!H.scReview({ review: r, position: 'MIDDLE' }).checks.some((c) => /Gratis recalls/.test(c.text))); }
 assert.deepStrictEqual(adc.at['10'], { cs: 80, oppCs: 70, gold: 500, xp: 0 });
 assert.deepStrictEqual(adc.team.find((x) => x[0] === 20), [20, 5 * 20 * 50], 'holdets guldforskel');
 assert.strictEqual(adc.path.length, 14);
