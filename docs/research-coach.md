@@ -124,3 +124,20 @@ og i 8 af 28 døde han selv inden for 30 sek.
 Tobias' game.cfg (9/11-2026) har allerede linjen `EnableReplayApi=0` under `[General]`. Ikke verificeret mod en rigtig klient:
 POST download/watch (ikke kørt på hans pc), at `/replay/playback` `time` er kamptid i sekunder som timelinens, og at spillet
 beholder `EnableReplayApi=1` når det selv skriver game.cfg.
+
+## Jungle-fejl fra coaches (v1.30.0, læst 16/12-2026)
+
+Kilder læst i fuld tekst: Dignitas med DIG-jungler eXyu (maj 2024,
+https://dignitas.gg/articles/identifying-and-fixing-jungler-mistakes-with-dig-exyu) og Dignitas' 5 jungle-myter (dec. 2025,
+https://dignitas.gg/articles/the-5-most-common-jungle-myths-and-why-they-re-wrong). Mobalytics' guides gav 403 og er ikke læst.
+
+| Fejl (coach) | Tjek i programmet (review v6) |
+|---|---|
+| Langsom clear / camps står ("The number one thing I see from lower ELO Junglers") | Jungle-CS pr. minut mod typisk jungler i dit rank (amitilted, `REF.cs.JUNGLE`) + CS ved 3:00 (fandtes) |
+| Taber jungler-duellen | Level-, CS- og guldforskel mod fjendens jungler ved 6/10/15 min (`review.duel`); råd `jgDuel` |
+| Ganker tabende lanes ("nine times out of ten" bedre at cleare) | Lanens guldforskel lige før gank'et (`ganks[].lg`); bagud = 1.000+ g (ca. 3 kills); råd `behindGank` |
+| Bytter ikke objectives på tværs af kortet | Store monstre fjenden tog før 20 min, hvor jeres hold ikke fik monster/tårn/kill inden for 90 sek. (`objectives[].free`); råd `freeObj` |
+| Ganker for meget | Ganks med dødsfald bagefter (fandtes) |
+| Viser sig på kortet uden grund | Kan ikke måles (én position pr. minut, ingen ward-events) |
+
+Tærsklerne (1.000 g, 90 sek., -15 CS / -1 level ved 10 min i "Ét fokus") er valgt af programmet, ikke af kilderne.

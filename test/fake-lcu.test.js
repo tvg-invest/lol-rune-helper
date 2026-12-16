@@ -447,7 +447,7 @@ async function clipTest(cmd, args, baseEnv, tmp) {
   const obsName = (at) => { const d = new Date(at + 3600e3).toISOString(); return `Replay ${d.slice(0, 10)} ${d.slice(11, 19).replace(/:/g, '-')}.mp4`; };
   const clipAt = (d, start, sec) => { const at = start + sec * 1000; return touch(d, obsName(at), at); };
   for (const f of OC.files) touch(videos, f.name, Date.parse(f.mtime));
-  const review = (start, dur, deaths) => ({ v: 5, start, dur, gv: '16.22.834.8910', pf: 'EUN1', side: 'BLUE', win: false,
+  const review = (start, dur, deaths) => ({ v: 6, start, dur, gv: '16.22.834.8910', pf: 'EUN1', side: 'BLUE', win: false,
     deaths: deaths.map((t) => ({ t, x: 7000, y: 7000, killer: '238', by: 'lane', n: 1, zone: 'Mid', own: true, lvl: 9, dead: 20 })),
     gold: [], team: [], at: {}, path: [], jgPath: [], ganks: [], objectives: [], roams: [] });
   const game = (o) => ({ championId: 7, champion: 'LeBlanc', gameMode: 'CLASSIC', mapNumber: 11, position: 'MID', result: 'Nederlag', kills: 1, assists: 1,
@@ -652,7 +652,7 @@ async function replayTest(cmd, args, baseEnv, tmp) {
     assert.strictEqual(s.replay.cfgFound, true);
     assert.strictEqual(s.replay.block, null, `ingen blokering i lobbyen: ${s.replay.block}`);
     const saved = JSON.parse(fs.readFileSync(env.LOL_HELPER_HISTORY, 'utf8')).games;
-    assert.deepStrictEqual(saved.slice(0, 3).map((g) => [g.review.v, g.review.gv, g.review.pf]), [[5, '16.22.834.8910', 'EUN1'], [5, '16.21.830.1234', 'EUN1'], [5, '16.22.834.8910', 'EUN1']], 'v5 med patch og platform');
+    assert.deepStrictEqual(saved.slice(0, 3).map((g) => [g.review.v, g.review.gv, g.review.pf]), [[6, '16.22.834.8910', 'EUN1'], [6, '16.21.830.1234', 'EUN1'], [6, '16.22.834.8910', 'EUN1']], 'v6 med patch og platform');
     const rv = (id) => s.reviews.find((r) => r.gameId === id);
     assert.strictEqual(rv(8001).replay.ok, true);
     assert.strictEqual(rv(8002).replay.ok, false);
@@ -905,7 +905,7 @@ async function patternsTest(cmd, args, baseEnv, tmp) {
     assert.deepStrictEqual(sy.review.items.map((x) => [x.id, x.t]), [['6655', 700]], 'items fra live-data (klientens timeline har ingen køb)');
     assert.strictEqual(sy.result, 'Sejr', 'manglende resultat udfyldt fra klienten');
     const syHist = JSON.parse(fs.readFileSync(env.LOL_HELPER_HISTORY, 'utf8')).games.find((x) => x.gameId === 6666);
-    assert.strictEqual(syHist.review.v, 5, 'gennemgangen er gemt i det nye format');
+    assert.strictEqual(syHist.review.v, 6, 'gennemgangen er gemt i det nye format');
     assert(syHist.review.stats && Array.isArray(syHist.review.csm) && Array.isArray(syHist.review.objectives), 'v3: stats, CS pr. minut og objectives');
 
     // Klatre-tjekket: de 12 LeBlanc-kampe (v2-gennemgange vises stadig) + tilt fra klientens kamphistorik.
@@ -1072,7 +1072,7 @@ async function coachTest(cmd, args, baseEnv, tmp) {
     for (let i = 0; i < 60 && !ready(coach = (await st()).coach); i++) await wait(500);
     assert(coach?.main?.advice?.length, `coach-kort: ${JSON.stringify(coach)}\n${out}`);
     const saved = JSON.parse(fs.readFileSync(env.LOL_HELPER_HISTORY, 'utf8')).games;
-    assert(saved.filter((g) => g.gameId >= 7000).every((g) => g.review.v === 5), 'alle 23 kampe hentet igen i v5');
+    assert(saved.filter((g) => g.gameId >= 7000).every((g) => g.review.v === 6), 'alle 23 kampe hentet igen i v6');
     const m = coach.main;
     assert.strictEqual(m.role, 'MID');
     assert.strictEqual(m.scope, 'dine LeBlanc MID-kampe', 'championen har 10+ kampe i rollen');
@@ -1238,7 +1238,7 @@ async function profileTest(cmd, args, baseEnv, tmp) {
     assert(sc && sc.tag_line === 'ØØ1' && sc.region === 'EUNE', `OP.GG-opslaget: ${JSON.stringify(scoutCalls.slice(scoutBefore))}`);
     const page = await (await fetch(base + '/')).text();
     assert(page.includes("'Din OP.GG'") && page.includes("target: '_blank'"), 'linket står i vinduet og åbner i ny fane');
-    assert(/function toolbar\(s, local\) \{\n  if \(!local\) \{ const a = opggLink\(s\)/.test(page), 'linket vises også fra telefonen (uden de lokale knapper)');
+    assert(/function toolbar\(s, local\) \{[\s\S]{0,400}?statusLine\(s\), opggLink\(s\),\n    !local \? null : el\('details', \{ class: 'menu' \}/.test(page), 'linket vises også fra telefonen (uden de lokale knapper)');
     console.log('Profil A:', s.me.name, '|', p.ranks.map((r) => `${r.queue} ${r.rank || 'ingen'} ${r.lp ?? ''} (${r.source})`).join(' · '), '|', p.champs.list.map((c) => `${c.champion.name} ${c.games}`).join(', '));
 
     // Under kampen: linket står der stadig, profilkortet ikke.

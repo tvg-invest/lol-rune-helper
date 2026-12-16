@@ -2649,7 +2649,13 @@ function participantFrame(frame, id) {
 // og dødsfald alene i en sidelane efter 20 min.
 // v5 (v1.22.0) har også kampens patch (gameVersion) og platform (til "Se det i replayet": replays kan kun ses
 // på samme patch, og filen hedder <platform>-<gameId>.rofl).
-const REVIEW_VERSION = 5;
+// v6 (v1.30.0) har også jungle-tjekkene: duellen mod fjendens jungler ved 6/10/15 min (level, CS, guld),
+// lanens guldforskel da du gankede den, og store monstre fjenden fik uden at jeres hold fik noget imens.
+const REVIEW_VERSION = 6;
+// En lane er "bagud" ved 1.000+ g (ca. 3 kills á 300 g) - Dignitas' eksempel er en top på 0-3.
+const JG_BEHIND_GOLD = -1000;
+// Et stort monster er "byttet", hvis jeres hold tog et andet monster/tårn eller fik et kill inden for 90 sek.
+const JG_TRADE_SEC = 90;
 const REVIEW_MIN = 2;
 // "Tæt på" et sted (coachen): 3.000 enheder. Valgt ud fra kortet, ikke ud fra præstation: i Tobias' 51 kampe
 // døde dragen i median ved (9.837, 4.397) og Baron ved (5.007, 10.471); fra dragen er der ca. 3.100 enheder til
@@ -2864,6 +2870,31 @@ function buildReview(game, timeline, s) {
   // CS (minions + jungle) ved hvert minut - index = minut.
   const csm = [];
   frames.forEach((f, i) => { const c = cs(f, me.id); if (c != null) csm[minute(f, i)] = c; });
+  // Jungle (v6). Billedet fra minuttet før et tidspunkt.
+  const frameAt = (t) => [...frames].reverse().find((x, i) => minute(x, frames.length - 1 - i) * 60 <= t);
+  // Lanens guldforskel lige før gank'et: dine laner(e) mod deres i samme lane (bot = 2 mod 2).
+  for (const gk of ganks) {
+    const f = frameAt(gk.t);
+    const inLane = parts.filter((p) => p.lane === gk.lane && p.id !== me.id);
+    const ours = inLane.filter((p) => p.team === me.team); const theirs = inLane.filter((p) => p.team !== me.team);
+    const sum = (ps) => ps.reduce((a, p) => { const v = pf(f, p.id)?.totalGold; return a == null || typeof v !== 'number' ? null : a + v; }, 0);
+    const a = sum(ours); const b = sum(theirs);
+    if (ours.length && ours.length === theirs.length && a != null && b != null) gk.lg = a - b;
+  }
+  // Duellen mod fjendens jungler: level-, CS- og guldforskel ved 6, 10 og 15 min.
+  const duel = {};
+  if (jungle && jg) {
+    for (const m of [6, 10, 15]) {
+      const f = frames.find((x, i) => minute(x, i) === m); const a = pf(f, me.id); const b = pf(f, jg.id);
+      if (!a || !b || typeof a.level !== 'number' || typeof b.level !== 'number') continue;
+      duel[m] = { lvl: a.level - b.level, cs: cs(f, me.id) - cs(f, jg.id),
+        gold: typeof a.totalGold === 'number' && typeof b.totalGold === 'number' ? a.totalGold - b.totalGold : null };
+    }
+  }
+  // Store monstre fjenden tog før 20 min: fik jeres hold noget andet imens (monster, tårn eller kill)?
+  const gained = (t) => objectives.some((o) => o.mine && Math.abs(o.t - t) <= JG_TRADE_SEC)
+    || kills.some((e) => e.killerId > 0 && teamOf(e.killerId) === me.team && Math.abs(sec(e) - t) <= JG_TRADE_SEC);
+  if (jungle) for (const o of objectives) if (!o.mine && EPIC_MONSTERS.includes(o.k) && o.t < COACH_LATE_SEC) o.free = !gained(o.t);
   return {
     v: REVIEW_VERSION,
     dur: num(game.gameDuration),
@@ -2896,6 +2927,7 @@ function buildReview(game, timeline, s) {
     roams,
     unspent,
     oppDeaths,
+    duel: jungle && jg ? duel : null,
   };
 }
 
@@ -2924,6 +2956,10 @@ const SC_FOCUS = {
   unspent: 'Gå hjem når du har 1.300+ g - kæmp ikke med ubrugt guld.',
   cs: 'CS: sigt efter 7-9 pr. minut - tag bølgen før du roamer eller går til et objective.',
   deaths: 'Dø mindre: før hver kamp, spørg "ved jeg hvor deres jungler er, og er vi flere?"',
+  jgcs: 'Clear hurtigere: øv første clear i Practice Tool uden leash, og lad ingen camps stå - tag dem før du ganker.',
+  duel: 'Du var bagud mod deres jungler: farm dine camps færdige før du ganker, og invadér kun når du er foran i level.',
+  behindGank: 'Gank ikke lanes der er 3+ kills bagud - clear den side og gank en lane der står lige eller er foran.',
+  freeObj: 'Når fjenden tager dragen eller pitten, og I ikke kan nå den: tag noget i den anden side med det samme (monster, tårn eller camps).',
   nid10: 'Nidalee: tag ikke kampe i level 10 - vent til 11, hvor dine cougar-evner bliver stærkere.',
 };
 function scDeathType(d, prev, r) {
@@ -2951,6 +2987,7 @@ function scReview(g) {
   const shops = Array.isArray(g.shops) ? g.shops : null;
   let missedRecall = 0;
   let score10 = 0;
+  let jgCsLow = false; let duelBad = false; let nBehind = 0; let nFree = 0;
   if (shops && Array.isArray(r.oppDeaths) && r.oppDeaths.length && r.lane !== 'Jungle') {
     const used = r.oppDeaths.filter((o) => shops.some((s) => s.t >= o.t && s.t <= o.t + o.dead + 25)).length;
     missedRecall = r.oppDeaths.length - used;
@@ -2960,8 +2997,8 @@ function scReview(g) {
   if (unspent) checks.push({ ok: unspent.length <= 1, text: unspent.length ? `Minutter med 1.500+ g ubrugt: ${unspent.length} (${unspent.slice(0, 6).map((m) => `${m}:00`).join(', ')})` : 'Ingen minutter med 1.500+ g ubrugt' });
   const dur = durOf(g) || r.dur || 0;
   const csMin = typeof g.csPerMin === 'number' ? g.csPerMin : r.stats?.cs > 0 && dur ? r.stats.cs / (dur / 60) : null;
-  const csLow = csMin != null && r.lane !== 'Jungle' && g.position !== 'UTILITY' && csMin < 7;
-  if (csMin != null && r.lane !== 'Jungle' && g.position !== 'UTILITY') checks.push({ ok: !csLow, text: `CS pr. minut: ${(Math.round(csMin * 10) / 10).toString().replace('.', ',')} (mål 7-9)` });
+  const csLow = csMin != null && r.lane !== 'Jungle' && g.position !== 'JUNGLE' && g.position !== 'UTILITY' && csMin < 7;
+  if (csMin != null && r.lane !== 'Jungle' && g.position !== 'JUNGLE' && g.position !== 'UTILITY') checks.push({ ok: !csLow, text: `CS pr. minut: ${(Math.round(csMin * 10) / 10).toString().replace('.', ',')} (mål 7-9)` });
   const lostWhileDead = (r.objectives || []).filter((o) => !o.mine && o.dead && ['DRAGON', 'BARON_NASHOR'].includes(o.k)).length;
   if ((r.objectives || []).length) checks.push({ ok: lostWhileDead === 0, text: `Drager/Baron de tog, mens du var død: ${lostWhileDead}` });
   // Jungle (Skill Capped S16): hurtig første clear (ca. 24 CS ved 3:00 = 6 camps), ganks der lykkes (80 %-reglen).
@@ -2972,6 +3009,28 @@ function scReview(g) {
     if (gk.length) {
       const bad = gk.filter((x) => x.died).length;
       checks.push({ ok: bad === 0, text: `Ganks før 10 min: ${gk.length}, du døde selv bagefter i ${bad}` + (bad ? ' - gank kun når det er næsten sikkert (80 %-reglen), ellers farm' : '') });
+    }
+    // Coach-research (Dignitas/eXyu): langsom clear og camps der står, ganks i tabende lanes, ingen bytte-handler.
+    const refI = Math.max(...refTiers());
+    if (csMin != null) {
+      const target = REF.cs.JUNGLE[refI];
+      jgCsLow = csMin < target;
+      checks.push({ ok: !jgCsLow, text: `CS pr. minut: ${decs(csMin)} (typisk ${tierName(refI)}-jungler: ${decs(target)})` + (jgCsLow ? ' - camps står for længe; tag dem når du går forbi' : '') });
+    }
+    const d10 = duelAt(r, 10);
+    if (d10) {
+      duelBad = d10.lvl < 0 || d10.cs <= -15;
+      checks.push({ ok: !duelBad, text: `Mod ${dd.champions[r.jg]?.name || 'deres jungler'} ved 10 min: level ${d10.lvl > 0 ? '+' : ''}${d10.lvl}, CS ${d10.cs > 0 ? '+' : ''}${d10.cs}` + (d10.gold != null ? `, guld ${d10.gold > 0 ? '+' : ''}${gnum(d10.gold)}` : '') });
+    }
+    const bg = behindGanks(r);
+    if (bg && gk.length) {
+      nBehind = bg.length;
+      checks.push({ ok: !bg.length, text: `Ganks i lanes der var 1.000+ g bagud: ${bg.length} af ${gk.length}` + (bg.length ? ` (${bg.map((x) => `${mmss(x.t)} ${x.lane}`).join(', ')}) - gank hellere lanes der står lige` : '') });
+    }
+    const fe = freeEpics(r);
+    if (fe) {
+      nFree = fe.length;
+      checks.push({ ok: !fe.length, text: `Store monstre fjenden fik gratis før 20 min: ${fe.length}` + (fe.length ? ` (${fe.map((o) => `${OBJECTIVE_NAMES[o.k] || o.k} ${mmss(o.t)}`).join(', ')}) - byt med noget i den anden side` : '') });
     }
     if (dd.champions[g.championId]?.id === 'Nidalee') {
       const lvl10 = (r.deaths || []).filter((d) => d.lvl === 10).length;
@@ -2987,6 +3046,7 @@ function scReview(g) {
     ['deep', (count.deep || 0) * 2.5], ['tilt', (count.tilt || 0) * 2.5], ['alone', (count.alone || 0) * 2], ['tower', (count.tower || 0) * 2],
     ['recall', missedRecall * 2], ['unspent', unspent && unspent.length >= 3 ? unspent.length : 0], ['cs', csLow ? 3 : 0],
     ['deaths', early > 3 ? early : 0], ['nid10', score10 * 2.5],
+    ['jgcs', jgCsLow ? 3 : 0], ['duel', duelBad ? 3 : 0], ['behindGank', nBehind * 2], ['freeObj', nFree * 2.5],
   ].sort((a, b) => b[1] - a[1]);
   const focusKey = score[0][1] > 0 ? score[0][0] : null;
   return {
@@ -3729,6 +3789,23 @@ function epicTakes(r, kinds) {
   return out;
 }
 const TOPSIDE = ['HORDE', 'RIFTHERALD', 'BARON_NASHOR'];
+// Jungle-tjekkene (v6). Gratis monstre til fjenden (voidgrubs tæller som én pr. pit-besøg).
+function freeEpics(r) {
+  if (!(r?.v >= 6) || !Array.isArray(r.objectives)) return null;
+  const out = [];
+  for (const o of r.objectives.filter((x) => x.free === true).sort((a, b) => a.t - b.t)) {
+    const last = out[out.length - 1];
+    if (last && last.k === o.k && o.t - last.t <= COACH_MERGE_SEC) continue;
+    out.push(o);
+  }
+  return out;
+}
+// Ganks i lanes der var bagud (JG_BEHIND_GOLD) - null når guldet ikke kendes.
+function behindGanks(r) {
+  if (!(r?.v >= 6) || !Array.isArray(r.ganks)) return null;
+  return r.ganks.filter((x) => typeof x.lg === 'number' && x.lg <= JG_BEHIND_GOLD);
+}
+const duelAt = (r, m) => (r?.v >= 6 && r.duel && r.duel[m]) || null;
 // Dødsfald hvor fjenden tog et stort monster, mens du stadig var død (dødstid efter League Wikis formel).
 const objDeaths = (r) => (r.deaths || []).filter((d) => typeof d.dead === 'number'
   && epicTakes(r, EPIC_MONSTERS).some((o) => !o.mine && o.t >= d.t && o.t <= d.t + d.dead));
@@ -3746,6 +3823,9 @@ const SRC = {
   split: { name: 'Dignitas, split pushing 101: "If you aren\'t warding or watching your minimap and are just mindlessly pushing, you\'re literally asking to lose the game"', url: 'https://dignitas.gg/articles/blogs/League-of-Legends/14349/split-pushing-101-an-in-depth-league-of-legends-guide' },
   topTp: { name: 'Dignitas, Teleport i top: Teleport til bot-ganks og til drage- eller Herald-kampe', url: 'https://dignitas.gg/articles/blogs/League-of-Legends/9558/the-uses-of-top-lane-teleport' },
   sins: { name: 'Dignitas "Sins of Silver": "Kills alone don\'t close games"; tårnplader er permanente og giver 120 g (patch 26.1)', url: 'https://dignitas.gg/articles/sins-of-silver-mistakes-low-elo-players-insist-on-making' },
+  exyuClear: { name: 'Dignitas med DIG-jungler eXyu (maj 2024): langsom clear er "The number one thing I see from lower ELO Junglers"', url: 'https://dignitas.gg/articles/identifying-and-fixing-jungler-mistakes-with-dig-exyu' },
+  exyuGank: { name: 'Dignitas med DIG-jungler eXyu (maj 2024): "Your primary job as a Jungler is Map Control, not Ganking" - en tabende lane er "nine times out of ten" ikke gank\'et værd', url: 'https://dignitas.gg/articles/identifying-and-fixing-jungler-mistakes-with-dig-exyu' },
+  jgMyths: { name: 'Dignitas, 5 jungle-myter (dec. 2025): byt objectives på tværs af kortet - laners "will rarely rotate without help"', url: 'https://dignitas.gg/articles/the-5-most-common-jungle-myths-and-why-they-re-wrong' },
   deaths: { name: 'amitilted.com (65.569 spiller-kampe, NA, okt. 2026): tabte kampe har 2-3 flere dødsfald end vundne i alle ranks og roller', url: 'https://amitilted.com/stats/deaths' },
 };
 
@@ -3818,6 +3898,18 @@ const COACH_ADVICE = [
     get: (g) => (Array.isArray(g.review?.ganks) && g.review.ganks.every((x) => typeof x.died === 'boolean') ? g.review.ganks.filter((x) => !x.died).length : null),
     do: { JUNGLE: 'Gank den lane hvor din laner har CC og bølgen skubber mod jeres tårn - og gå videre til en anden lane, hvis din laner har lavt liv eller fjenden har en stor bølge.' },
     src: { JUNGLE: 'jgGuide' } },
+  { key: 'jgDuel', kind: 'count', low: false, title: 'Vind duellen mod deres jungler', unit: 'CS foran deres jungler ved 10 min', roles: ['JUNGLE'],
+    get: (g) => duelAt(g.review, 10)?.cs ?? null,
+    do: { JUNGLE: 'Øv din første clear i Practice Tool uden leash til den er færdig ca. 3:30, og lad ingen camps stå, når du går forbi dem - tag dem før du ganker.' },
+    src: { JUNGLE: 'exyuClear' } },
+  { key: 'behindGank', kind: 'count', low: true, title: 'Gank ikke lanes der er bagud', unit: 'ganks i lanes 1.000+ g bagud', roles: ['JUNGLE'],
+    get: (g) => behindGanks(g.review)?.length ?? null,
+    do: { JUNGLE: 'Tjek scoreboardet før et gank: er lanen 3+ kills bagud, så clear den side af junglen i stedet, og gank en lane der står lige eller er foran.' },
+    src: { JUNGLE: 'exyuGank' } },
+  { key: 'freeObj', kind: 'count', low: true, title: 'Byt når fjenden tager et objective', unit: 'store monstre fjenden fik gratis før 20 min', roles: ['JUNGLE'],
+    get: (g) => freeEpics(g.review)?.length ?? null,
+    do: { JUNGLE: 'Når deres jungler viser sig ved dragen eller pitten, og I ikke kan nå det: tag det modsatte monster, et tårn eller deres camps i den anden side med det samme.' },
+    src: { JUNGLE: 'jgMyths' } },
   { key: 'convert', kind: 'count', low: false, title: 'Omsæt din føring', unit: 'tårne og store monstre til dit hold 10-20 min (når du var foran ved 10)', roles: ALL_ROLES,
     get: (g) => {
       const r = g.review; const a = r?.at?.[10]?.gold;
@@ -3895,6 +3987,7 @@ function coachFor(position, championId = null) {
 function coachGameText(a, g) {
   const v = a.get(g);
   if (a.kind === 'share') return `I denne kamp var du ved ${v.hit} af ${v.of} ${a.unit}.`;
+  if (a.key === 'jgDuel') return `I denne kamp var du ${gnum(v)} CS ${v < 0 ? 'efter' : 'foran'} deres jungler ved 10 min.`;
   if (a.key === 'convert') return `I denne kamp var du foran ved 10 min (+${gnum(g.review.at[10].gold)} g), og dit hold tog ${v} tårne/store monstre mellem 10 og 20 min.`;
   return `I denne kamp: ${v} ${a.unit}.`;
 }
@@ -3921,6 +4014,7 @@ const COACH_UNMEASURED = [
   'Teleport-brug (timelinen viser ikke summoner spells)',
   'facecheck af buske og vision før du går ind (ingen ward-events i timelinen)',
   'tracking af fjendens jungler og lane-prio (kun én position pr. minut)',
+  'om du viser dig på kortet uden grund som jungler (kun én position pr. minut, ingen ward-events)',
   'recall-timing (kun omtrent: du kan stå i base på et minut-billede)',
 ];
 
@@ -4831,6 +4925,10 @@ function adviceMoments(a, g) {
     case 'topside':
       return epicTakes(r, a.key === 'dragon' ? ['DRAGON'] : TOPSIDE).filter((o) => !o.near)
         .map((o) => ({ t: o.t, what: `${capFirst(OBJECTIVE_NAMES[o.k] || o.k)} ${mmss(o.t)} uden dig - ${o.mine ? 'dit hold' : 'fjenden'} tog den`, killer: null, clip: null }));
+    case 'behindGank':
+      return (behindGanks(r) || []).map((x) => ({ t: x.t, what: `Gank i ${x.lane} ${mmss(x.t)} - lanen var ${gnum(-x.lg)} g bagud`, killer: null, clip: null }));
+    case 'freeObj':
+      return (freeEpics(r) || []).map((o) => ({ t: o.t, what: `Fjenden tog ${OBJECTIVE_NAMES[o.k] || o.k} ${mmss(o.t)} - jeres hold fik intet imens`, killer: null, clip: null }));
     case 'gank':
       return (r.ganks || []).filter((x) => x.died).map((x) => {
         const d = deaths.find((y) => y.t >= x.t && y.t <= x.t + GANK_FIGHT_SEC);
@@ -4950,7 +5048,7 @@ function poolPick(championId, position) {
 
 // ---------- Opdateringer ----------
 
-const VERSION = '1.29.0';
+const VERSION = '1.30.0';
 const UPDATE_URL = process.env.LOL_HELPER_UPDATE_URL || 'https://api.github.com/repos/tvg-invest/lol-rune-helper/releases/latest';
 const UPDATE_ASSET = { win32: 'LoL-Rune-Helper.exe', darwin: 'LoL-Rune-Helper-mac' }[process.platform];
 
@@ -6454,7 +6552,9 @@ function aiGameData(g) {
     })),
     objectives: (r.objectives || []).map((o) => ({ t: o.t, tid: mmss(o.t), type: o.k, jeres: o.mine, duVarDoed: o.dead,
       duVarTaet: o.near ?? null, jeresTaet: o.al ?? null, deresTaet: o.en ?? null })),
-    ganks: (r.ganks || []).map((x) => ({ t: x.t, tid: mmss(x.t), lane: x.lane, kill: x.kill, offer: champ(x.victim), doedeBagefter: x.died })),
+    ganks: (r.ganks || []).map((x) => ({ t: x.t, tid: mmss(x.t), lane: x.lane, kill: x.kill, offer: champ(x.victim), doedeBagefter: x.died, laneGuldforskel: x.lg ?? null })),
+    duelModFjendensJungler: r.duel || null, // {6|10|15: {lvl, cs, gold}} din minus deres
+    gratisMonstreTilFjenden: (freeEpics(r) || []).map((o) => ({ tid: mmss(o.t), type: o.k })),
     roams: (r.roams || []).map((x) => ({ t: x.t, tid: mmss(x.t), lane: x.lane, kill: x.kill })),
     koeb: (g.buys || []).map((b) => ({ t: b.t, tid: mmss(b.t), item: itemName(b.id) })),
     items: (g.items || []).map(itemName),

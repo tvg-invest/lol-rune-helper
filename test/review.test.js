@@ -92,6 +92,25 @@ assert.strictEqual(mid.opp, '238', 'mid fundet ud fra positionerne, selv om klie
 const jg = H.buildReview(game, tl, { championId: 254, position: 'JUNGLE', puuid: 'p5' });
 assert.strictEqual(jg.opp, '104');
 assert.strictEqual(jg.path.length, 8, 'junglere: minut 1-8');
+// v6: duellen mod fjendens jungler (level, CS og guld ved 6/10/15 min).
+assert(jg.duel && jg.duel['10'] && typeof jg.duel['10'].lvl === 'number' && typeof jg.duel['10'].cs === 'number', JSON.stringify(jg.duel));
+assert.strictEqual(mid.duel, null, 'kun junglere har duellen');
+// v6: jungle-tjekkene i gennemgangen og "Ét fokus".
+{ const r = { v: H.REVIEW_VERSION, lane: 'Jungle', jg: '104', dur: 1500, stats: { cs: 120 }, roams: [], csm: [0, 0, 8, 24],
+    duel: { 10: { lvl: -1, cs: -20, gold: -600 } },
+    ganks: [{ t: 400, lane: 'Top', kill: true, died: false, lg: -1500 }, { t: 500, lane: 'Bot', kill: true, died: false, lg: 300 }],
+    objectives: [{ t: 300, k: 'DRAGON', mine: false, dead: false, near: false, free: true },
+      { t: 480, k: 'HORDE', mine: false, dead: false, near: false, free: true }, { t: 500, k: 'HORDE', mine: false, dead: false, near: false, free: true },
+      { t: 900, k: 'DRAGON', mine: false, dead: false, near: false, free: false }],
+    deaths: [] };
+  const sc = H.scReview({ review: r, championId: 104, position: 'JUNGLE' });
+  const has = (re, ok) => assert(sc.checks.some((c) => re.test(c.text) && c.ok === ok), re + ' ' + JSON.stringify(sc.checks));
+  has(/^CS pr\. minut: 4,8 \(typisk .*-jungler: /, false);
+  has(/ved 10 min: level -1, CS -20, guld -600$/, false);
+  has(/^Ganks i lanes der var 1\.000\+ g bagud: 1 af 2 \(6:40 Top\)/, false);
+  has(/^Store monstre fjenden fik gratis før 20 min: 2 \(drage 5:00, voidgrubs 8:00\)/, false);
+  assert(!sc.checks.some((c) => /mål 7-9/.test(c.text)), 'ingen lane-CS-mål for junglere');
+  assert.strictEqual(sc.focus.key, 'freeObj', JSON.stringify(sc.focus)); }
 
 // 4) Ingen positioner (fx en meget kort kamp): klientens lane/role som sidste udvej - kun ved ét entydigt bud.
 const flat = lcuTimeline({ minutes: 3, ids: players.map((p) => p.id), frame: () => ({ totalGold: 500 }) });
@@ -200,9 +219,12 @@ assert(focus.focus && focus.guard, JSON.stringify(focus));
         deaths: win ? [] : [{ t: 290, dead: 30, n: 2, zone: 'Mid' }, { t: 1500, dead: 40, n: 1, zone: 'Top', alone: true, x: 1300, y: 10000 }],
         // Voidgrubs: 3 events inden for 60 sek. = ét objective.
         objectives: [o(300, 'DRAGON', win, win), o(480, 'HORDE', win, win), o(490, 'HORDE', win, win), o(500, 'HORDE', win, win),
-          ...(win ? [{ t: 700, k: 'TOWER', mine: true, dead: false }] : [])],
+          ...(win ? [{ t: 700, k: 'TOWER', mine: true, dead: false }] : []),
+          // v6 (kun jungle): et monster fjenden fik gratis i nederlagene.
+          ...(role === 'JUNGLE' ? [{ t: 1000, k: 'ATAKHAN', mine: false, dead: false, near: false, al: 1, en: 2, free: !gankWin }] : [])],
+        ...(role === 'JUNGLE' ? { v: 6, duel: { 10: { lvl: 0, cs: gankWin ? 10 : -10, gold: 0 } } } : {}),
         roams: win ? [{ t: 400, lane: 'Bot', kill: true }] : [],
-        ganks: gankWin ? [{ t: 200, lane: 'Top', kill: true, died: false }] : [{ t: 200, lane: 'Top', kill: false, died: true }] } };
+        ganks: gankWin ? [{ t: 200, lane: 'Top', kill: true, died: false, lg: 0 }] : [{ t: 200, lane: 'Top', kill: false, died: true, lg: -1500 }] } };
   };
   const coachGames = [];
   for (let i = 0; i < 12; i++) coachGames.push(mk(i, 'MID', i % 2 === 0));
