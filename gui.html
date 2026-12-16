@@ -6,70 +6,141 @@
 <title>LoL Rune Helper</title>
 <style>
   :root {
-    --bg: #0a0e14; --panel: #121821; --panel2: #18202c; --line: #263142;
-    --text: #e6e9ef; --muted: #8b95a7; --gold: #c8aa6e; --gold2: #f0e6d2;
-    --blue: #0ac8b9; --red: #e84057; --green: #3fbf7f;
+    color-scheme: dark;
+    --bg: #0c1513; --panel: #13201d; --panel2: #1b2b27; --line: #2a3f39; --line2: #3d5a52;
+    --text: #eef3ee; --muted: #a3b5ae; --gold: #e3bc62; --gold2: #f6e7c1;
+    --blue: #5cd0c6; --red: #ff7468; --green: #7bdc94; --ap: #79a8ff;
+    --display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, sans-serif;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { max-width: 980px; margin: 0 auto; padding: 20px 16px 40px; }
-  h2 { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); margin: 0 0 12px; font-weight: 600; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 14px; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif; font-variant-numeric: tabular-nums; }
+  main { max-width: 1680px; margin: 0 auto; padding: 0 24px 40px; }
+  h2 { font: 650 17px/1.3 var(--display); color: var(--text); margin: 0 0 12px; }
+  .card { background: var(--panel); border-radius: 14px; padding: 18px; margin-bottom: 16px; min-width: 0; }
   .muted { color: var(--muted); }
-  .small { font-size: 12px; }
+  .small { font-size: 13px; }
+  :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
   .status { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
   .dot.on { background: var(--green); box-shadow: 0 0 8px var(--green); }
-  header { display: flex; gap: 16px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
-  header .champ { width: 72px; height: 72px; border-radius: 10px; border: 2px solid var(--gold); }
-  header h1 { margin: 0; font-size: 26px; color: var(--gold2); }
-  header .meta { color: var(--muted); font-size: 13px; }
-  header .right { margin-left: auto; text-align: right; }
   .wr { font-size: 22px; font-weight: 700; }
-  .roles { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
-  button { font: inherit; cursor: pointer; border-radius: 6px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); padding: 6px 12px; }
-  button:hover { border-color: var(--gold); }
-  button.active { background: var(--gold); color: #111; border-color: var(--gold); font-weight: 600; }
-  .grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 14px; }
+  button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); padding: 7px 13px; transition: background .12s, border-color .12s; }
+  button:hover:not(:disabled) { border-color: var(--line2); background: #243a34; }
+  button.active { background: var(--gold); color: #1a1405; border-color: var(--gold); font-weight: 650; }
+  button.active:hover { background: var(--gold2); }
+
+  /* Topbar: navn, forbindelse, indstillinger, overlay */
+  .topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 10px 14px; margin: 0 -24px 16px; padding: 10px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .brand { font: 700 17px/1 var(--display); white-space: nowrap; }
+  .topbar .status { flex: 1; min-width: 0; }
+  .topbar .status .txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .opgg { font-size: 14px; color: var(--gold2); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+  .opgg:hover { text-decoration: underline; }
+  .opgg .rid { color: var(--muted); margin-left: 6px; }
+  .menu { position: relative; }
+  .menu > summary { list-style: none; font-size: 15px; color: var(--text); padding: 7px 13px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); user-select: none; white-space: nowrap; }
+  .menu > summary::-webkit-details-marker { display: none; }
+  .menu > summary:hover, .menu[open] > summary { border-color: var(--line2); background: #243a34; }
+  .menu-body { position: absolute; right: 0; top: calc(100% + 8px); width: min(390px, calc(100vw - 32px)); max-height: calc(100vh - 80px); overflow: auto; background: var(--panel2); border: 1px solid var(--line2); border-radius: 14px; padding: 6px; box-shadow: 0 18px 50px rgba(0,0,0,.55); }
+  .switch { display: grid; grid-template-columns: 1fr 42px; gap: 2px 14px; align-items: center; width: 100%; text-align: left; background: none; border: 0; border-radius: 10px; padding: 10px 12px; }
+  .switch b { font-weight: 600; }
+  .switch small { grid-column: 1; color: var(--muted); font-size: 13px; line-height: 1.4; }
+  .switch i { grid-column: 2; grid-row: 1 / span 2; width: 42px; height: 24px; border-radius: 12px; background: #0c1513; border: 1px solid var(--line2); position: relative; transition: background .15s; }
+  .switch i::after { content: ''; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); transition: transform .15s; }
+  .switch[aria-checked=true] i { background: var(--gold); border-color: var(--gold); }
+  .switch[aria-checked=true] i::after { transform: translateX(18px); background: #1a1405; }
+
+  /* Hero: championens eget billede bag navn og nøgletal */
+  .hero { position: relative; overflow: hidden; display: flex; align-items: flex-end; flex-wrap: wrap; gap: 14px 22px; min-height: 210px; padding: 22px 24px; margin-bottom: 16px; border-radius: 18px; background: var(--panel2); }
+  .hero.low { min-height: 150px; }
+  .hero > * { position: relative; }
+  .hero > .art { position: absolute; inset: 0; background-size: cover; background-position: 50% 14%; }
+  .hero > .art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(12,21,19,.94) 0%, rgba(12,21,19,.72) 38%, rgba(12,21,19,.12) 68%, rgba(12,21,19,.55) 100%), linear-gradient(0deg, rgba(12,21,19,.75), transparent 60%); }
+  .hero .who { flex: 1 1 340px; min-width: 0; }
+  .hero h1 { margin: 0; font: 750 clamp(32px, 4vw, 52px)/1.05 var(--display); letter-spacing: -.015em; text-shadow: 0 2px 14px rgba(0,0,0,.6); }
+  .hero .meta { color: #cfdad4; font-size: 15px; margin-top: 4px; }
+  .hero .figs { display: flex; flex-wrap: wrap; gap: 10px; }
+  .fig { padding: 10px 16px; border-radius: 12px; background: rgba(12,21,19,.82); min-width: 104px; }
+  .fig b { display: block; font: 700 27px/1.15 var(--display); white-space: nowrap; }
+  .fig span { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+  .fig span img { width: 20px; height: 20px; border-radius: 5px; }
+  .fig.money b { color: var(--gold); }
+  .roles { display: inline-flex; flex-wrap: wrap; gap: 2px; margin-top: 12px; padding: 3px; border-radius: 11px; background: rgba(12,21,19,.82); }
+  .roles button { border: 0; background: none; padding: 6px 12px; font-size: 14px; }
+  .roles button.active { background: var(--gold); }
+
+  /* Kolonner: 3 på brede skærme, 2 på bærbar, 1 på telefon */
+  .cols { display: grid; gap: 16px; align-items: start; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, .85fr); }
+  .cols.two { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+  .cols > div { min-width: 0; }
+  .col3:empty { display: none; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 14px; }
   .grid > div { min-width: 0; }
-  @media (max-width: 760px) {
-    .grid { grid-template-columns: minmax(0, 1fr); }
-    header .right { margin-left: 0; text-align: left; flex-basis: 100%; }
+  @media (max-width: 1279px) {
+    .cols { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+    .cols > .col3 { grid-column: 1 / -1; columns: 2; column-gap: 16px; }
+    .cols > .col3 > .card { break-inside: avoid; }
   }
+  @media (max-width: 820px) {
+    main { padding: 0 14px 32px; }
+    .topbar { margin: 0 -14px 12px; padding: 10px 14px; flex-wrap: wrap; }
+    .topbar .status { order: 5; flex-basis: 100%; }
+    .topbar .opgg { margin-left: auto; max-width: 45vw; }
+    .menu { margin-left: auto; }
+    .cols, .cols.two { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .cols > .col3 { columns: 1; }
+    .hero { padding: 18px 16px; min-height: 180px; }
+    .hero .figs { width: 100%; }
+    .fig { flex: 1 1 100px; padding: 8px 12px; }
+    .fig b { font-size: 22px; }
+    .card { padding: 15px; }
+  }
+
+  /* Faner på startskærmen */
+  .nav { display: flex; gap: 4px; margin-bottom: 16px; overflow-x: auto; border-bottom: 1px solid var(--line); }
+  .nav button { flex: none; background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 8px 8px 0 0; padding: 10px 16px; color: var(--muted); font-weight: 600; }
+  .nav button:hover { color: var(--text); background: var(--panel); }
+  .nav button[aria-current=page] { color: var(--text); border-bottom-color: var(--gold); }
+  .src { margin-top: 10px; font-size: 13px; color: var(--muted); }
+  .src > summary { width: max-content; max-width: 100%; }
+  .src > summary:hover { color: var(--text); }
+  .src > div { margin-top: 4px; }
   .estimate .est-p { font-size: 18px; font-weight: 700; color: var(--gold2); }
   .estimate .est-p.good { color: var(--green); } .estimate .est-p.bad { color: var(--red); }
   .estimate .est-bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; margin-top: 10px; background: var(--panel2); }
-  .estimate .est-bar .a { background: #6fbf8a; }
-  .estimate .est-bar .b { background: #e07a6a; }
+  .estimate .est-bar .a { background: var(--green); }
+  .estimate .est-bar .b { background: var(--red); }
   .estimate .est-parts li { font-size: 13px; }
   .objectives .obj-list { display: flex; gap: 8px; flex-wrap: wrap; }
   .objectives .obj { display: flex; flex-direction: column; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2); min-width: 120px; }
   .objectives .obj span { font-size: 18px; font-weight: 600; }
   .objectives .obj.soon { border-color: var(--gold); }
   .objectives .obj.soon span { color: var(--gold2); }
-  .objectives .obj.up { border-color: #6fbf8a; }
-  .objectives .obj.up span { color: #6fbf8a; }
+  .objectives .obj.up { border-color: var(--green); }
+  .objectives .obj.up span { color: var(--green); }
   .wincons .wc-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
   .wincons .wc-label { width: 104px; font-size: 12px; color: var(--muted); flex: none; }
-  .wincons .wc-row.enemy .wc-label { color: #e07a6a; }
-  .wincons .wc-row.ally .wc-label { color: #6fbf8a; }
+  .wincons .wc-row.enemy .wc-label { color: var(--red); }
+  .wincons .wc-row.ally .wc-label { color: var(--green); }
   .wincons .wc-ic { width: 34px; height: 34px; border-radius: 6px; flex: none; }
   .wincons .t .n { font-weight: 600; }
   .wincons .t .r { font-size: 12px; color: var(--muted); }
-  .wc-state { margin-left: 8px; font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); }
+  .wc-state { margin-left: 8px; font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); }
   .wc-state.fed { background: #7a2a22; color: #fff; border-color: #7a2a22; }
   .wc-state.ahead { color: #e0a96a; border-color: #e0a96a; }
-  .wc-state.behind { color: #6fbf8a; border-color: #6fbf8a; }
+  .wc-state.behind { color: var(--green); border-color: var(--green); }
   .runeedit .rtrees { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 8px; }
-  .runeedit .rtree { display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 4px 10px 4px 4px; opacity: .55; }
+  .runeedit .rtree { display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 4px 10px 4px 4px; opacity: .75; }
   .runeedit .rtree img { width: 22px; height: 22px; }
   .runeedit .rtree.on, .runeedit .rpick.on, .runeedit .rshard.on { opacity: 1; border-color: var(--gold); }
   .runeedit .rrow { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0; }
-  .runeedit .rpick { display: flex; flex-direction: column; align-items: center; width: 78px; padding: 4px; font-size: 10.5px; line-height: 1.2; opacity: .4; filter: grayscale(.8); }
+  .runeedit .rpick { display: flex; flex-direction: column; align-items: center; width: 104px; padding: 8px 4px; font-size: 12px; line-height: 1.25; opacity: .7; filter: grayscale(.85); }
   .runeedit .rpick.on { filter: none; }
   .runeedit .rpick img { width: 34px; height: 34px; object-fit: contain; margin-bottom: 3px; }
   .runeedit .rrow.keys .rpick img { width: 42px; height: 42px; }
-  .runeedit .rshard { cursor: pointer; opacity: .55; }
+  .runeedit .rshard { cursor: pointer; opacity: .75; padding: 6px 12px; }
+  .edit-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 4px 28px; }
+  .runeedit { scroll-margin-top: 76px; }
   .runeedit button.primary { background: var(--gold); color: #111; border-color: var(--gold); font-weight: 600; }
   .runeedit button:disabled { opacity: .5; cursor: default; }
   .rsearch { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); width: 220px; max-width: 100%; }
@@ -77,19 +148,19 @@
   .rhits button { display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 10px 3px 3px; }
   .rhits img { width: 24px; height: 24px; border-radius: 4px; }
   img.mini, .crow img.mini { width: 16px; height: 16px; vertical-align: -3px; }
-  .tabs { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
-  .tab { display: flex; align-items: center; gap: 6px; padding: 5px 10px 5px 5px; }
+  .tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 8px; margin-bottom: 16px; }
+  .tab { display: flex; align-items: center; gap: 8px; padding: 8px 10px; line-height: 1.3; }
   .tab img { width: 26px; height: 26px; }
   .tab img.sub { width: 18px; height: 18px; margin-left: -4px; }
-  .tab .diff { display: block; font-size: 11px; opacity: .75; }
+  .tab .diff { display: block; font-size: 12px; opacity: .75; }
   .tab span { text-align: left; }
   .tab small { color: inherit; opacity: .8; }
   .tree { display: flex; align-items: flex-start; gap: 8px; margin: 10px 0; flex-wrap: wrap; }
   .tree .style { width: 22px; height: 22px; opacity: .9; margin-top: 14px; flex: none; }
-  .rune { display: flex; flex-direction: column; align-items: center; width: 70px; text-align: center; font-size: 11px; line-height: 1.25; color: var(--muted); }
-  .rune img { width: 40px; height: 40px; object-fit: contain; flex: none; margin-bottom: 4px; }
+  .rune { display: flex; flex-direction: column; align-items: center; width: 82px; text-align: center; font-size: 12px; line-height: 1.25; color: var(--muted); }
+  .rune img { width: 46px; height: 46px; object-fit: contain; flex: none; margin-bottom: 4px; }
   .rune.keystone { color: var(--gold2); }
-  .rune.keystone img { width: 52px; height: 52px; margin-top: -6px; }
+  .rune.keystone img { width: 64px; height: 64px; margin-top: -14px; }
   .names { font-size: 12px; color: var(--muted); margin-top: 4px; }
   .shards { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
   .pill { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--line); color: var(--muted); }
@@ -103,11 +174,11 @@
   .block .title { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
   .items { display: flex; gap: 6px; flex-wrap: wrap; }
   .item { position: relative; }
-  .item img { width: 42px; height: 42px; border-radius: 6px; border: 1px solid var(--line); display: block; }
-  .item .count { position: absolute; right: 2px; bottom: 0; font-size: 11px; font-weight: 700; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+  .item img { width: 46px; height: 46px; border-radius: 8px; border: 1px solid var(--line); display: block; }
+  .item .count { position: absolute; right: 2px; bottom: 0; font-size: 12px; font-weight: 700; text-shadow: 0 0 3px #000, 0 0 3px #000; }
   .block.counter .title { color: var(--blue); }
   .enemies { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
-  .enemies img { width: 38px; height: 38px; border-radius: 6px; border: 1px solid var(--red); display: block; }
+  .enemies img { width: 46px; height: 46px; border-radius: 8px; display: block; }
   .enemy-pick { padding: 0; border: 2px solid transparent; border-radius: 8px; background: none; }
   .enemy-pick.active { border-color: var(--gold); }
   .matchup { display: flex; align-items: center; gap: 6px; font-size: 13px; margin-top: 4px; }
@@ -115,25 +186,25 @@
   .matchup b { color: var(--gold2); }
   a { color: var(--gold2); }
   .bar { height: 8px; border-radius: 4px; overflow: hidden; display: flex; background: var(--panel2); margin: 6px 0 4px; }
-  .bar .ad { background: var(--red); } .bar .ap { background: #4f8cff; }
+  .bar .ad { background: var(--red); } .bar .ap { background: var(--ap); }
   .notes { margin: 10px 0 0; padding-left: 18px; color: var(--text); }
   .empty { text-align: center; padding: 70px 16px; }
   .empty .big { font-size: 20px; color: var(--gold2); margin-bottom: 6px; }
   pre.log { margin: 0; white-space: pre-wrap; font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; color: var(--muted); max-height: 220px; overflow: auto; }
   details summary { cursor: pointer; color: var(--muted); font-size: 12px; }
   /* Live */
-  .live-badge { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .1em; color: #fff; background: var(--red); border-radius: 4px; padding: 1px 6px; margin-right: 6px; vertical-align: middle; }
+  .live-badge { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: .1em; color: #fff; background: var(--red); border-radius: 4px; padding: 1px 6px; margin-right: 6px; vertical-align: middle; }
   .gold { font-size: 26px; font-weight: 700; color: var(--gold); }
-  .advice { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+  .advice { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr)); gap: 12px; }
   .pick { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
   .pick.adapted { border-color: var(--blue); }
   .pick.progress { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; }
-  .progtag { font-size: 10px; font-weight: 700; color: #111; background: var(--gold); border-radius: 3px; padding: 0 5px; margin-left: 6px; vertical-align: middle; }
+  .progtag { font-size: 12px; font-weight: 700; color: #111; background: var(--gold); border-radius: 3px; padding: 0 5px; margin-left: 6px; vertical-align: middle; }
   .pick .top { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
   .pick .top img { width: 52px; height: 52px; border-radius: 8px; border: 1px solid var(--line); flex: none; }
-  .pick .name { font-weight: 600; color: var(--gold2); }
+  .pick .name { font-size: 16px; font-weight: 650; line-height: 1.25; }
   .badge { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; margin-top: 3px; }
-  .badge.ok { background: rgba(63,191,127,.15); color: var(--green); }
+  .badge.ok { background: rgba(123,220,148,.15); color: var(--green); }
   .badge.no { background: rgba(139,149,167,.15); color: var(--muted); }
   .pick ul { margin: 0; padding-left: 18px; font-size: 13px; }
   .pick .part { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); margin-top: 8px; }
@@ -144,11 +215,11 @@
   .team.enemy .team-head b { color: var(--red); }
   .team.ally .team-head b { color: var(--blue); }
   .prow { display: grid; grid-template-columns: 34px minmax(90px, 1.2fr) 70px 40px minmax(0, 3fr); gap: 8px; align-items: center; padding: 5px 0; border-top: 1px solid var(--line); font-size: 13px; }
-  .prow.me { background: rgba(200,170,110,.08); }
+  .prow.me { background: rgba(227,188,98,.08); }
   .prow.dead { opacity: .45; }
   .prow > img { width: 34px; height: 34px; border-radius: 6px; }
   .prow .pn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .prow .lvl { color: var(--muted); font-size: 11px; }
+  .prow .lvl { color: var(--muted); font-size: 12px; }
   .wr.few { color: var(--muted); }
   .prow .its { display: flex; gap: 3px; flex-wrap: wrap; }
   .prow .its img { width: 24px; height: 24px; border-radius: 4px; border: 1px solid var(--line); }
@@ -157,21 +228,16 @@
     .prow .cs { display: none; }
     .prow .its { grid-column: 2 / -1; }
   }
-  .toolbar { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
-  .toolbar .opgg { margin-right: auto; font-size: 13px; color: var(--gold); text-decoration: none; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-  .toolbar .opgg:hover { border-color: var(--gold); }
-  .toolbar .opgg .rid { color: var(--muted); margin-left: 6px; }
   .prof-ranks { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 4px 0 8px; }
-  .prof-rank .q { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .prof-rank .q { font-size: 12px; color: var(--muted); }
   .prof-rank .t { font-size: 16px; color: var(--gold2); }
   .prof-rank .s { font-size: 12px; color: var(--muted); }
   .prof-champs { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; }
   .prof-champs span { display: inline-flex; align-items: center; gap: 6px; }
   .prof-champs img { width: 24px; height: 24px; border-radius: 5px; }
-  .prof-src { font-size: 11px; color: var(--muted); margin-top: 3px; }
-  .toolbar button { font-size: 12px; padding: 4px 10px; background: var(--panel); }
+  .prof-src { font-size: 12px; color: var(--muted); margin-top: 3px; }
   /* Overlay (Picture-in-Picture-vindue, altid øverst) */
-  body.ov { background: rgba(10,14,20,.96); }
+  body.ov { background: #0c1513; }
   body.ov main { padding: 10px; }
   .ov-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
   .ov-head .gold { font-size: 20px; }
@@ -179,7 +245,7 @@
   .ov-row.progress { border-color: var(--gold); }
   .ov-row.afford { border-color: var(--green); }
   .ov-row.flash { animation: flash 1.2s ease-out 3; }
-  @keyframes flash { 0%, 100% { background: var(--panel2); } 50% { background: rgba(63,191,127,.35); } }
+  @keyframes flash { 0%, 100% { background: var(--panel2); } 50% { background: rgba(123,220,148,.35); } }
   .ov-row img { width: 34px; height: 34px; border-radius: 6px; flex: none; }
   .ov-row .t { min-width: 0; flex: 1; }
   .ov-row .n { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -187,14 +253,14 @@
   .ov-row .n-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
   .ov-row .n-row .n { min-width: 0; }
   .ov-row .n-row .progtag { flex: none; margin-left: 0; }
-  .ov-row .r { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ov-row .r { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ov-row .c { font-size: 12px; font-weight: 700; white-space: nowrap; }
   .ov-row .c.ok { color: var(--green); }
-  .ov-foot { font-size: 11px; color: var(--muted); margin-top: 4px; }
-  .update { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; background: rgba(200,170,110,.12); border: 1px solid var(--gold); border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; font-size: 13px; }
+  .ov-foot { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .update { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; background: rgba(227,188,98,.12); border: 1px solid var(--gold); border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; font-size: 13px; }
   .update b { color: var(--gold2); }
   .update button { margin-left: auto; background: var(--gold); color: #111; border-color: var(--gold); font-weight: 600; }
-  .turn { display: inline-block; background: var(--red); color: #fff; font-weight: 700; font-size: 12px; letter-spacing: .06em; border-radius: 6px; padding: 3px 10px; margin-top: 6px; }
+  .turn { display: inline-block; background: var(--red); color: #fff; font-weight: 700; font-size: 12px; border-radius: 6px; padding: 3px 10px; margin-top: 6px; }
   .clist { display: flex; flex-direction: column; gap: 8px; }
   .crow { display: flex; gap: 10px; align-items: center; }
   .crow img { width: 38px; height: 38px; border-radius: 6px; flex: none; }
@@ -206,7 +272,7 @@
   .pool { display: flex; gap: 6px; flex-wrap: wrap; }
   .pool img { width: 34px; height: 34px; border-radius: 6px; }
   .buys { display: flex; gap: 8px; flex-wrap: wrap; }
-  .buy { text-align: center; font-size: 11px; color: var(--muted); width: 54px; }
+  .buy { text-align: center; font-size: 12px; color: var(--muted); width: 54px; }
   .buy img { width: 40px; height: 40px; border-radius: 6px; border: 2px solid var(--line); display: block; margin: 0 auto 2px; }
   .buy.sug img { border-color: var(--green); }
   .buy.adp img { border-color: var(--blue); }
@@ -219,21 +285,21 @@
   .skillup .key { width: 26px; height: 26px; }
   .skillup.compact { margin-top: 0; padding: 2px 6px; font-size: 12px; gap: 5px; }
   .skillup.compact .key { width: 22px; height: 22px; font-size: 12px; }
-  .fedtag { font-size: 10px; font-weight: 700; color: #111; background: var(--gold); border-radius: 3px; padding: 0 4px; margin-left: 4px; }
+  .fedtag { font-size: 12px; font-weight: 700; color: #111; background: var(--gold); border-radius: 3px; padding: 0 4px; margin-left: 4px; }
   .tip-ic { width: 22px; height: 22px; border-radius: 4px; flex: none; }
   ol.routes { margin: 6px 0 0; padding-left: 20px; }
   ol.routes li { margin-bottom: 8px; }
   ol.routes .camps { font-weight: 600; font-size: 13px; }
-  .plan-sub.blue { color: #4f8cff; } .plan-sub.red { color: var(--red); }
+  .plan-sub.blue { color: var(--ap); } .plan-sub.red { color: var(--red); }
   .plan-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
   .plan-ic { width: 30px; height: 30px; border-radius: 6px; }
   .pill b { color: var(--gold2); font-weight: 600; }
-  blockquote.tip { margin: 0 0 6px; padding: 8px 12px; border-left: 3px solid var(--gold); background: var(--panel2); border-radius: 0 8px 8px 0; font-style: italic; }
+  blockquote.tip { margin: 0 0 6px; padding: 8px 12px; background: var(--panel2); border-radius: 10px; font-size: 15px; }
   .plan-build { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 6px 0; font-size: 12px; }
   .plan-build img { width: 28px; height: 28px; border-radius: 5px; border: 1px solid var(--line); }
   .plan-build .muted { min-width: 130px; }
-  .plan-sub { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--blue); margin-top: 12px; }
-  .balance { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding: 8px 12px; margin: 4px 0 8px; border-radius: 8px; background: var(--panel2); border-left: 4px solid var(--muted); }
+  .plan-sub { font-size: 14px; font-weight: 650; color: var(--blue); margin-top: 16px; }
+  .balance { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding: 8px 12px; margin: 4px 0 8px; border-radius: 8px; background: var(--panel2); }
   .balance b { font-size: 17px; } .balance .why { font-size: 12px; color: var(--muted); }
   .balance.me { border-left-color: var(--green); } .balance.me b { color: var(--green); }
   .balance.opp { border-left-color: var(--red); } .balance.opp b { color: var(--red); }
@@ -248,22 +314,22 @@
   .lane-p { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
   .lane-p img { width: 24px; height: 24px; border-radius: 5px; }
   .lane-p.dead img { filter: grayscale(1); opacity: .6; }
-  .deadtag { font-size: 10px; font-weight: 700; color: var(--red); }
-  .version { color: var(--muted); font-size: 11px; text-align: right; margin-top: 6px; }
+  .deadtag { font-size: 12px; font-weight: 700; color: var(--red); }
+  .version { color: var(--muted); font-size: 12px; text-align: right; margin-top: 6px; }
   .review-top { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-start; }
   .minimap { width: 100%; max-width: 300px; aspect-ratio: 1; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2); display: block; }
   .review-side { flex: 1; min-width: 220px; }
   .goldchart { width: 100%; height: auto; display: block; background: var(--panel2); border-radius: 8px; border: 1px solid var(--line); }
-  .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 4px; }
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
   .clips { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
   .clip { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; }
   .clip video { width: 100%; max-width: 480px; border-radius: 8px; }
   select { font: inherit; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
-  .climb-tip { margin-top: 8px; padding: 8px 12px; border-radius: 8px; background: var(--panel2); border-left: 4px solid var(--blue); font-size: 13px; }
-  .climb-guard { margin: 4px 0 10px; padding: 8px 12px; border-radius: 8px; background: rgba(200,170,110,.12); border-left: 4px solid var(--gold); font-size: 13px; }
-  .climb-src { font-size: 11px; color: var(--muted); }
-  .coach-item { margin: 10px 0 0; padding: 10px 12px; border-radius: 8px; background: var(--panel2); border-left: 4px solid var(--gold); }
+  .climb-tip { margin-top: 8px; padding: 8px 12px; border-radius: 8px; background: var(--panel2); font-size: 13px; }
+  .climb-guard { margin: 4px 0 10px; padding: 8px 12px; border-radius: 8px; background: rgba(227,188,98,.12); font-size: 13px; }
+  .climb-src { font-size: 12px; color: var(--muted); }
+  .coach-item { margin: 10px 0 0; padding: 10px 12px; border-radius: 8px; background: var(--panel2); }
   .coach-item h3 { margin: 0 0 4px; font-size: 15px; color: var(--gold2); }
   .coach-next { margin-top: 6px; font-size: 13px; }
   .coach-num { font-size: 13px; }
@@ -271,7 +337,7 @@
   .rbtn[disabled] { opacity: .45; cursor: not-allowed; }
   .moments { margin-top: 6px; font-size: 13px; }
   .moments li { margin: 2px 0; }
-  .replay-line { margin-top: 8px; padding: 8px 12px; border-radius: 8px; background: var(--panel2); border-left: 4px solid var(--blue); font-size: 13px; }
+  .replay-line { margin-top: 8px; padding: 8px 12px; border-radius: 8px; background: var(--panel2); font-size: 13px; }
   .replay-line.err { border-left-color: var(--red); }
   .pool-role { margin-top: 10px; }
   .pool-row { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 3px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
@@ -280,8 +346,8 @@
   .pool-row .best { color: var(--gold2); font-weight: 700; }
   .form { display: inline-flex; gap: 2px; }
   .form i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; background: var(--red); }
-  .form i.w { background: #3fbf7f; }
-  .pool-pick { margin: 4px 0 10px; padding: 8px 12px; border-radius: 8px; background: var(--panel2); border-left: 4px solid var(--gold); font-size: 14px; }
+  .form i.w { background: var(--green); }
+  .pool-pick { margin: 4px 0 10px; padding: 8px 12px; border-radius: 8px; background: var(--panel2); font-size: 14px; }
   .phone { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
   .phone .qr { background: #fff; padding: 8px; border-radius: 8px; }
   .phone a { color: var(--gold2); word-break: break-all; font-size: 12px; }
@@ -309,18 +375,42 @@
   .ai-live { margin-top: 10px; }
   .ai-live button { margin-right: 6px; }
   .sc-box { margin-top: 10px; }
-  .sc-focus { background: rgba(200,170,110,0.12); border-left: 3px solid var(--gold2); padding: 6px 10px; margin: 6px 0; }
+  .sc-focus { background: rgba(227,188,98,0.12); padding: 6px 10px; margin: 6px 0; }
   .sc-checks { list-style: none; padding: 0; margin: 6px 0; }
   .sc-checks li { margin: 2px 0; }
-  .sc-checks li.ok { color: #3fbf7f; }
-  .sc-checks li.bad { color: #e8a0a8; }
+  .sc-checks li.ok { color: var(--green); }
+  .sc-checks li.bad { color: var(--red); }
   .sc-deaths { display: flex; flex-wrap: wrap; gap: 6px; }
-  .sc-death { font-size: 12px; padding: 3px 8px; border-radius: 4px; border: 1px solid #e84057; background: transparent; color: inherit; }
+  .sc-death { font-size: 12px; padding: 3px 8px; border-radius: 4px; border: 1px solid var(--red); background: transparent; color: inherit; }
   .sc-death.minor { border-color: var(--muted); }
   button.sc-death { cursor: pointer; }
   .ov-coach { font-weight: 700; color: var(--gold2); margin: 0 0 6px; font-size: 13px; }
   .ai-box { margin-top: 12px; }
   .ai-box input { width: 340px; max-width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; }
+  details summary { font-size: 13px; }
+  ul.notes, .pick ul { padding-left: 18px; }
+  .notes li { margin: 4px 0; }
+  .notes li::marker, .pick li::marker { color: var(--line2); }
+  .teams { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: 8px 28px; }
+  .prow { font-size: 14px; padding: 7px 0; }
+  .prow.me { border-radius: 8px; }
+  .balance { border: 1px solid var(--line); }
+  .balance.me { border-color: var(--green); } .balance.opp { border-color: var(--red); }
+  .turn { font-size: 17px; padding: 8px 16px; border-radius: 10px; color: #2b0500; }
+  .live-badge { color: #2b0500; font-size: 13px; letter-spacing: 0; padding: 2px 9px; border-radius: 6px; }
+  .coach-now { background: #2b2a17; }
+  .coach-call { font-size: 22px; line-height: 1.3; }
+  .review-top .minimap { max-width: 360px; }
+  .empty { margin-top: 12vh; }
+  .empty .big { font: 700 30px/1.15 var(--display); color: var(--text); }
+  body.ov { font-size: 14px; }
+  .progtag { white-space: nowrap; display: inline-block; }
+  .blocks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 4px 20px; }
+  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 0 20px; }
+  .charts .plan-sub { margin-bottom: 6px; }
+  .clist.big { gap: 12px; } .clist.big .crow img { width: 56px; height: 56px; border-radius: 10px; } .clist.big .n { font-size: 17px; } .clist.big .r { font-size: 14px; }
+  @media (max-width: 480px) { .topbar .opgg .rid, .topbar > button { display: none; } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
@@ -381,9 +471,17 @@ async function post(url, body) {
   if (!res.ok) alert((await res.json().catch(() => ({}))).error || 'Noget gik galt');
 }
 
+// Championens splash-billede ud fra ikonets filnavn (Data Dragon - samme sted som ikonerne).
+const splashOf = (icon) => { const m = /\/champion\/([^/.]+)\.png/.exec(icon || ''); return m ? `https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${m[1]}_0.jpg` : null; };
+const art = (icon) => { const u = splashOf(icon); return el('div', { class: 'art', style: u ? `background-image:url("${u}")` : null }); };
+const fig = (value, label, cls) => el('div', { class: 'fig ' + (cls || '') }, el('b', {}, value), el('span', {}, label));
+// Kilder og regneregler fylder ikke i kortet, men kan altid foldes ud.
+const source = (...text) => el('details', { class: 'src' }, el('summary', {}, 'Kilde og metode'), el('div', {}, text));
+const IS_LOCAL = ['127.0.0.1', 'localhost'].includes(location.hostname);
+
 function statusLine(s) {
   const on = !/Venter på League|Mistede/.test(s.status);
-  return el('div', { class: 'status' }, el('span', { class: 'dot' + (on ? ' on' : '') }), s.status);
+  return el('div', { class: 'status' }, el('span', { class: 'dot' + (on ? ' on' : '') }), el('span', { class: 'txt', title: s.status }, s.status));
 }
 
 function logCard(s) {
@@ -425,32 +523,34 @@ const crow = (c, sub, right, cls) => el('div', { class: 'crow' }, img(c.icon, c.
 
 function renderDraft(s) {
   const d = s.draft;
+  const face = d.bansFor || d.pool[0];
   put(
-    el('header', {},
-      el('div', {}, el('h1', {}, 'Champion select'), el('div', { class: 'meta' }, `Din rolle: ${d.position}`), statusLine(s),
-        d.myBanTurn ? el('div', { class: 'turn' }, 'DIN TUR TIL AT BANNE') : null)),
+    el('header', { class: 'hero low' }, art(face && face.icon),
+      el('div', { class: 'who' }, d.myBanTurn ? el('div', { class: 'turn', style: 'margin:0 0 10px' }, 'Din tur til at banne') : null,
+        el('h1', {}, 'Champion select'), el('div', { class: 'meta' }, `Din rolle: ${d.position}`))),
     poolPickLine(s.poolPick),
     guardBox(s.climbGuard),
-    estimateCard(s.estimate),
-    winconsCard(s.wincons),
-    el('div', { class: 'grid' },
+    el('div', { class: 'cols' },
       el('div', {},
         el('div', { class: 'card' }, el('h2', {}, d.bansFor ? `Ban-forslag til ${d.bansFor.name}` : 'Ban-forslag'),
-          el('div', { class: 'muted', style: 'font-size:12px;margin-bottom:8px' },
+          el('div', { class: 'muted', style: 'font-size:13px;margin-bottom:12px' },
             d.bansFor ? `De champions ${d.bansFor.name} har sværest ved (OP.GG).` : 'Hover en champion for at få bans mod netop den. Indtil da: mod hele din pulje.'),
-          d.bans.length ? el('div', { class: 'clist' }, d.bans.map((b) => crow(b, b.reason)))
+          d.bans.length ? el('div', { class: 'clist big' }, d.bans.map((b) => crow(b, b.reason)))
             : el('div', { class: 'muted' }, d.pool.length ? 'Ingen klare trusler mod dine champions.' : 'Jeg kender ikke dine champions til rollen endnu (mastery eller kampe med programmet).')),
+        winconsCard(s.wincons)),
+      el('div', {},
         d.opponent ? el('div', { class: 'card' }, el('h2', {}, `Mod ${d.opponent.name}`),
-          d.poolVs.length ? [el('div', { class: 'muted', style: 'font-size:12px;margin-bottom:8px' }, 'Dine champions:'),
+          d.poolVs.length ? [el('div', { class: 'muted', style: 'font-size:13px;margin-bottom:8px' }, 'Dine champions:'),
             el('div', { class: 'clist' }, d.poolVs.map((x) => crow(x, `${num(x.games)} kampe`, pct(x.winRate), wrClass(x.winRate))))] : null,
-          d.counters.length ? [el('div', { class: 'muted', style: 'font-size:12px;margin:12px 0 8px' }, `Stærkeste counters til ${d.opponent.name}:`),
+          d.counters.length ? [el('div', { class: 'muted', style: 'font-size:13px;margin:16px 0 8px' }, `Stærkeste counters til ${d.opponent.name}:`),
             el('div', { class: 'clist' }, d.counters.map((x) => crow(x, `${num(x.games)} kampe`, pct(x.winRate), wrClass(x.winRate))))] : null)
           : el('div', { class: 'card' }, el('h2', {}, 'Counterpick'), el('div', { class: 'muted' }, 'Når din lane-modstander har valgt, viser jeg hvem i din pulje der klarer sig bedst mod dem.')),
         enemyJungleCard(s.enemyJungle)),
-      el('div', {},
+      el('div', { class: 'col3' },
+        estimateCard(s.estimate),
         el('div', { class: 'card' }, el('h2', {}, 'Din pulje til rollen'),
           d.pool.length ? el('div', { class: 'pool' }, d.pool.map((c) => img(c.icon, c.name))) : el('div', { class: 'muted' }, 'Ingen endnu.'),
-          el('div', { class: 'muted', style: 'font-size:12px;margin-top:8px' }, 'Ud fra din mastery og dine kampe med programmet.')),
+          el('div', { class: 'muted', style: 'font-size:13px;margin-top:8px' }, 'Ud fra din mastery og dine kampe med programmet.')),
         phoneCard(s))),
     logCard(s));
 }
@@ -460,19 +560,19 @@ function jungleCard(j, mySide) {
   if (!j) return null;
   const start = (key) => {
     const r = j.rate && j.rate[key];
-    return r ? el('div', { class: 'muted', style: 'font-size:11px;margin:0 0 4px' }, `Starter: Blue ${r.blue}% · Red ${r.red}% · Raptors ${r.raptors}%`) : null;
+    return r ? el('div', { class: 'muted', style: 'font-size:13px;margin:0 0 4px' }, `Starter: Blue ${r.blue}% · Red ${r.red}% · Raptors ${r.raptors}%`) : null;
   };
   const side = (key, label, cls) => j[key] ? el('div', {},
     el('div', { class: 'plan-sub ' + cls, style: 'margin-top:0' }, label),
     start(key),
     el('ol', { class: 'routes' }, j[key].map((r) => el('li', {},
       el('div', { class: 'camps' }, r.camps.join(' → ')),
-      el('div', { class: 'muted', style: 'font-size:11px' }, `${pct(r.share)} · ${num(r.games)} kampe`))))) : null;
+      el('div', { class: 'muted', style: 'font-size:13px' }, `${pct(r.share)} · ${num(r.games)} kampe`))))) : null;
   const sides = { BLUE: () => side('BLUE', 'Blå side', 'blue'), RED: () => side('RED', 'Rød side', 'red') };
   return el('div', { class: 'card' },
     el('h2', {}, 'Jungle-ruter (første clear)'),
     mySide && j[mySide] ? sides[mySide]() : el('div', { class: 'grid' }, sides.BLUE(), sides.RED()),
-    el('div', { class: 'muted', style: 'font-size:11px;margin-top:6px' }, 'Mest spillede rækkefølger fra OP.GG - vælg den der passer til dit hold og modstanderens jungler.'));
+    source('Mest spillede rækkefølger fra OP.GG - vælg den der passer til dit hold og modstanderens jungler.'));
 }
 
 // Fjendens junglers første clear (OP.GG): start- og slutside + top 3 ruter. Ingen tidspunkter (OP.GG har dem ikke).
@@ -481,14 +581,14 @@ function enemyJungleCard(ej) {
   return el('div', { class: 'card' },
     el('div', { class: 'plan-head' }, img(ej.champion.icon, ej.champion.name, 'plan-ic'),
       el('h2', { style: 'margin:0' }, `Fjendens jungler: ${ej.champion.name}`),
-      ej.guessed ? el('span', { class: 'muted', style: 'font-size:12px' }, '(gættet ud fra holdet)') : null),
+      ej.guessed ? el('span', { class: 'muted', style: 'font-size:13px' }, '(gættet ud fra holdet)') : null),
     ej.sides.map((sd) => el('div', {},
       sd.text ? el('div', { style: 'font-weight:600;margin:6px 0 2px' }, sd.text) : null,
-      sd.games ? el('div', { class: 'muted', style: 'font-size:11px' }, `${num(sd.games)} kampe med fuld clear (OP.GG)`) : null,
+      sd.games ? el('div', { class: 'muted', style: 'font-size:13px' }, `${num(sd.games)} kampe med fuld clear (OP.GG)`) : null,
       sd.routes.length ? el('ol', { class: 'routes' }, sd.routes.map((r) => el('li', {},
         el('div', { class: 'camps' }, r.camps.join(' → ')),
-        el('div', { class: 'muted', style: 'font-size:11px' }, `${pct(r.share)} · ${num(r.games)} kampe`)))) : null)),
-    el('div', { class: 'muted', style: 'font-size:11px;margin-top:6px' }, 'Mest spillede første clear fra OP.GG - ingen tidspunkter, kun hvad data siger.'));
+        el('div', { class: 'muted', style: 'font-size:13px' }, `${pct(r.share)} · ${num(r.games)} kampe`)))) : null)),
+    el('div', { class: 'muted', style: 'font-size:13px;margin-top:6px' }, 'Mest spillede første clear fra OP.GG - ingen tidspunkter, kun hvad data siger.'));
 }
 
 // Spejder: lane-modstanderen og fjendens jungler på OP.GG (denne sæson).
@@ -600,7 +700,7 @@ function reviewCard(s) {
             r.jgPath.length ? el('span', {}, el('i', { style: 'background:#f0a020' }), `${r.jg ? r.jg.name : 'Fjendens jungler'} (1-8 min)`) : null,
             r.ganks.length ? el('span', {}, el('i', { style: 'background:#3fbf7f' }), 'Ganks (kill/assist i en lane før 10 min)') : null),
           r.opp ? el('div', { style: 'margin-top:6px' }, `Lane-modstander: ${r.opp.name}`,
-            el('span', { class: 'muted', style: 'font-size:11px' }, ` (${OPP_BY[r.oppBy] || '?'})`)) : el('div', { class: 'muted', style: 'margin-top:6px;font-size:12px' }, 'Lane-modstanderen kunne ikke findes i denne kamp.'),
+            el('span', { class: 'muted', style: 'font-size:13px' }, ` (${OPP_BY[r.oppBy] || '?'})`)) : el('div', { class: 'muted', style: 'margin-top:6px;font-size:13px' }, 'Lane-modstanderen kunne ikke findes i denne kamp.'),
           atLine(r, 10, g), atLine(r, 15, g),
           r.deaths.length ? el('ul', { class: 'notes' }, r.deaths.map((d) => el('li', {}, deathText(d),
             d.clip ? clipToggle({ t: d.t, killer: d.killer, file: d.clip.file, name: d.clip.name }) : null,
@@ -609,9 +709,10 @@ function reviewCard(s) {
           replayStatus(s, g),
           g.jungle && r.ganks.length ? [el('div', { class: 'plan-sub' }, `Ganks før 10 min: ${r.ganks.length}`),
             el('ul', { class: 'notes' }, r.ganks.map((x) => el('li', {}, `${clock(x.t)} ${x.lane}: ${x.kill ? 'kill' : 'assist'} på ${x.victim || '?'}`)))] : null,
-          g.jungle && !r.ganks.length ? el('div', { class: 'muted', style: 'font-size:12px;margin-top:8px' }, 'Ingen kills/assists i en lane før 10 min.') : null)),
-      r.opp ? [el('div', { class: 'plan-sub' }, `Guld mod ${r.opp.name} pr. minut`), goldChart(r.gold) || el('div', { class: 'muted' }, 'Ingen guld-data.')] : null,
-      r.team && r.team.length > 1 ? [el('div', { class: 'plan-sub' }, 'Holdets guldforskel pr. minut'), goldChart(r.team)] : null,
+          g.jungle && !r.ganks.length ? el('div', { class: 'muted', style: 'font-size:13px;margin-top:8px' }, 'Ingen kills/assists i en lane før 10 min.') : null)),
+      el('div', { class: 'charts' },
+        r.opp ? el('div', {}, el('div', { class: 'plan-sub' }, `Guld mod ${r.opp.name} pr. minut`), goldChart(r.gold) || el('div', { class: 'muted' }, 'Ingen guld-data.')) : null,
+        r.team && r.team.length > 1 ? el('div', {}, el('div', { class: 'plan-sub' }, 'Holdets guldforskel pr. minut'), goldChart(r.team)) : null),
       r.items.length ? [el('div', { class: 'plan-sub' }, 'Dine første færdige items (fra live-data under kampen)'),
         el('div', { class: 'buys' }, r.items.map((it) => el('div', { class: 'buy' }, img(it.icon, it.name), clock(it.t))))] : null,
       scBlock(s, g, r.sc),
@@ -676,7 +777,7 @@ function scBlock(s, g, sc) {
     sc.deaths.length ? el('div', { class: 'sc-deaths' }, sc.deaths.map((d) => el(video ? 'button' : 'span', {
       class: 'sc-death' + (d.type === 'other' ? ' minor' : ''), onclick: video ? () => seekGame(g, d.t) : null,
       title: video ? 'Se det i optagelsen' : '' }, `${clock(d.t)} ${d.text}`))) : null,
-    el('div', { class: 'muted', style: 'font-size:11px;margin-top:4px' }, 'Ud fra Skill Cappeds gratis videoer (laning, makro, VOD-review). Dødsfaldstyperne er programmets sammenfatning, regnet ud fra kampens timeline - omtrentligt.'));
+    el('div', { class: 'muted', style: 'font-size:13px;margin-top:4px' }, 'Ud fra Skill Cappeds gratis videoer (laning, makro, VOD-review). Dødsfaldstyperne er programmets sammenfatning, regnet ud fra kampens timeline - omtrentligt.'));
 }
 function momentRow(s, g, m, i, video) {
   return el('div', { class: 'moment' + (video && i === rec.active ? ' active' : ''), onclick: video ? () => seekGame(g, m.t) : null },
@@ -687,8 +788,8 @@ function momentRow(s, g, m, i, video) {
 function recordingBlock(s, g) {
   const R = g.recording;
   if (!R) return null;
-  if (!isLocal()) return el('div', { class: 'muted', style: 'font-size:12px;margin:6px 0' }, 'Optagelsen kan kun ses på computeren selv.');
-  if (!R.exists) return el('div', { class: 'muted', style: 'font-size:12px;margin:6px 0' }, `Optagelsen ${R.name} findes ikke længere.`);
+  if (!isLocal()) return el('div', { class: 'muted', style: 'font-size:13px;margin:6px 0' }, 'Optagelsen kan kun ses på computeren selv.');
+  if (!R.exists) return el('div', { class: 'muted', style: 'font-size:13px;margin:6px 0' }, `Optagelsen ${R.name} findes ikke længere.`);
   if (rec.file !== R.file) Object.assign(rec, { file: R.file, time: 0, dur: 0, active: -1, lastT: null });
   const ms = momentsOf(g);
   // Kun øjeblikke der er med i videoen (før optagelsen startede eller efter den sluttede: ingen markør).
@@ -700,7 +801,7 @@ function recordingBlock(s, g) {
       onloadedmetadata: (e) => { rec.dur = e.target.duration || 0; render(lastState); },
       ontimeupdate: () => onRecTime(g),
       onerror: () => { rec.error = true; render(lastState); } }),
-    rec.error ? el('div', { class: 'muted', style: 'font-size:12px' }, 'Browseren kan ikke afspille filen. Sæt OBS til at optage som MP4 eller Hybrid MP4 (Indstillinger -> Output -> Optagelse), eller åbn filen.') : null,
+    rec.error ? el('div', { class: 'muted', style: 'font-size:13px' }, 'Browseren kan ikke afspille filen. Sæt OBS til at optage som MP4 eller Hybrid MP4 (Indstillinger -> Output -> Optagelse), eller åbn filen.') : null,
     el('div', { class: 'rec-track' },
       r ? r.deaths.map((d) => mark(d.t, 'death', `Død til ${d.killer || '?'}`)) : null,
       r && r.objectives ? r.objectives.filter((o) => o.k !== 'TOWER').map((o) => mark(o.t, o.mine ? 'obj-us' : 'obj-them', `${OBJ_NAMES[o.k] || o.k} (${o.mine ? 'jer' : 'dem'})`)) : null,
@@ -729,12 +830,12 @@ function aiBlock(s, g) {
   if (A) {
     return el('div', { class: 'ai-box' }, head,
       A.summary ? el('div', {}, A.summary) : null,
-      A.focus && A.focus.length ? [el('div', { class: 'muted', style: 'margin-top:6px;font-size:12px' }, 'Træn i de næste kampe:'),
+      A.focus && A.focus.length ? [el('div', { class: 'muted', style: 'margin-top:6px;font-size:13px' }, 'Træn i de næste kampe:'),
         el('ul', { class: 'notes', style: 'margin-top:2px' }, A.focus.map((f) => el('li', {}, f)))] : null,
       // Med optagelse står øjeblikkene under videoen; ellers her med "Se det i replayet".
       g.recording && g.recording.exists && isLocal() ? null : A.moments.map((m, i) => momentRow(s, g, m, i, false)),
       err,
-      el('div', { class: 'muted', style: 'font-size:11px;margin-top:6px' },
+      el('div', { class: 'muted', style: 'font-size:13px;margin-top:6px' },
         `Analyseret ${new Date(A.at).toLocaleString('da-DK')} med ${A.model} · kostede ca. $${String(A.usd).replace('.', ',')}`,
         isLocal() && s.ai.key ? el('button', { class: 'rbtn', onclick: () => { if (confirm('Analysér kampen igen? Det koster det samme igen.')) run(); } }, 'Analysér igen') : null));
   }
@@ -748,7 +849,7 @@ function aiBlock(s, g) {
       render(lastState);
     };
     return el('div', { class: 'ai-box' }, head,
-      el('div', { class: 'muted', style: 'font-size:12px' }, 'Claude gennemgår kampen og giver 5-10 konkrete råd med tidspunkt - vist på optagelsens tidslinje. ' +
+      el('div', { class: 'muted', style: 'font-size:13px' }, 'Claude gennemgår kampen og giver 5-10 konkrete råd med tidspunkt - vist på optagelsens tidslinje. ' +
         'Kræver en API-nøgle fra console.anthropic.com (betales pr. analyse). Nøglen gemmes kun i config.json på denne computer.'),
       el('div', { style: 'margin-top:6px' }, el('input', { id: 'ai-key', type: 'password', placeholder: 'sk-ant-...', autocomplete: 'off' }),
         el('button', { class: 'rbtn', onclick: save }, 'Gem nøgle')),
@@ -757,7 +858,7 @@ function aiBlock(s, g) {
   return el('div', { class: 'ai-box' }, head,
     el('button', { onclick: run, title: `${s.ai.model}: $${s.ai.price.input} pr. million tokens ind og $${s.ai.price.output} ud. Den præcise pris står efter analysen.` },
       'Analysér kampen med AI-coach'),
-    el('span', { class: 'muted', style: 'font-size:12px;margin-left:8px' }, 'anslået 5-20 cent pr. kamp'),
+    el('span', { class: 'muted', style: 'font-size:13px;margin-left:8px' }, 'anslået 5-20 cent pr. kamp'),
     err);
 }
 
@@ -778,7 +879,7 @@ function findClipsBox(s) {
     } catch (e) { findClipsMsg = 'Programmet svarede ikke.'; }
     render(lastState);
   };
-  return el('div', { class: 'muted', style: 'font-size:12px;margin-top:10px' },
+  return el('div', { class: 'muted', style: 'font-size:13px;margin-top:10px' },
     el('button', { class: 'rbtn', onclick: run, title: "Kobler OBS' replay-klip i optagemappen til dine kampe ud fra tidspunktet (også klip fra før en genstart)" }, 'Find klip til mine kampe'),
     findClipsMsg ? el('span', { style: 'margin-left:8px' }, findClipsMsg) : null);
 }
@@ -811,7 +912,7 @@ function replayStatus(s, g) {
   const j = s.replay.job;
   if (j && j.gameId === g.gameId) return el('div', { class: 'replay-line' + (j.error || j.camera === 'failed' ? ' err' : '') }, el('b', {}, 'Replay: '), j.error || j.step);
   const why = g.replay && !g.replay.ok ? g.replay.reason : s.replay.block;
-  return why ? el('div', { class: 'muted', style: 'font-size:12px;margin-top:6px' }, `Replay-knapperne er slået fra: ${why}`) : null;
+  return why ? el('div', { class: 'muted', style: 'font-size:13px;margin-top:6px' }, `Replay-knapperne er slået fra: ${why}`) : null;
 }
 const REPLAY_EXPLAIN = 'Uden replay-spring starter "Se det" kampens replay i League, og du spoler selv. Med replay-spring hopper programmet til 10 sek. før øjeblikket. ' +
   "Det kræver Riots Replay API, som slås til med linjen EnableReplayApi=1 under [General] i League's game.cfg. Programmet laver en backup (game.cfg.lrh-backup), " +
@@ -823,7 +924,7 @@ function replayJumpBox(s) {
     if (on && !confirm(REPLAY_EXPLAIN + '\n\nSlå replay-spring til?')) return;
     post('/api/replay-jump', { enabled: on });
   };
-  return el('div', { class: 'muted', style: 'font-size:12px;margin-top:10px' },
+  return el('div', { class: 'muted', style: 'font-size:13px;margin-top:10px' },
     el('b', {}, 'Replay-spring: '),
     r.optIn ? ['til (EnableReplayApi=1 i game.cfg). ', el('button', { class: 'rbtn', onclick: () => toggle(false) }, 'Slå replay-spring fra')]
       : r.jump ? "Replay API'et er allerede slået til i game.cfg - programmet hopper direkte til øjeblikket."
@@ -858,7 +959,7 @@ function olderButton() {
 function pendingLine(p) {
   const w = p.waiting;
   const list = (p.pending || []).filter((x) => !(w && x.champion.id === w.champion.id && x.position === w.position));
-  return list.length ? el('div', { class: 'muted', style: 'font-size:12px;margin-top:4px' },
+  return list.length ? el('div', { class: 'muted', style: 'font-size:13px;margin-top:4px' },
     `For få kampe endnu (mindst ${p.minGames}): ` + list.map((x) => `${x.champion.name} ${x.position} ${x.games}`).join(', ')) : null;
 }
 
@@ -874,14 +975,14 @@ function patternsCard(p) {
         ? `Mønstre vises fra ${p.minGames} kampe med samme champion og rolle (${p.waiting.champion.name} ${p.waiting.position}: ${p.waiting.games} indtil nu).`
         : `Mønstre vises fra ${p.minGames} kampe med samme champion og rolle.`),
     pendingLine(p),
-    el('div', { class: 'muted', style: 'font-size:11px;margin-top:6px' }, 'Sammenhænge i dine egne kampe (med antal) - ikke årsager. Skillelinjer er dine egne medianer.'));
+    el('div', { class: 'muted', style: 'font-size:13px;margin-top:6px' }, 'Sammenhænge i dine egne kampe (med antal) - ikke årsager. Skillelinjer er dine egne medianer.'));
 }
 
 function patternsPickCard(p) {
   if (!p || !p.lines.length) return null;
   return el('div', { class: 'card' }, el('h2', {}, `Dine mønstre (${p.games} kampe)`),
     el('ul', { class: 'notes', style: 'margin-top:0' }, p.lines.map((l) => el('li', {}, l))),
-    el('div', { class: 'muted', style: 'font-size:11px;margin-top:6px' }, 'Sammenhænge i dine egne kampe - ikke årsager.'));
+    el('div', { class: 'muted', style: 'font-size:13px;margin-top:6px' }, 'Sammenhænge i dine egne kampe - ikke årsager.'));
 }
 
 // ---------- Coach: de vigtigste ændringer i din spillestil (før og efter kampen - aldrig under) ----------
@@ -892,7 +993,7 @@ function coachItem(a, n, withGame, media) {
     withGame && a.game ? el('div', { class: 'coach-num' }, el('b', {}, a.game)) : null,
     el('div', { class: 'coach-num' }, a.evidence),
     a.extra ? el('div', { class: 'coach-num muted' }, a.extra) : null,
-    el('div', { class: 'muted', style: 'font-size:12px' }, `${a.split} (${a.scope}, ${a.games} kampe)`),
+    el('div', { class: 'muted', style: 'font-size:13px' }, `${a.split} (${a.scope}, ${a.games} kampe)`),
     el('div', { class: 'coach-next' }, el('b', {}, 'Næste kamp: '), a.next),
     media || null,
     a.url ? el('div', { class: 'climb-src', style: 'margin-top:3px' }, a.source, ' - ', srcLink(a.url)) : null);
@@ -941,7 +1042,7 @@ function coachCard(c, s) {
   if (!c) return null;
   const m = c.main;
   return el('div', { class: 'card' }, el('h2', {}, 'Din coach: de 5 vigtigste ændringer'),
-    el('div', { class: 'muted', style: 'font-size:12px;margin-bottom:4px' },
+    el('div', { class: 'muted', style: 'font-size:13px;margin-bottom:4px' },
       `Målt i ${m.scope} (${m.games} kampe med kampgennemgang), sorteret efter hvor meget de hænger sammen med dine nederlag. Rådene vises kun før og efter kampen.`),
     m.need ? el('div', { style: 'font-size:13px' }, needText(m.role, m.need))
       : m.advice.length ? m.advice.map((a, i) => coachItem(a, i + 1, false, cardMedia(s, a)))
@@ -949,7 +1050,7 @@ function coachCard(c, s) {
     c.others.length ? [el('div', { class: 'plan-sub' }, 'Dine andre roller'),
       el('ul', { class: 'notes' }, c.others.map((o) => el('li', {}, `${o.role}: `, o.need ? needText(o.role, o.need)
         : o.top ? [el('b', {}, o.top.title), ` - ${o.top.evidence} Næste kamp: ${o.top.next} `, srcLink(o.top.url)] : 'ingen af rådene skiller sejre fra nederlag endnu.')))] : null,
-    el('div', { class: 'muted', style: 'font-size:11px;margin-top:8px' }, COACH_POS_NOTE, ' Sammenhænge i dine egne kampe (med antal) - ikke bevis for årsag. Kan ikke måles: ',
+    el('div', { class: 'muted', style: 'font-size:13px;margin-top:8px' }, COACH_POS_NOTE, ' Sammenhænge i dine egne kampe (med antal) - ikke bevis for årsag. Kan ikke måles: ',
       c.unmeasured.join(', '), '. ', srcLink(c.sources, 'Kilder og metode')));
 }
 // Champion select: én linje for rollen/championen.
@@ -966,7 +1067,7 @@ const formDots = (f) => el('span', { class: 'form', title: 'Dine sidste kampe p�
 function poolCard(p) {
   if (!p) return null;
   return el('div', { class: 'card' }, el('h2', {}, 'Din champion-pulje'),
-    el('div', { class: 'muted', style: 'font-size:12px' }, `Fra dine kampe med programmet (rollen kendes fra kampen). Sorteret efter den nederste grænse af din win rate (95 %, Wilson), så 1 af 1 ikke slår 9 af 15. "Få kampe" = under ${p.few} kampe på championen.`),
+    el('div', { class: 'muted', style: 'font-size:13px' }, `Fra dine kampe med programmet (rollen kendes fra kampen). Sorteret efter den nederste grænse af din win rate (95 %, Wilson), så 1 af 1 ikke slår 9 af 15. "Få kampe" = under ${p.few} kampe på championen.`),
     p.roles.map((r) => el('div', { class: 'pool-role' },
       el('div', { class: 'plan-sub', style: 'margin-top:0' }, `${r.role} - ${r.games} kampe`),
       r.best.length ? el('div', { style: 'font-size:13px' }, el('b', {}, 'Du vinder mest med: '),
@@ -975,14 +1076,14 @@ function poolCard(p) {
         el('span', { class: 'nm' + (r.best[0] === c.id ? ' best' : '') }, c.name),
         el('span', {}, `${c.wins} af ${c.games}`), el('span', { class: 'muted' }, `(${Math.round(c.wins / c.games * 100)} %)`),
         formDots(c.form),
-        c.few ? el('span', { class: 'muted', style: 'font-size:11px' }, 'få kampe') : null,
-        c.mastery && c.mastery.points != null ? el('span', { class: 'muted', style: 'margin-left:auto;font-size:12px' }, `${num(c.mastery.points)} mastery${c.mastery.level != null ? ` (level ${c.mastery.level})` : ''}`) : null)),
+        c.few ? el('span', { class: 'muted', style: 'font-size:13px' }, 'få kampe') : null,
+        c.mastery && c.mastery.points != null ? el('span', { class: 'muted', style: 'margin-left:auto;font-size:13px' }, `${num(c.mastery.points)} mastery${c.mastery.level != null ? ` (level ${c.mastery.level})` : ''}`) : null)),
       el('div', { style: 'font-size:13px;margin-top:4px' }, `${r.distinct} forskellige champions i dine sidste ${r.last} ${r.role}-kampe.`, r.topVsRest ? ` ${r.topVsRest}.` : ''))),
     p.client ? [el('div', { class: 'plan-sub' }, `Klientens kamphistorik (${p.client.games} kampe, alle roller)`),
       el('div', { style: 'font-size:13px' }, `${p.client.distinct} forskellige champions: `,
         p.client.champions.map((c, i) => [i ? ' · ' : '', `${c.name} ${c.wins} af ${c.games}`])),
-      el('div', { class: 'muted', style: 'font-size:11px' }, 'Klientens kamphistorik har ingen pålidelig rolle, så den står samlet.')] : null,
-    !p.masteryKnown ? el('div', { class: 'muted', style: 'font-size:12px;margin-top:4px' }, 'Mastery hentes fra klienten, når den er i lobbyen.') : null,
+      el('div', { class: 'muted', style: 'font-size:13px' }, 'Klientens kamphistorik har ingen pålidelig rolle, så den står samlet.')] : null,
+    !p.masteryKnown ? el('div', { class: 'muted', style: 'font-size:13px;margin-top:4px' }, 'Mastery hentes fra klienten, når den er i lobbyen.') : null,
     el('div', { class: 'climb-src', style: 'margin-top:8px' }, p.sources.map((x) => [x.name, ' - ', srcLink(x.url), '. ']), srcLink(p.research, 'Research')));
 }
 function poolPickLine(p) {
@@ -1003,11 +1104,11 @@ const guardBox = (g) => (g ? el('div', { class: 'climb-guard' }, g.text, g.url ?
 function climbGameBlock(c) {
   if (!c) return null;
   return [el('div', { class: 'plan-sub' }, 'Klatre-tjek: kampens største huller'),
-    c.leaks.length ? el('ol', { class: 'notes' }, c.leaks.map((l) => el('li', {}, l.text, el('div', { class: 'muted', style: 'font-size:12px' }, l.wins))))
+    c.leaks.length ? el('ol', { class: 'notes' }, c.leaks.map((l) => el('li', {}, l.text, el('div', { class: 'muted', style: 'font-size:13px' }, l.wins))))
       : el('div', { class: 'muted', style: 'font-size:13px;margin-top:4px' }, `Ingen af de målte huller var værre end din median i denne kamp (eller der er under 10 kampe at sammenligne med i ${c.scope}).`),
     c.leaks.length && c.leaks[0].tip ? tipBox(c.leaks[0].tip) : null,
-    c.refs && c.refs.length ? [el('div', { class: 'muted', style: 'font-size:12px;margin-top:8px' }, 'Mod kilden (NA ranked solo, okt. 2026): ', srcLink(c.refUrl, 'amitilted.com')),
-      el('ul', { class: 'notes', style: 'font-size:12px;margin-top:2px' }, c.refs.map((r) => el('li', {}, r)))] : null];
+    c.refs && c.refs.length ? [el('div', { class: 'muted', style: 'font-size:13px;margin-top:8px' }, 'Mod kilden (NA ranked solo, okt. 2026): ', srcLink(c.refUrl, 'amitilted.com')),
+      el('ul', { class: 'notes', style: 'font-size:13px;margin-top:2px' }, c.refs.map((r) => el('li', {}, r)))] : null];
 }
 
 function climbCard(c) {
@@ -1015,11 +1116,11 @@ function climbCard(c) {
   const t = c.tilt;
   const row = (r) => `${r.wins} af ${r.games}`;
   return el('div', { class: 'card' }, el('h2', {}, 'Klatre-tjek'),
-    el('div', { class: 'muted', style: 'font-size:12px;margin-bottom:6px' },
+    el('div', { class: 'muted', style: 'font-size:13px;margin-bottom:6px' },
       `De kendte grunde til at man ikke klatrer i low elo, målt i ${c.scope} (${c.games} kampe). Kun tal - skillelinjen er din egen median.`),
     // Sidste kamps huller står i kampgennemgangen ovenfor - kun her, hvis gennemgangen er slået fra.
     c.last && c.last.leaks.length && !c.reviewShown ? [el('div', { class: 'plan-sub' }, `Sidste kamp: ${c.last.champion}${c.last.result ? ` (${c.last.result})` : ''}`),
-      el('ol', { class: 'notes' }, c.last.leaks.map((l) => el('li', {}, l.text, el('div', { class: 'muted', style: 'font-size:12px' }, l.wins)))),
+      el('ol', { class: 'notes' }, c.last.leaks.map((l) => el('li', {}, l.text, el('div', { class: 'muted', style: 'font-size:13px' }, l.wins)))),
       tipBox(c.last.leaks[0].tip)] : null,
     c.costs.length ? [el('div', { class: 'plan-sub' }, 'Det der hænger mest sammen med dine nederlag'),
       el('ul', { class: 'notes' }, c.costs.map((x) => el('li', {}, x.text, ' ', x.tip ? srcLink(x.tip.url) : null)))]
@@ -1044,7 +1145,7 @@ function climbCard(c) {
         t.hour ? el('li', {}, `Startet før kl. ${t.hour.medHour}: ${row(t.hour.before)} - fra kl. ${t.hour.medHour}: ${row(t.hour.from)} (din median for starttidspunkt)`) : null),
       el('div', { class: 'climb-src' }, `"I træk" = næste kamp startede senest ${t.gapMin} min efter den forrige. Tilt-vagten melder efter ${t.k} tab i træk (${t.own ? 'ud fra dine egne kampe' : 'kildens tal - dine egne kampe viser ikke et tydeligt fald'}). `,
         srcLink('https://www.itero.gg/articles/lol-tilt'))] : null,
-    el('div', { class: 'muted', style: 'font-size:11px;margin-top:8px' }, 'Sammenhænge i dine egne kampe (med antal) - ikke årsager. Kan ikke måles: minimap/jungle-tracking, recall-timing og positionering i teamfights. ',
+    el('div', { class: 'muted', style: 'font-size:13px;margin-top:8px' }, 'Sammenhænge i dine egne kampe (med antal) - ikke årsager. Kan ikke måles: minimap/jungle-tracking, recall-timing og positionering i teamfights. ',
       srcLink(c.sources, 'Kilder og metode')));
 }
 
@@ -1058,7 +1159,7 @@ function climbPickCard(p) {
 }
 
 function obsLine(s) {
-  return s.obs && s.obs.status ? el('div', { class: 'muted', style: 'font-size:12px;margin-top:4px' }, s.obs.status) : null;
+  return s.obs && s.obs.status ? el('div', { class: 'muted', style: 'font-size:13px;margin-top:4px' }, s.obs.status) : null;
 }
 
 // Gameplan mod lane-modstanderen: fast del (matchup) + "Lige nu" og ændringer under kampen.
@@ -1082,10 +1183,10 @@ function gameplanCard(p, live) {
   const current = p.phases.find((ph) => ph.key === p.phaseNow);
   const others = p.phases.filter((ph) => ph !== current);
   const phases = !p.phases.length ? null : live
-    ? [current ? phaseEl(current) : null, others.length ? el('details', { class: 'phase' }, el('summary', { class: 'muted', style: 'font-size:12px;cursor:pointer' }, 'Hele planen'), others.map(phaseEl)) : null]
+    ? [current ? phaseEl(current) : null, others.length ? el('details', { class: 'phase' }, el('summary', { class: 'muted', style: 'font-size:13px;cursor:pointer' }, 'Hele planen'), others.map(phaseEl)) : null]
     : p.phases.map(phaseEl);
   const r = p.record;
-  const record = r ? el('div', { class: 'muted', style: 'font-size:12px;margin:-4px 0 8px' },
+  const record = r ? el('div', { class: 'muted', style: 'font-size:13px;margin:-4px 0 8px' },
     `Dine kampe mod ${p.opponent.name}: ${r.games}` + (r.wins + r.losses ? ` (${r.wins} sejre, ${r.losses} nederlag)` : '') +
     (r.duelsWon + r.duelsLost ? ` · dueller ${r.duelsWon}-${r.duelsLost}` : '')) : null;
   return el('div', { class: 'card plan' },
@@ -1093,20 +1194,20 @@ function gameplanCard(p, live) {
       img(p.me.icon, p.me.name, 'plan-ic'), el('span', { class: 'muted' }, 'mod'), img(p.opponent.icon, p.opponent.name, 'plan-ic'),
       el('h2', { style: 'margin:0' }, `Gameplan mod ${p.opponent.name}`),
       p.winRate != null ? el('span', { class: 'wr ' + (few ? 'few' : wrClass(p.winRate)), style: 'margin-left:auto;font-size:18px' }, pct(p.winRate)) : null),
-    p.games ? el('div', { class: 'muted', style: 'font-size:12px;margin:-4px 0 8px' }, `Win rate for ${p.me.name} mod ${p.opponent.name} i ${num(p.games)} kampe (OP.GG)` + (few ? ' - få kampe, usikkert tal' : '')) : null,
+    p.games ? el('div', { class: 'muted', style: 'font-size:13px;margin:-4px 0 8px' }, `Win rate for ${p.me.name} mod ${p.opponent.name} i ${num(p.games)} kampe (OP.GG)` + (few ? ' - få kampe, usikkert tal' : '')) : null,
     record, balance,
     live ? now : null, live ? duels : null, live ? phases : null, live ? changes : null,
     el('div', { class: 'shards', style: 'margin:' + (live ? '10px' : '0') + ' 0 10px' },
       // OP.GG's "lane advantage" for junglere handler om starten af kampen, ikke en lane.
       chip(p.position === 'JUNGLE' ? 'Tidligt i kampen' : 'Lane', p.laneAdvantage === 'jævn' ? 'jævn' : p.laneAdvantage && `fordel ${p.laneAdvantage}`),
       chip('Flest solo kills', p.soloKill === 'jævn' ? 'jævnt' : p.soloKill)),
-    !live && p.tip ? el('blockquote', { class: 'tip' }, p.tip, el('div', { class: 'muted', style: 'font-size:11px;margin-top:4px' }, 'Tip fra OP.GG')) : null,
+    !live && p.tip ? el('blockquote', { class: 'tip' }, p.tip, el('div', { class: 'muted', style: 'font-size:13px;margin-top:4px' }, 'Tip fra OP.GG')) : null,
     !live && p.scaling ? el('div', { style: 'margin:8px 0' }, p.scaling) : null,
     p.oppCore.length ? el('div', { class: 'plan-build' }, el('span', { class: 'muted' }, `${p.opponent.name} bygger typisk`), p.oppCore.map((it) => img(it.icon, it.name))) : null,
     p.myCore.length ? el('div', { class: 'plan-build' }, el('span', { class: 'muted' }, 'Dit core build'), p.myCore.map((it) => img(it.icon, it.name))) : null,
     live ? null : phases,
     live ? null : now, live ? null : changes,
-    el('div', { class: 'muted', style: 'font-size:11px;margin-top:8px' }, 'Fakta og valg - du bestemmer selv hvornår du går ind.'));
+    el('div', { class: 'muted', style: 'font-size:13px;margin-top:8px' }, 'Fakta og valg - du bestemmer selv hvornår du går ind.'));
 }
 
 const fmtDur = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
@@ -1124,11 +1225,11 @@ function historyCards(s) {
           el('div', { class: 'r' }, `${g.kills}/${g.deaths}/${g.assists} · ${String(g.csPerMin).replace('.', ',')} CS/min · ${fmtDur(g.duration)}` + (g.matchup?.champion ? ` · mod ${g.matchup.champion}` : ''))),
         el('div', { class: 'wr ' + (g.result === 'Sejr' ? 'good' : g.result === 'Nederlag' ? 'bad' : '') }, g.result || '')),
       g.buys.length ? [
-        el('div', { class: 'muted', style: 'font-size:12px;margin-bottom:6px' },
+        el('div', { class: 'muted', style: 'font-size:13px;margin-bottom:6px' },
           `Dine køb (grøn = var blandt forslagene, blå = tilpasset modstanderne)` + (g.followed != null ? ` · ${pct(g.followed)} fulgte forslagene` : '')),
         el('div', { class: 'buys' }, g.buys.map((b) => el('div', { class: 'buy' + (b.adapted ? ' adp' : b.suggested ? ' sug' : '') }, img(b.icon, b.name), clock(b.t))))]
         : el('div', { class: 'muted' }, 'Ingen færdige items købt.'),
-      g.goldDiff ? el('div', { class: 'muted', style: 'font-size:12px;margin-top:8px' }, `Item-guld ved slut: ${g.goldDiff > 0 ? '+' : ''}${num(g.goldDiff)} til dit hold`) : null,
+      g.goldDiff ? el('div', { class: 'muted', style: 'font-size:13px;margin-top:8px' }, `Item-guld ved slut: ${g.goldDiff > 0 ? '+' : ''}${num(g.goldDiff)} til dit hold`) : null,
       g.duels && g.duels.length ? [
         el('div', { class: 'plan-sub' }, `Dueller mod ${g.matchup.champion}: ${g.duels.filter((d) => d.won).length}-${g.duels.filter((d) => !d.won).length}`),
         el('div', { class: 'duels' }, g.duels.map((d) => el('div', { class: 'duel ' + (d.won ? 'won' : 'lost') },
@@ -1137,7 +1238,7 @@ function historyCards(s) {
       g.deathLog && g.deathLog.length ? [el('div', { class: 'plan-sub' }, `Dine dødsfald (${g.deathLog.length})`),
         el('div', { class: 'duels' }, g.deathLog.map((d) => el('div', { class: 'duel lost', title: d.context || '' },
           `${clock(d.t)} ${d.killer}${d.helpers ? ` +${d.helpers}` : ''}` + (d.context ? ` · ${d.context}` : ''))))] : null,
-      g.balanceEnd && g.matchup ? el('div', { class: 'muted', style: 'font-size:12px;margin-top:4px' }, `Styrkeforhold mod ${g.matchup.champion} ved slut: ${g.balanceEnd}`) : null),
+      g.balanceEnd && g.matchup ? el('div', { class: 'muted', style: 'font-size:13px;margin-top:4px' }, `Styrkeforhold mod ${g.matchup.champion} ved slut: ${g.balanceEnd}`) : null),
     el('div', { class: 'card' }, el('h2', {}, 'Dine champions'),
       el('div', { class: 'tablewrap' }, el('table', { class: 'hist' },
         el('tr', {}, ['Champion', 'Kampe', 'Sejre', 'KDA', 'Fulgte forslag'].map((x) => el('th', {}, x))),
@@ -1145,7 +1246,7 @@ function historyCards(s) {
           el('td', {}, img(c.icon, c.champion), c.champion), el('td', {}, c.games),
           el('td', {}, c.winRate != null ? pct(c.winRate) : '-'), el('td', {}, c.kda.toFixed(1).replace('.', ',')),
           el('td', {}, c.followed != null ? pct(c.followed) : '-'))))),
-      el('div', { class: 'muted', style: 'font-size:12px;margin-top:8px' }, `Seneste ${h.recent.length} kampe: ` +
+      el('div', { class: 'muted', style: 'font-size:13px;margin-top:8px' }, `Seneste ${h.recent.length} kampe: ` +
         h.recent.map((r) => `${r.champion} ${r.kda}${r.result ? ' (' + r.result + ')' : ''}`).join(' · '))),
   ];
 }
@@ -1169,7 +1270,7 @@ function runesCard(s) {
   const runeEl = (r, key) => el('div', { class: 'rune' + (key ? ' keystone' : '') }, img(r.icon, r.name), r.name);
   return el('div', { class: 'card' },
     el('div', { class: 'plan-head' }, el('h2', { style: 'margin:0' }, 'Runer'),
-      el('button', { style: 'margin-left:auto;font-size:12px;padding:4px 10px', onclick: () => openRuneEditor(s.championId) },
+      el('button', { style: 'margin-left:auto;font-size:13px;padding:4px 10px', onclick: () => openRuneEditor(s.championId) },
         opt.mine ? 'Ret min side' : `Lav min egen ${s.champion.name}-side`)),
     tabs,
     el('div', { class: 'tree' }, img(opt.primary.icon, opt.primary.name, 'style'), opt.primaryRunes.map((r, i) => runeEl(r, i === 0))),
@@ -1187,12 +1288,12 @@ function estimateCard(e) {
     el('div', { class: 'plan-head' }, el('h2', { style: 'margin:0' }, 'Vinder-estimat'),
       el('span', { class: 'est-p ' + (p > 0.52 ? 'good' : p < 0.48 ? 'bad' : '') , style: 'margin-left:auto' }, `Jeres chance ca. ${Math.round(p * 100)} %`)),
     el('div', { class: 'est-bar' }, el('div', { class: 'a', style: `width:${p * 100}%` }), el('div', { class: 'b', style: `width:${(1 - p) * 100}%` })),
-    e.live != null ? el('div', { class: 'muted', style: 'font-size:12px;margin-top:4px' }, `Draft alene: ${Math.round(e.draft * 100)} % · med spillernes form på championerne: ${Math.round(e.live * 100)} %` + (e.players.total && e.players.done < e.players.total ? ` (henter ${e.players.total - e.players.done} spillere...)` : '')) : null,
+    e.live != null ? el('div', { class: 'muted', style: 'font-size:13px;margin-top:4px' }, `Draft alene: ${Math.round(e.draft * 100)} % · med spillernes form på championerne: ${Math.round(e.live * 100)} %` + (e.players.total && e.players.done < e.players.total ? ` (henter ${e.players.total - e.players.done} spillere...)` : '')) : null,
     el('ul', { class: 'notes est-parts', style: 'margin-top:8px' }, e.parts.map((x) => el('li', {},
       el('b', { class: x.pp > 0 ? 'good' : x.pp < 0 ? 'bad' : '' }, ppTxt(x.pp)), ' ', x.label, el('span', { class: 'muted' }, ` - ${x.detail}`)))),
-    c ? el('div', { class: 'muted', style: 'font-size:12px;margin-top:8px' },
+    c ? el('div', { class: 'muted', style: 'font-size:13px;margin-top:8px' },
       c.games < c.show ? `Træfsikkerhed måles i dine kampe: ${c.games} af ${c.show} kampe indtil nu.` : `${c.verdict} ${c.lines[c.lines.length - 1]}`) : null,
-    el('div', { class: 'muted', style: 'font-size:11px;margin-top:6px' }, 'Draften flytter typisk kun få procentpoint - et estimat, ikke en grund til at dodge. Kilder: OP.GG (champion- og matchup-win rates, spillernes sæson) + dine egne kampe.'));
+    source('Draften flytter typisk kun få procentpoint - et estimat, ikke en grund til at dodge. Kilder: OP.GG (champion- og matchup-win rates, spillernes sæson) + dine egne kampe.'));
 }
 
 function estimateHistoryCard(c) {
@@ -1210,7 +1311,7 @@ function objectivesCard(o) {
     el('div', { class: 'obj-list' }, o.list.map((x) => el('div', { class: 'obj' + (x.up ? ' up' : x.soon ? ' soon' : '') },
       el('b', {}, x.name), el('span', {}, x.text), el('small', { class: 'muted' }, x.side === 'bot' ? 'bot-siden' : 'top-siden')))),
     o.lines.length ? el('ul', { class: 'notes', style: 'margin-top:10px' }, o.lines.map((l) => el('li', {}, l))) : null,
-    el('div', { class: 'muted', style: 'font-size:11px;margin-top:8px' }, 'Timere: League Wiki (patch 26.1) + kill-feedet. Elder efter en drage-sjæl beregnes ikke.'));
+    source('Timere: League Wiki (patch 26.1) + kill-feedet. Elder efter en drage-sjæl beregnes ikke.'));
 }
 
 function winconHistoryCard(w) {
@@ -1218,7 +1319,7 @@ function winconHistoryCard(w) {
   return el('div', { class: 'card' }, el('h2', {}, 'Deres wincon og dine kampe'),
     w.lines.length ? el('ul', { class: 'notes' }, w.lines.map((l) => el('li', {}, l)))
       : el('div', { class: 'muted', style: 'font-size:13px' }, `Kommer efter ${w.minGames} kampe med wincon-data (${w.games} indtil nu).`),
-    el('div', { class: 'muted', style: 'font-size:11px;margin-top:6px' }, 'Kun sammenhænge i dine egne kampe - ikke bevis for årsag.'));
+    el('div', { class: 'muted', style: 'font-size:13px;margin-top:6px' }, 'Kun sammenhænge i dine egne kampe - ikke bevis for årsag.'));
 }
 
 // ---------- Wincons: hvem bærer hvert hold ----------
@@ -1242,8 +1343,8 @@ function winconsCard(w) {
     winconRow('Farligst tidligt', w.enemy.early, 'enemy'),
     winconRow('Jeres wincon', w.ally.wincon, 'ally'),
     w.advice.length ? el('ul', { class: 'notes', style: 'margin-top:10px' }, w.advice.map((l) => el('li', {}, l))) : null,
-    partial && !w.live ? el('div', { class: 'muted', style: 'font-size:12px;margin-top:6px' }, `Ikke alle har valgt endnu (jer ${w.ally.count}/5, dem ${w.enemy.count}/5) - opdateres når de låser.`) : null,
-    el('div', { class: 'muted', style: 'font-size:11px;margin-top:8px' },
+    partial && !w.live ? el('div', { class: 'muted', style: 'font-size:13px;margin-top:6px' }, `Ikke alle har valgt endnu (jer ${w.ally.count}/5, dem ${w.enemy.count}/5) - opdateres når de låser.`) : null,
+    source(
       'Regel: carry-klasse (marksman > mage/assassin > fighter > tank > support) + hvor meget championens win rate stiger fra kampe under 25 min til 40+ min (OP.GG). ' +
       (w.live ? 'Status: items, kills og level mod holdets gennemsnit (TAB).' : 'Et udgangspunkt, ikke en spådom.')));
 }
@@ -1329,23 +1430,23 @@ function runeEditorCard() {
   };
   const ready = runePageComplete(p);
   return el('div', { class: 'card runeedit' }, head,
-    el('div', { class: 'plan-sub' }, 'Hovedgren'),
+    el('div', { class: 'edit-cols' }, el('div', {}, el('div', { class: 'plan-sub' }, 'Hovedgren'),
     treeBtns(p.primary_page_id, null, setPrimary),
     prim.slots.map((slot, i) => el('div', { class: 'rrow' + (i === 0 ? ' keys' : '') },
       slot.map((r) => pick(r, p.primary_rune_ids[i] === r.id, set(() => { p.primary_rune_ids[i] = r.id; }))))),
-    el('div', { class: 'plan-sub' }, 'Anden gren (vælg 2 fra forskellige rækker)'),
+    ), el('div', {}, el('div', { class: 'plan-sub' }, 'Anden gren (vælg 2 fra forskellige rækker)'),
     treeBtns(p.secondary_page_id, p.primary_page_id, setSecondary),
     sec.slots.slice(1).map((slot) => el('div', { class: 'rrow' },
       slot.map((r) => pick(r, p.secondary_rune_ids.includes(r.id), set(() => toggleSecondary(r.id)))))),
-    el('div', { class: 'plan-sub' }, 'Shards'),
+    ), el('div', {}, el('div', { class: 'plan-sub' }, 'Shards'),
     t.shards.map((row, i) => el('div', { class: 'rrow shards-row' }, row.map((r) =>
-      el('button', { class: 'pill rshard' + (p.stat_mod_ids[i] === r.id ? ' on' : ''), onclick: set(() => { p.stat_mod_ids[i] = r.id; }) }, r.name)))),
-    E.msg ? el('div', { class: 'muted', style: 'font-size:12px;margin:10px 0 0' }, E.msg) : null,
+      el('button', { class: 'pill rshard' + (p.stat_mod_ids[i] === r.id ? ' on' : ''), onclick: set(() => { p.stat_mod_ids[i] = r.id; }) }, r.name)))))),
+    E.msg ? el('div', { class: 'muted', style: 'font-size:13px;margin:10px 0 0' }, E.msg) : null,
     el('div', { class: 'row', style: 'gap:8px;margin-top:12px;flex-wrap:wrap' },
       el('button', { class: 'primary', disabled: !ready || E.busy, onclick: () => saveRuneEdit({ page: p }) }, ready ? `Gem som min ${E.name}-side` : 'Vælg alle runer først'),
       el('button', { disabled: E.busy, title: 'Ret auto-siden i League-klienten og gem den herfra', onclick: () => saveRuneEdit({ fromClient: true }) }, 'Gem siden fra klienten i stedet'),
       E.saved ? el('button', { disabled: E.busy, onclick: () => { if (confirm(`Slet din ${E.name}-side? Så bruges OP.GG's igen.`)) saveRuneEdit({ page: null }); } }, 'Slet min side') : null),
-    el('div', { class: 'muted', style: 'font-size:11px;margin-top:8px' }, 'Din side sættes automatisk, når du låser championen (før OP.GG\'s). OP.GG\'s sider ligger stadig som faner.'));
+    el('div', { class: 'muted', style: 'font-size:13px;margin-top:8px' }, 'Din side sættes automatisk, når du låser championen (før OP.GG\'s). OP.GG\'s sider ligger stadig som faner.'));
 }
 
 function myRunesCard(s) {
@@ -1380,12 +1481,12 @@ function spellsCard(s) {
 function itemsCard(s) {
   return el('div', { class: 'card' },
     el('h2', {}, 'Items'),
-    s.blocks.map((b) => el('div', { class: 'block' + (b.title === 'Mod deres hold' ? ' counter' : '') },
+    el('div', { class: 'blocks' }, s.blocks.map((b) => el('div', { class: 'block' + (b.title === 'Mod deres hold' ? ' counter' : '') },
       el('div', { class: 'title' }, b.title),
       el('div', { class: 'items' }, b.items.map((it) =>
         el('div', { class: 'item' }, img(it.icon, it.name), it.count > 1 ? el('span', { class: 'count' }, it.count) : null))),
-      el('div', { class: 'names' }, b.items.map((it) => it.name).join(' · ')))),
-    el('div', { class: 'muted', style: 'font-size:12px' }, 'Ligger også som item set i butikken i spillet.'));
+      el('div', { class: 'names' }, b.items.map((it) => it.name).join(' · '))))),
+    el('div', { class: 'muted', style: 'font-size:13px' }, 'Ligger også som item set i butikken i spillet.'));
 }
 
 function enemyCard(s) {
@@ -1399,14 +1500,14 @@ function enemyCard(s) {
     el('h2', {}, 'Modstanderholdet'),
     el('div', { class: 'enemies' }, s.enemy.champions.map((c) =>
       el('button', { class: 'enemy-pick' + (c.id === oppId ? ' active' : ''), title: `${c.name} - klik: min lane-modstander`, onclick: () => post('/api/opponent', { championId: c.id }) }, img(c.icon, c.name)))),
-    el('div', { class: 'muted', style: 'font-size:12px;margin-bottom:6px' },
+    el('div', { class: 'muted', style: 'font-size:13px;margin-bottom:6px' },
       oppId ? `Lane-modstander: ${s.matchup.name}${s.matchup.manual ? ' (valgt af dig) ' : ' (gættet) '}` : 'Klik på din lane-modstander for matchup-runer. ',
       s.matchup && s.matchup.manual ? el('a', { href: '#', onclick: (e) => { e.preventDefault(); post('/api/opponent', { championId: null }); } }, 'automatisk') : null),
     s.enemy.adShare != null ? [
       el('div', { class: 'bar' },
         el('div', { class: 'ad', style: `width:${(s.enemy.adShare / total) * 100}%` }),
         el('div', { class: 'ap', style: `width:${(s.enemy.apShare / total) * 100}%` })),
-      el('div', { class: 'muted', style: 'font-size:12px' }, `AD ${pct(s.enemy.adShare)} · AP ${pct(s.enemy.apShare)}`)] : null,
+      el('div', { class: 'muted', style: 'font-size:13px' }, `AD ${pct(s.enemy.adShare)} · AP ${pct(s.enemy.apShare)}`)] : null,
     s.notes.length ? el('ul', { class: 'notes' }, s.notes.map((n) => el('li', {}, n))) : el('div', { class: 'muted', style: 'margin-top:8px' }, 'Intet særligt at tilpasse.'));
 }
 
@@ -1422,14 +1523,14 @@ function adviceCard(L) {
     el('div', { class: 'plan-head', style: 'margin-bottom:4px' },
       el('h2', { style: 'margin:0' }, inv.full ? 'Fuldt build' : 'Overvej at købe'),
       inv.slotsUsed != null ? el('span', { class: 'pill', style: 'margin-left:auto' }, `Pladser: ${inv.slotsUsed}/6 · færdige items: ${inv.completed}`) : null),
-    el('div', { class: 'muted', style: 'font-size:12px;margin:0 0 12px' }, inv.full
+    el('div', { class: 'muted', style: 'font-size:13px;margin:0 0 12px' }, inv.full
       ? 'Du har 6 færdige items. Herunder: elixir og mulige bytninger - du bestemmer.'
       : 'Forslag ud fra dit build og hvad modstanderne bygger - du bestemmer.'),
     inv.elixir ? el('div', { class: 'pick', style: 'margin-bottom:10px' },
       el('div', { class: 'top', style: 'margin:0' }, img(inv.elixir.icon, inv.elixir.name),
         el('div', {}, el('div', { class: 'name' }, inv.elixir.name),
           el('span', { class: 'badge ' + (inv.elixir.canAfford ? 'ok' : 'no') }, inv.elixir.canAfford ? `Råd nu · ${gold(inv.elixir.cost)}` : `${gold(inv.elixir.cost)} · mangler ${gold(inv.elixir.cost - L.gold)}`),
-          el('div', { class: 'muted', style: 'font-size:12px;margin-top:4px' }, 'Fylder ingen plads - giver stats i 3 min.')))) : null,
+          el('div', { class: 'muted', style: 'font-size:13px;margin-top:4px' }, 'Fylder ingen plads - giver stats i 3 min.')))) : null,
     inv.starter ? el('div', { class: 'pick progress', style: 'margin-bottom:10px' },
       el('div', { class: 'name', style: 'margin-bottom:6px' }, 'Startitems' + (inv.starter.vs ? ` mod ${inv.starter.vs}` : ''),
         el('span', { class: 'badge ' + (inv.starter.canAfford ? 'ok' : 'no'), style: 'margin-left:8px' },
@@ -1438,10 +1539,10 @@ function adviceCard(L) {
         el('div', { class: 'item' }, img(it.icon, it.name), it.count > 1 ? el('span', { class: 'count' }, it.count) : null))),
       el('div', { class: 'names' }, inv.starter.items.map((it) => `${it.count > 1 ? `${it.count}x ` : ''}${it.name}`).join(' · ')
         + (inv.starter.share ? ` - ${pct(inv.starter.share)} starter sådan` : ''))) : null,
-    inv.bootsTip ? el('div', { class: 'muted', style: 'font-size:12px;margin:0 0 8px;display:flex;align-items:center;gap:6px' },
+    inv.bootsTip ? el('div', { class: 'muted', style: 'font-size:13px;margin:0 0 8px;display:flex;align-items:center;gap:6px' },
       img(inv.bootsTip.icon, inv.bootsTip.name, 'tip-ic'),
       `Ingen færdige støvler efter ${inv.bootsTip.minutes} min - ${inv.bootsTip.name} (${inv.bootsTip.canAfford ? 'råd nu' : `mangler ${gold(inv.bootsTip.cost - L.gold)}`}).`) : null,
-    inv.wardTip ? el('div', { class: 'muted', style: 'font-size:12px;margin:0 0 10px;display:flex;align-items:center;gap:6px' },
+    inv.wardTip ? el('div', { class: 'muted', style: 'font-size:13px;margin:0 0 10px;display:flex;align-items:center;gap:6px' },
       img(inv.wardTip.icon, inv.wardTip.name, 'tip-ic'),
       `Du har ingen Control Ward (${inv.wardTip.cost} g) og har plads til en.`) : null,
     L.advice.length ? el('div', { class: 'advice' }, L.advice.map((a) => {
@@ -1468,8 +1569,8 @@ function lanesCard(lanes) {
     el('div', { class: 'tablewrap' }, el('table', { class: 'lanes' }, lanes.rows.map((r) => el('tr', { class: r.me ? 'me' : '' },
       el('td', { class: 'muted' }, r.lane), el('td', {}, who(r.ally)), el('td', { class: 'muted' }, 'mod'), el('td', {}, who(r.enemy)),
       el('td', {}, el('b', { class: r.side === 'me' ? 'good' : r.side === 'opp' ? 'bad' : '' }, r.label),
-        r.why.length ? el('div', { class: 'muted', style: 'font-size:11px' }, r.why.join(' · ')) : null))))),
-    el('div', { class: 'muted', style: 'font-size:11px;margin-top:6px' }, 'Level, ult, færdige items og item-guld fra TAB.'));
+        r.why.length ? el('div', { class: 'muted', style: 'font-size:13px' }, r.why.join(' · ')) : null))))),
+    source('Level, ult, færdige items og item-guld fra TAB.'));
 }
 
 function enemyLiveCard(L) {
@@ -1484,7 +1585,7 @@ function enemyLiveCard(L) {
     el('div', { class: 'bar' },
       el('div', { class: 'ad', style: `width:${e.adShare * 100}%` }),
       el('div', { class: 'ap', style: `width:${e.apShare * 100}%` })),
-    el('div', { class: 'muted', style: 'font-size:12px' }, `Trussel: AD ${pct(e.adShare)} · AP ${pct(e.apShare)} (vægtet efter items og kills)`),
+    el('div', { class: 'muted', style: 'font-size:13px' }, `Trussel: AD ${pct(e.adShare)} · AP ${pct(e.apShare)} (vægtet efter items og kills)`),
     lines.length ? el('ul', { class: 'notes' }, lines) : el('div', { class: 'muted', style: 'margin-top:8px' }, 'Ingen særlige trusler endnu.'));
 }
 
@@ -1511,33 +1612,29 @@ function skillLine(L, compact) {
     return el('div', { class: 'skillup' + (compact ? ' compact' : '') }, 'Næste level:',
       el('span', { class: 'key' + (k.next === 'R' ? ' r' : '') }, k.next), compact ? null : el('span', { class: 'muted' }, k.names[k.next]));
   }
-  return compact || !k.max.length ? null : el('div', { class: 'muted', style: 'font-size:12px;margin-top:4px' }, `Max ${k.max.join(' > ')}`);
+  return compact || !k.max.length ? null : el('div', { class: 'muted', style: 'font-size:13px;margin-top:4px' }, `Max ${k.max.join(' > ')}`);
 }
 
 function renderLive(s) {
   const L = s.live;
   const diff = L.allies.itemGold - L.enemies.itemGold;
   put(
-    el('header', {},
-      img(L.me.champion.icon, L.me.champion.name, 'champ'),
-      el('div', {}, el('h1', {}, el('span', { class: 'live-badge' }, 'LIVE'), L.me.champion.name),
-        el('div', { class: 'meta' }, `${clock(L.gameTime)} · ${L.gameMode || ''} · ${L.me.kills}/${L.me.deaths}/${L.me.assists}`), statusLine(s), obsLine(s), matchupLine(L.matchup), skillLine(L)),
-      el('div', { class: 'right' }, el('div', { class: 'gold' }, gold(L.gold)), el('div', { class: 'meta' }, 'dit guld'))),
+    el('header', { class: 'hero low' }, art(L.me.champion.icon),
+      el('div', { class: 'who' }, el('h1', {}, L.me.champion.name),
+        el('div', { class: 'meta' }, el('span', { class: 'live-badge' }, 'Live'), L.gameMode || ''), obsLine(s), skillLine(L)),
+      el('div', { class: 'figs' },
+        fig(gold(L.gold), 'dit guld', 'money'), fig(clock(L.gameTime), 'kamptid'),
+        fig(`${L.me.kills}/${L.me.deaths}/${L.me.assists}`, 'KDA'), matchupLine(L.matchup))),
     coachNowCard(s),
-    adviceCard(L),
-    objectivesCard(L.objectives),
-    estimateCard(s.estimate),
-    winconsCard(s.wincons),
-    scoutCard(L.scout),
-    L.gameTime < 240 ? enemyJungleCard(s.enemyJungle) : null, // de første 4 min
-    L.gameTime < 300 ? jungleCard(s.jungle, L.side) : null, // de første 5 min
-    gameplanCard(s.plan, true),
-    lanesCard(L.lanes),
-    el('div', { class: 'grid' },
-      el('div', { class: 'card' }, el('h2', {}, 'Scoreboard'),
-        teamBlock(L.allies, 'Dit hold', 'ally', diff),
-        teamBlock(L.enemies, 'Modstandere', 'enemy', -diff)),
-      el('div', {}, enemyLiveCard(L), phoneCard(s))),
+    el('div', { class: 'cols' },
+      el('div', {}, adviceCard(L), gameplanCard(s.plan, true)),
+      el('div', {}, objectivesCard(L.objectives), lanesCard(L.lanes), winconsCard(s.wincons)),
+      el('div', { class: 'col3' },
+        L.gameTime < 240 ? enemyJungleCard(s.enemyJungle) : null, // de første 4 min
+        L.gameTime < 300 ? jungleCard(s.jungle, L.side) : null, // de første 5 min
+        enemyLiveCard(L), estimateCard(s.estimate), scoutCard(L.scout), phoneCard(s))),
+    el('div', { class: 'card' }, el('h2', {}, 'Scoreboard'),
+      el('div', { class: 'teams' }, teamBlock(L.allies, 'Dit hold', 'ally', diff), teamBlock(L.enemies, 'Modstandere', 'enemy', -diff))),
     logCard(s));
 }
 
@@ -1573,16 +1670,17 @@ function phoneCard(s) {
   const qr = qrCache[main.url];
   return el('div', { class: 'card' }, el('h2', {}, 'Åbn på telefonen'),
     el('div', { class: 'phone' }, qr,
-      el('div', {}, el('div', { class: 'muted', style: 'font-size:12px;margin-bottom:6px' }, 'Scan koden. Telefonen skal være på samme wifi eller Tailscale.'),
+      el('div', {}, el('div', { class: 'muted', style: 'font-size:13px;margin-bottom:6px' }, 'Scan koden. Telefonen skal være på samme wifi eller Tailscale.'),
         s.remote.urls.map((u) => el('div', {}, el('span', { class: 'muted' }, u.label + ': '), el('a', { href: u.url }, u.url))))));
 }
 
 function matchupLine(m) {
   if (!m) return null;
-  return el('div', { class: 'matchup' }, 'Mod', img(m.icon, m.name), el('b', {}, m.name),
-    m.winRate == null ? el('span', { class: 'muted' }, 'ingen matchup-data')
-      : fewGames(m.games) ? el('span', { class: 'muted' }, `${pct(m.winRate)} WR · ${num(m.games)} kampe (få kampe)`)
-      : `${pct(m.winRate)} WR · ${num(m.games)} kampe`);
+  const few = fewGames(m.games);
+  return el('div', { class: 'fig' },
+    el('b', { class: m.winRate == null || few ? 'muted' : wrClass(m.winRate) }, m.winRate == null ? '-' : pct(m.winRate)),
+    el('span', {}, img(m.icon, m.name), `mod ${m.name}`),
+    el('span', {}, m.winRate == null ? 'ingen matchup-data' : `${num(m.games)} kampe${few ? ' (få kampe)' : ''}`));
 }
 
 function render(s) {
@@ -1602,56 +1700,73 @@ const DRAFT_STATUS = {
   unsupported: 'Ingen ban- og counterpick-forslag i denne kø (kun når du har en fast rolle).',
 };
 
-function renderInto(s) {
-  put(toolbar(s, ['127.0.0.1', 'localhost'].includes(location.hostname)));
-  const banner = updateBanner(s);
-  if (banner) put(banner);
-  if (s.live) return renderLive(s);
-  if (!s.champion && s.draft) return renderDraft(s);
-  if (!s.champion) {
-    put(
-      profileCard(s.profile),
-      s.draftStatus ? el('div', { class: 'card' }, el('h2', {}, 'Champion select'), statusLine(s), el('div', { class: 'muted', style: 'margin-top:8px' }, DRAFT_STATUS[s.draftStatus] || '')) :
-      el('div', { class: 'card' + (s.history ? '' : ' empty') }, el('div', { class: 'big', style: s.history ? 'font-size:18px;color:var(--gold2)' : '' }, 'LoL Rune Helper'), statusLine(s),
-        el('p', { class: 'muted' }, 'I champion select får du ban- og counterpick-forslag; når du låser, sætter jeg runer, summoners og items. Under kampen kommer købsforslag og scoreboard her.'), obsLine(s)),
-      s.draftStatus ? enemyJungleCard(s.enemyJungle) : null,
-      guardBox(s.climbGuard),
-      runeEditorCard(),
-      reviewCard(s),
-      myRunesCard(s),
-      poolCard(s.pool),
-      coachCard(s.coach, s),
-      climbCard(s.climb),
-      patternsCard(s.patterns),
-      historyCards(s),
-      phoneCard(s),
-      logCard(s));
-    return;
+// Startskærmens faner. Efter en kamp åbnes kampgennemgangen af sig selv (se onState).
+const TABS = [['home', 'Overblik'], ['review', 'Kampgennemgang'], ['coach', 'Coach'], ['runes', 'Mine runer'], ['history', 'Historik']];
+let tab = 'home';
+const setTab = (id) => { tab = id; render(lastState); };
+const nothing = (title, text) => el('div', { class: 'card' }, el('h2', {}, title), el('div', { class: 'muted' }, text));
+
+function renderHome(s) {
+  if (runeEdit) tab = 'runes';
+  const [wincon, estimate, last, champs] = historyCards(s);
+  const p = s.profile;
+  const g = s.history && s.history.last;
+  const top = p && p.champs && p.champs.list[0];
+  const ranks = p ? p.ranks.filter((r) => r.rank) : [];
+  put(
+    el('header', { class: 'hero' + (tab === 'home' ? '' : ' low') }, art(top ? top.champion.icon : g && g.icon),
+      el('div', { class: 'who' }, el('h1', {}, s.draftStatus ? 'Champion select' : p ? p.name.split('#')[0] : 'Klar til næste kamp'),
+        el('div', { class: 'meta', style: 'max-width:56ch' }, s.draftStatus ? DRAFT_STATUS[s.draftStatus] || ''
+          : 'I champion select får du ban- og counterpick-forslag. Når du låser, sætter jeg runer, summoners og items.'), obsLine(s)),
+      el('div', { class: 'figs' },
+        ranks.slice(0, 1).map((r) => fig(r.rank, `${r.queue}${r.lp != null ? ` · ${r.lp} LP` : ''}`)),
+        g ? [fig(g.result || '-', `seneste kamp · ${g.champion}`, g.result === 'Sejr' ? 'good' : g.result === 'Nederlag' ? 'bad' : ''),
+          fig(`${g.kills}/${g.deaths}/${g.assists}`, 'KDA'), fig(String(g.csPerMin).replace('.', ','), 'CS/min')] : null)),
+    s.draftStatus ? enemyJungleCard(s.enemyJungle) : null,
+    guardBox(s.climbGuard),
+    el('nav', { class: 'nav', 'aria-label': 'Sider' }, TABS.map(([id, name]) =>
+      el('button', { 'aria-current': tab === id ? 'page' : null, onclick: () => { if (id !== 'runes') runeEdit = null; setTab(id); } }, name))));
+  if (tab === 'home') {
+    put(el('div', { class: 'cols two' },
+      el('div', {}, profileCard(p), last || nothing('Seneste kamp', 'Efter din første kamp med programmet står den her.')),
+      el('div', {}, poolCard(s.pool), phoneCard(s))));
+  } else if (tab === 'review') {
+    put(reviewCard(s) || nothing('Kampgennemgang', 'Spil en kamp med programmet åbent, så kommer gennemgangen her.'));
+  } else if (tab === 'coach') {
+    const cards = [coachCard(s.coach, s), climbCard(s.climb), patternsCard(s.patterns)];
+    put(cards.some(Boolean) ? el('div', { class: 'cols two' }, el('div', {}, cards[0], cards[2]), el('div', {}, cards[1]))
+      : nothing('Coach', 'Spil nogle kampe med programmet åbent, så kan coachen måle dine råd.'));
+  } else if (tab === 'runes') {
+    put(runeEditorCard(), myRunesCard(s));
+  } else {
+    put(champs ? el('div', { class: 'cols two' }, el('div', {}, champs), el('div', {}, wincon, estimate))
+      : nothing('Historik', 'Dine kampe med programmet samles her.'));
   }
+  put(logCard(s));
+}
+
+function renderInto(s) {
+  put(toolbar(s, IS_LOCAL), updateBanner(s));
+  if (s.live) return renderLive(s);
+  if (!s.champion) return s.draft ? renderDraft(s) : renderHome(s);
   const role = s.roleOverride;
   put(
-    el('header', {},
-      img(s.champion.icon, s.champion.name, 'champ'),
-      el('div', {}, el('h1', {}, s.champion.name), el('div', { class: 'meta' }, `${s.position} · patch ${s.patch || '?'} · ${s.gameMode}`),
+    el('header', { class: 'hero' }, art(s.champion.icon),
+      el('div', { class: 'who' }, el('h1', {}, s.champion.name), el('div', { class: 'meta' }, `${s.position} · patch ${s.patch || '?'} · ${s.gameMode}`),
         s.patchNote ? el('div', { class: 'meta', style: 'color:var(--gold)' }, s.patchNote) : null,
-        statusLine(s), matchupLine(s.matchup)),
-      s.winRate != null ? el('div', { class: 'right' }, el('div', { class: 'wr' }, pct(s.winRate)), el('div', { class: 'meta' }, `${num(s.games)} kampe · ${s.statsScope}`)) : null),
-    s.position !== 'ARAM' ? el('div', { class: 'roles' },
-      el('button', { class: role ? '' : 'active', onclick: () => post('/api/role', { position: null }) }, 'Auto'),
-      s.positions.map((p) => el('button', { class: role === p ? 'active' : '', onclick: () => post('/api/role', { position: p }) }, p))) : null,
+        s.position !== 'ARAM' ? el('div', { class: 'roles', role: 'group', 'aria-label': 'Rolle' },
+          el('button', { class: role ? '' : 'active', onclick: () => post('/api/role', { position: null }) }, 'Auto'),
+          s.positions.map((p) => el('button', { class: role === p ? 'active' : '', onclick: () => post('/api/role', { position: p }) }, p))) : null),
+      el('div', { class: 'figs' },
+        s.winRate != null ? el('div', { class: 'fig' }, el('b', { class: wrClass(s.winRate) }, pct(s.winRate)), el('span', {}, 'win rate'), el('span', {}, `${num(s.games)} kampe · ${s.statsScope}`)) : null,
+        matchupLine(s.matchup))),
     poolPickLine(s.poolPick),
-    coachPickCard(s.coachPick),
-    climbPickCard(s.climbPick),
-    patternsPickCard(s.patternsPick),
     runeEditorCard(),
-    estimateCard(s.estimate),
-    winconsCard(s.wincons),
-    gameplanCard(s.plan),
-    enemyJungleCard(s.enemyJungle),
-    jungleCard(s.jungle),
-    el('div', { class: 'grid' },
-      el('div', {}, runesCard(s), itemsCard(s)),
-      el('div', {}, spellsCard(s), enemyCard(s), phoneCard(s))),
+    el('div', { class: 'cols' },
+      el('div', {}, runesCard(s), spellsCard(s), itemsCard(s)),
+      el('div', {}, gameplanCard(s.plan), enemyJungleCard(s.enemyJungle), jungleCard(s.jungle)),
+      el('div', { class: 'col3' }, enemyCard(s), winconsCard(s.wincons), estimateCard(s.estimate),
+        coachPickCard(s.coachPick), climbPickCard(s.climbPick), patternsPickCard(s.patternsPick), phoneCard(s))),
     logCard(s));
 }
 
@@ -1829,32 +1944,22 @@ function coachNowCard(s) {
     aiLiveLine(s));
 }
 function toolbar(s, local) {
-  if (!local) { const a = opggLink(s); return a ? el('div', { class: 'toolbar' }, a) : null; }
-  return el('div', { class: 'toolbar' },
-    opggLink(s),
-    s.autostart != null ? el('button', {
-      title: 'Starter programmet i baggrunden når du logger ind (uden at åbne browseren)',
-      onclick: () => post('/api/autostart', { enabled: !s.autostart }),
-    }, s.autostart ? 'Autostart: til' : 'Autostart: fra') : null,
-    el('button', {
-      title: 'Programmet siger "Råd til ...", "Level op: Q", "Level 6" og færdige core-items højt (kun din egen tilstand) - virker også i ægte fuldskærm',
-      onclick: () => post('/api/voice', { enabled: !s.voice }),
-    }, s.voice ? 'Stemme: til' : 'Stemme: fra'),
-    el('button', { title: 'Bip i browseren når du har råd til et forslag', onclick: () => { settings.sound = !settings.sound; saveSettings(); if (settings.sound) unlockAudio(); render(lastState); } }, settings.sound ? 'Bip: til' : 'Bip: fra'),
-    el('button', {
-      title: 'Gemmer et klip af dine dødsfald med OBS\' replay buffer (kræver OBS 28+ med WebSocket slået til - se LÆS MIG)',
-      onclick: () => post('/api/obs', { enabled: !s.obsClips }),
-    }, s.obsClips ? 'OBS-klip: til' : 'OBS-klip: fra'),
-    el('button', {
-      title: 'Optager hele kampen med OBS (starter og stopper selv) - afspil den i kampgennemgangen med markører og AI-coachens råd. Kræver OBS 28+ med WebSocket slået til.',
-      onclick: () => post('/api/record', { enabled: !s.recordGames }),
-    }, s.recordGames ? 'Optag kampe: til' : 'Optag kampe: fra'),
-    el('button', {
-      title: 'Direkte råd under kampen (stemme + vindue): "3 fjender er døde - tag Baron nu", "Lavt liv - gå tilbage" osv. Mod Riots regler - din egen risiko.',
-      onclick: () => { if (!s.liveCoach && !confirm(LIVE_COACH_WARN)) return; post('/api/live-coach', { enabled: !s.liveCoach }); },
-    }, s.liveCoach ? 'Live-coach: til' : 'Live-coach: fra'),
-    el('button', { onclick: openOverlay, title: 'Lille vindue der altid ligger øverst - kræver Borderless i League' }, pip ? 'Overlay åben' : 'Overlay'));
+  const sw = (name, on, text, onclick) => el('button', { class: 'switch', role: 'switch', 'aria-checked': String(Boolean(on)), onclick }, el('b', {}, name), el('i', {}), el('small', {}, text));
+  return el('div', { class: 'topbar' },
+    el('span', { class: 'brand' }, 'LoL Rune Helper'), statusLine(s), opggLink(s),
+    !local ? null : el('details', { class: 'menu' }, el('summary', {}, 'Indstillinger'), el('div', { class: 'menu-body' },
+      sw('Stemme', s.voice, 'Siger "Råd til ...", "Level op: Q", "Level 6" og færdige core-items højt. Virker også i ægte fuldskærm.', () => post('/api/voice', { enabled: !s.voice })),
+      sw('Bip', settings.sound, 'Bip i browseren når du har råd til et forslag.', () => { settings.sound = !settings.sound; saveSettings(); if (settings.sound) unlockAudio(); render(lastState); }),
+      sw('Optag kampe', s.recordGames, 'Optager hele kampen med OBS og viser den i kampgennemgangen. Kræver OBS 28+ med WebSocket slået til.', () => post('/api/record', { enabled: !s.recordGames })),
+      sw('OBS-klip', s.obsClips, 'Gemmer et klip af dine dødsfald med OBS\' replay buffer. Kræver OBS 28+ med WebSocket (se LÆS MIG).', () => post('/api/obs', { enabled: !s.obsClips })),
+      sw('Live-coach', s.liveCoach, 'Direkte råd under kampen, fx "3 fjender er døde - tag Baron nu". Mod Riots regler - din egen risiko.', () => { if (!s.liveCoach && !confirm(LIVE_COACH_WARN)) return; post('/api/live-coach', { enabled: !s.liveCoach }); }),
+      s.autostart != null ? sw('Autostart', s.autostart, 'Starter i baggrunden når du logger ind, uden at åbne browseren.', () => post('/api/autostart', { enabled: !s.autostart })) : null)),
+    !local ? null : el('button', { onclick: openOverlay, title: 'Lille vindue der altid ligger øverst - kræver Borderless i League' }, pip ? 'Overlay åben' : 'Åbn overlay'));
 }
+// Luk menuen ved klik udenfor eller Escape.
+const closeMenu = (e) => { const m = document.querySelector('.menu[open]'); if (m && (e.key === 'Escape' || (e.type === 'click' && !m.contains(e.target)))) m.open = false; };
+document.addEventListener('click', closeMenu);
+document.addEventListener('keydown', closeMenu);
 
 let lastJson = '';
 let failures = 0; // mislykkede forbindelser i træk
@@ -1873,6 +1978,7 @@ function connect() {
       if (pageVersion && next.version !== pageVersion) { es.close(); location.reload(); return; }
       pageVersion = next.version;
     }
+    if (lastState && lastState.live && !next.live && !next.champion) tab = 'review'; // kampen er slut
     lastState = next;
     trackAffordable(lastState);
     render(lastState);

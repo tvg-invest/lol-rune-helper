@@ -98,7 +98,7 @@ Har du ikke OBS, så gør ingenting: programmet rører ikke OBS, før du slår d
    (port 4455). Klik "Vis forbindelsesinfo" og kopier adgangskoden.
 5. Skriv adgangskoden i config.json: "obsPassword": "din-adgangskode"
    (og "obsPort" hvis du har ændret porten). Genstart programmet.
-6. Klik "OBS-klip: fra" øverst i vinduet, så der står "OBS-klip: til" (eller sæt
+6. Slå "OBS-klip" til under "Indstillinger" øverst i vinduet (eller sæt
    "obsClips": true i config.json).
 Under kampen starter programmet replay bufferen, hvis den ikke kører. Når du dør, gemmes
 et klip ca. 3 sekunder efter. Efter kampen står klippene under "Dine dødsfald (video)" i
@@ -108,8 +108,8 @@ står der én linje om det i vinduet (ingen fejlbeskeder i spillet).
 OPTAG HELE KAMPEN OG SE DEN MED COACHING (VALGFRIT - SLÅET FRA SOM STANDARD)
 Kræver OBS sat op som ovenfor (trin 1, 2, 4 og 5 - replay bufferen er ikke nødvendig).
 Vælg optageformat "MP4" eller "Hybrid MP4" (OBS: Indstillinger -> Output -> Optagelse),
-så videoen kan afspilles i vinduet. Klik "Optag kampe: fra" øverst i vinduet, så der står
-"Optag kampe: til". Programmet starter optagelsen, når kampen starter, og stopper den, når
+så videoen kan afspilles i vinduet. Slå "Optag kampe" til under "Indstillinger"
+øverst i vinduet. Programmet starter optagelsen, når kampen starter, og stopper den, når
 kampen er slut (en optagelse du selv har startet i OBS, rører programmet ikke).
 Efter kampen står videoen øverst i kampgennemgangen med en tidslinje: røde markører er
 dine dødsfald, grønne/grå er objectives (jeres/deres), guld er AI-coachens råd. Klik på en
@@ -179,7 +179,7 @@ start-items vælges til matchuppet. Har du selv ændret rune-siden, røres den i
 matchup-runerne ligger så som en fane du kan klikke på.
 
 AUTOSTART
-Klik "Autostart: fra" øverst i vinduet for at starte programmet i baggrunden, når du
+Slå "Autostart" til under "Indstillinger" øverst i vinduet for at starte programmet i baggrunden, når du
 logger ind (det åbner ikke browseren). Starter du det igen, åbner det bare vinduet.
 Builds gemmes i mappen "cache" i 6 timer, så champion select går hurtigt.
 
@@ -258,9 +258,9 @@ spillet, og det gør dette program ikke (Riots anti-cheat). Brug i stedet:
 - Vinduet på en anden skærm eller på telefonen
 
 OVERLAY OVER SPILLET
-Klik "Overlay" øverst i vinduet: et lille vindue der altid ligger øverst med dit guld
+Klik "Åbn overlay" øverst i vinduet: et lille vindue der altid ligger øverst med dit guld
 og de 3 forslag ("RÅD NU" eller hvad du mangler). Det bipper og blinker, når du får råd
-til et af forslagene (slå lyden fra med "Bip: til/fra"). Mister vinduet forbindelsen til
+til et af forslagene (slå lyden fra med "Bip" under "Indstillinger"). Mister vinduet forbindelsen til
 programmet, står der "Forbindelse tabt" i stedet for gamle tal.
 - Kræver Google Chrome eller Microsoft Edge (version 116+).
 - Sæt League til Borderless: Indstillinger -> Video -> Window Mode -> Borderless.
