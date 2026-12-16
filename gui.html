@@ -409,6 +409,75 @@
   .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 0 20px; }
   .charts .plan-sub { margin-bottom: 6px; }
   .clist.big { gap: 12px; } .clist.big .crow img { width: 56px; height: 56px; border-radius: 10px; } .clist.big .n { font-size: 17px; } .clist.big .r { font-size: 14px; }
+  /* Champion-farven (--accent) udledes af billedet, se tint() */
+  :root { --accent: #3d7f70; }
+  body:not(.ov) { background: radial-gradient(1400px 620px at 62% -120px, color-mix(in srgb, var(--accent) 34%, transparent), transparent 75%) no-repeat, var(--bg); }
+  .topbar { background: color-mix(in srgb, var(--accent) 12%, var(--bg)); }
+  .nav button[aria-current=page] { border-bottom-color: var(--accent); }
+  .hero { min-height: 250px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent); }
+  .hero.low { min-height: 190px; }
+  /* Versus: dit billede til venstre, modstanderens skråt afskåret til højre */
+  .hero.vs > .art { right: 36%; }
+  .hero.vs > .art::after { background: linear-gradient(90deg, rgba(12,21,19,.93) 0%, rgba(12,21,19,.6) 34%, rgba(12,21,19,.05) 70%), linear-gradient(0deg, rgba(12,21,19,.7), transparent 55%); }
+  .hero.vs > .art.opp { left: 56%; right: 0; clip-path: polygon(92px 0, 100% 0, 100% 100%, 0 100%); }
+  .hero.vs > .art.opp::after { background: linear-gradient(0deg, rgba(12,21,19,.88), rgba(12,21,19,.12) 72%), linear-gradient(90deg, rgba(255,116,104,.26), transparent 45%); }
+  .hero .right { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+  .hero .oppname { font: 700 clamp(20px, 2.1vw, 30px)/1.1 var(--display); text-shadow: 0 2px 12px #000; }
+  .hero .oppname small { font-size: 15px; font-weight: 500; color: #cfdad4; margin-right: 6px; }
+
+  /* Holdenes styrke */
+  .clash { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 20px; align-items: center; padding: 14px 20px; }
+  .clash .side b { font: 750 30px/1.1 var(--display); }
+  .clash .side { display: flex; align-items: baseline; gap: 10px; }
+  .clash .us b { color: var(--blue); } .clash .them b { color: var(--red); } .clash .them { flex-direction: row-reverse; }
+  .clash .mid { text-align: center; font-size: 14px; }
+  .split { display: flex; gap: 3px; height: 12px; margin-top: 6px; }
+  .split i { border-radius: 6px; transition: width .6s; } .split i:first-child { background: var(--blue); } .split i:last-child { background: var(--red); flex: 1; }
+
+  /* Købsforslag: det første er hovedforslaget, guldet fylder baren */
+  .pick.lead { grid-column: 1 / -1; padding: 16px; }
+  .pick.lead .top img { width: 76px; height: 76px; border-radius: 12px; }
+  .pick.lead .top > div { flex: 1; min-width: 0; }
+  .pick.lead .name { font: 700 22px/1.2 var(--display); }
+  .pick.lead ul { font-size: 15px; columns: 2 240px; column-gap: 28px; }
+  .pick.lead li { break-inside: avoid; }
+  .pick.ready { border-color: var(--green); background: #1d3a2c; box-shadow: 0 0 0 1px var(--green) inset; }
+  .fill { height: 8px; border-radius: 4px; background: #0c1513; overflow: hidden; margin: 8px 0 2px; }
+  .fill i { display: block; height: 100%; border-radius: 4px; background: var(--gold); transition: width .6s; }
+  .ready .fill i, .afford .fill i { background: var(--green); }
+  .ov-row .fill { height: 4px; margin: 4px 0 0; }
+
+  /* Vinder-estimat: hver grund trækker til sin side */
+  .pulls { display: grid; gap: 10px; margin-top: 14px; }
+  .pull { font-size: 14px; }
+  .pull .l { display: flex; justify-content: space-between; gap: 10px; }
+  .pull .l b { white-space: nowrap; }
+  .pull .b { position: relative; height: 6px; border-radius: 3px; background: var(--panel2); margin: 4px 0 2px; }
+  .pull .b::before { content: ''; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--muted); }
+  .pull .b i { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
+  .pull .b i.plus { left: 50%; background: var(--green); } .pull .b i.minus { right: 50%; background: var(--red); }
+
+  /* Kampkort */
+  .games { display: flex; gap: 10px; overflow-x: auto; padding: 2px 2px 8px; margin-bottom: 8px; }
+  .game { flex: 0 0 168px; position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 1px; min-height: 128px; padding: 12px; text-align: left; border-radius: 14px; border: 1px solid var(--line); background: var(--panel2); line-height: 1.3; }
+  .game > * { position: relative; }
+  .game .art { position: absolute; inset: 0; background-size: 210% auto; background-position: 60% 12%; }
+  .game .art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(0deg, rgba(12,21,19,.95) 18%, rgba(12,21,19,.25)); }
+  .game b { font-size: 16px; } .game small { font-size: 13px; color: #cfdad4; }
+  .game.w b { color: var(--green); } .game.l b { color: var(--red); }
+  .game[aria-pressed=true] { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; }
+  .game:hover:not(:disabled) { border-color: var(--muted); } .game:disabled { cursor: default; color: inherit; }
+  .champs { display: grid; gap: 10px; margin: 10px 0; }
+  .champ-row { display: grid; grid-template-columns: 40px minmax(70px, 110px) minmax(0, 1fr) auto; gap: 12px; align-items: center; font-size: 14px; }
+  .champ-row img { width: 40px; height: 40px; border-radius: 9px; }
+  .champ-row .fill { margin: 0; } .champ-row .fill.good i { background: var(--green); } .champ-row .fill.bad i { background: var(--red); }
+  .items .step { align-self: center; color: var(--muted); font-size: 20px; line-height: 1; }
+  .goldchart { border: 0; }
+  @media (max-width: 820px) {
+    .hero.vs > .art { right: 0; bottom: 45%; } .hero.vs > .art.opp { left: 48%; clip-path: polygon(40px 0, 100% 0, 100% 100%, 0 100%); }
+    .hero .right { width: 100%; align-items: stretch; } .hero .oppname { display: none; }
+    .clash { grid-template-columns: 1fr 1fr; gap: 10px; } .clash .mid { grid-column: 1 / -1; order: 3; }
+  }
   @media (max-width: 480px) { .topbar .opgg .rid, .topbar > button { display: none; } }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
@@ -473,10 +542,66 @@ async function post(url, body) {
 
 // Championens splash-billede ud fra ikonets filnavn (Data Dragon - samme sted som ikonerne).
 const splashOf = (icon) => { const m = /\/champion\/([^/.]+)\.png/.exec(icon || ''); return m ? `https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${m[1]}_0.jpg` : null; };
-const art = (icon) => { const u = splashOf(icon); return el('div', { class: 'art', style: u ? `background-image:url("${u}")` : null }); };
+const art = (icon, cls) => { const u = splashOf(icon); return el('div', { class: 'art ' + (cls || ''), style: u ? `background-image:url("${u}")` : null }); };
 const fig = (value, label, cls) => el('div', { class: 'fig ' + (cls || '') }, el('b', {}, value), el('span', {}, label));
 // Kilder og regneregler fylder ikke i kortet, men kan altid foldes ud.
 const source = (...text) => el('details', { class: 'src' }, el('summary', {}, 'Kilde og metode'), el('div', {}, text));
+const fill = (part, cls) => el('div', { class: 'fill ' + (cls || '') }, el('i', { style: `width:${Math.round(Math.max(0, Math.min(1, part)) * 100)}%` }));
+// Hvor meget af prisen du har (salg/bytte tæller med, som i teksten).
+const saved = (a, g) => (a.cost > 0 ? (g + ((a.sell && a.sell.value) || (a.swap && a.swap.value) || 0)) / a.cost : 1);
+
+// Sidens farve følger championen: den mest mættede farvetone i billedet, dæmpet så teksten altid kan læses.
+const hues = {};
+function tint(icon) {
+  const u = splashOf(icon);
+  if (!u || tint.now === u) return;
+  tint.now = u;
+  const set = (c) => { if (tint.now === u && c) document.documentElement.style.setProperty('--accent', c); };
+  if (hues[u]) return set(hues[u]);
+  const im = new Image();
+  im.crossOrigin = 'anonymous';
+  im.onload = () => {
+    try {
+      const c = document.createElement('canvas'); c.width = 48; c.height = 28;
+      const x = c.getContext('2d'); x.drawImage(im, 0, 0, 48, 28);
+      const d = x.getImageData(0, 0, 48, 28).data, bins = new Array(24).fill(0);
+      for (let i = 0; i < d.length; i += 4) {
+        const [r, g, b] = [d[i], d[i + 1], d[i + 2]], hi = Math.max(r, g, b), lo = Math.min(r, g, b), k = hi - lo;
+        if (k < 25) continue;
+        const h = hi === r ? ((g - b) / k + 6) % 6 : hi === g ? (b - r) / k + 2 : (r - g) / k + 4;
+        bins[Math.floor(h * 4) % 24] += k * (hi / 255);
+      }
+      const best = bins.indexOf(Math.max(...bins));
+      set(hues[u] = `hsl(${best * 15 + 7} 48% 46%)`);
+    } catch { /* uden farve bruges standarden */ }
+  };
+  im.src = u;
+}
+
+// Seneste kampe som kort. Har kampen en gennemgang, åbner et klik den.
+function gameCards(list, s, active) {
+  return el('div', { class: 'games' }, list.map((g) => {
+    const i = (s.reviews || []).findIndex((r) => r.date === g.date);
+    const r = ((s.history && s.history.recent) || []).find((x) => x.date === g.date) || g;
+    return el('button', { class: 'game ' + (g.result === 'Sejr' ? 'w' : g.result === 'Nederlag' ? 'l' : ''), disabled: i < 0, title: i < 0 ? null : 'Åbn kampgennemgang',
+      'aria-pressed': active != null ? String(i === active) : null, onclick: () => { reviewIdx = i; setTab('review'); } },
+      art(g.icon), el('b', {}, g.result || 'Ukendt resultat'), el('span', {}, g.champion),
+      el('small', {}, r.kda ? `${r.kda} · ${String(r.csPerMin).replace('.', ',')} CS/min` : ''),
+      el('small', {}, new Date(g.date).toLocaleString('da-DK', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })));
+  }));
+}
+
+// Dit hold mod deres: kills, item-guld og objectives på én linje (alt fra TAB).
+function clashCard(L) {
+  const a = L.allies, b = L.enemies, total = a.itemGold + b.itemGold, diff = a.itemGold - b.itemGold;
+  const n = (x, one, many) => `${x} ${x === 1 ? one : many}`;
+  const extra = (t) => `kills · ${n(t.turrets, 'tårn', 'tårne')} · ${n(t.dragons, 'drage', 'drager')} · ${t.barons} baron`;
+  return el('div', { class: 'card clash' },
+    el('div', { class: 'side us' }, el('b', {}, a.kills), el('span', { class: 'muted' }, extra(a))),
+    el('div', { class: 'mid' }, el('b', { class: diff > 0 ? 'good' : diff < 0 ? 'bad' : '' }, diff ? `${gold(Math.abs(diff))} ${diff > 0 ? 'foran' : 'bagud'} i item-guld` : 'Lige i item-guld'),
+      el('div', { class: 'split' }, el('i', { style: `width:${total ? a.itemGold / total * 100 : 50}%` }), el('i', {}))),
+    el('div', { class: 'side them' }, el('b', {}, b.kills), el('span', { class: 'muted' }, extra(b))));
+}
 const IS_LOCAL = ['127.0.0.1', 'localhost'].includes(location.hostname);
 
 function statusLine(s) {
@@ -629,24 +754,31 @@ function minimap(s, r) {
 }
 
 // Guldforskel mod lane-modstanderen pr. minut (grøn = foran, rød = bagud).
-function goldChart(gold) {
+function goldChart(gold, deaths) {
   if (!gold || gold.length < 2) return null;
-  const W = 600, H = 130, P = 22;
+  const W = 600, H = 170, P = 22, mid = H / 2, up = '#7bdc94', down = '#ff7468';
   const maxT = Math.max(...gold.map((g) => g[0])) || 1;
   const maxAbs = Math.max(500, ...gold.map((g) => Math.abs(g[1])));
   const x = (t) => P + (t / maxT) * (W - 2 * P);
-  const y = (d) => H / 2 - (d / maxAbs) * (H / 2 - 12);
-  const pts = gold.map(([t, d]) => `${x(t)},${y(d)}`).join(' ');
-  const last = gold[gold.length - 1];
+  const y = (d) => mid - (d / maxAbs) * (mid - 22);
+  const line = gold.map(([t, d]) => `${x(t)},${y(d)}`).join(' ');
+  const id = `gc${goldChart.n = (goldChart.n || 0) % 1000 + 1}`;
+  const area = `${x(gold[0][0])},${mid} ${line} ${x(gold[gold.length - 1][0])},${mid}`;
   const ticks = [];
-  for (let t = 5; t <= maxT; t += 5) ticks.push(svg('text', { x: x(t), y: H - 3, 'font-size': 10, fill: '#8b95a7', 'text-anchor': 'middle' }, `${t}`));
+  for (let t = 5; t <= maxT; t += 5) ticks.push(svg('text', { x: x(t), y: H - 4, 'font-size': 11, fill: '#a3b5ae', 'text-anchor': 'middle' }, `${t} min`));
+  // Guld i dødsøjeblikket aflæses mellem de to nærmeste minutter.
+  const at = (t) => { const i = gold.findIndex((g) => g[0] >= t); if (i <= 0) return gold[i < 0 ? gold.length - 1 : 0][1]; const [a, b] = [gold[i - 1], gold[i]]; return b[0] === a[0] ? b[1] : a[1] + (b[1] - a[1]) * (t - a[0]) / (b[0] - a[0]); };
+  const half = (key, y0, color) => [svg('clipPath', { id: id + key }, svg('rect', { x: 0, y: y0, width: W, height: mid })),
+    svg('g', { 'clip-path': `url(#${id}${key})` }, svg('polygon', { points: area, fill: color, 'fill-opacity': .22 }), svg('polyline', { points: line, fill: 'none', stroke: color, 'stroke-width': 2.5, 'stroke-linejoin': 'round' }))];
   return svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'goldchart', role: 'img', 'aria-label': 'Guldforskel' },
-    svg('line', { x1: P, x2: W - P, y1: H / 2, y2: H / 2, stroke: '#263142', 'stroke-width': 1 }),
-    svg('text', { x: 4, y: 12, 'font-size': 10, fill: '#3fbf7f' }, `+${num(Math.round(maxAbs))} g`),
-    svg('text', { x: 4, y: H - 14, 'font-size': 10, fill: '#e84057' }, `-${num(Math.round(maxAbs))} g`),
+    half('u', 0, up), half('d', mid, down),
+    svg('line', { x1: P, x2: W - P, y1: mid, y2: mid, stroke: '#3d5a52', 'stroke-width': 1 }),
+    svg('text', { x: 8, y: 15, 'font-size': 11, fill: up }, `+${num(Math.round(maxAbs))} g`),
+    svg('text', { x: 8, y: H - 18, 'font-size': 11, fill: down }, `-${num(Math.round(maxAbs))} g`),
     ticks,
-    svg('polyline', { points: pts, fill: 'none', stroke: last[1] >= 0 ? '#3fbf7f' : '#e84057', 'stroke-width': 2.5 }),
-    gold.map(([t, d]) => svg('circle', { cx: x(t), cy: y(d), r: 3, fill: d >= 0 ? '#3fbf7f' : '#e84057' }, svg('title', {}, `${t} min: ${d >= 0 ? '+' : ''}${num(d)} g`))));
+    gold.map(([t, d]) => svg('circle', { cx: x(t), cy: y(d), r: 7, fill: 'transparent' }, svg('title', {}, `${t} min: ${d >= 0 ? '+' : ''}${num(d)} g`))),
+    (deaths || []).filter((d) => d.t / 60 <= maxT).map((d) => svg('g', {}, svg('circle', { cx: x(d.t / 60), cy: y(at(d.t / 60)), r: 5, fill: '#ff7468', stroke: '#fff', 'stroke-width': 1.5 }),
+      svg('title', {}, `${clock(d.t)} død${d.killer ? ` til ${d.killer}` : ''}`))));
 }
 
 const OPP_BY = { live: 'fundet under kampen', position: 'fundet ud fra positionerne i minut 2-10', client: 'klientens lane-angivelse' };
@@ -686,10 +818,9 @@ function reviewCard(s) {
   const g = list[reviewIdx];
   const r = g.review;
   const label = (x) => `${new Date(x.date).toLocaleDateString('da-DK')} ${x.champion}${x.result ? ` (${x.result})` : ''}`;
-  return el('div', { class: 'card' },
+  return [list.length > 1 ? gameCards(list, s, reviewIdx) : null, el('div', { class: 'card' },
     el('div', { class: 'plan-head' }, el('h2', { style: 'margin:0' }, 'Kampgennemgang'),
-      list.length > 1 ? el('select', { style: 'margin-left:auto', onchange: (e) => { reviewIdx = Number(e.target.value); render(lastState); } },
-        list.map((x, i) => el('option', i === reviewIdx ? { value: i, selected: 'selected' } : { value: i }, label(x)))) : el('span', { class: 'muted', style: 'margin-left:auto' }, label(g))),
+      el('span', { class: 'muted', style: 'margin-left:auto' }, label(g))),
     recordingBlock(s, g),
     r ? [
       el('div', { class: 'review-top' },
@@ -711,14 +842,14 @@ function reviewCard(s) {
             el('ul', { class: 'notes' }, r.ganks.map((x) => el('li', {}, `${clock(x.t)} ${x.lane}: ${x.kill ? 'kill' : 'assist'} på ${x.victim || '?'}`)))] : null,
           g.jungle && !r.ganks.length ? el('div', { class: 'muted', style: 'font-size:13px;margin-top:8px' }, 'Ingen kills/assists i en lane før 10 min.') : null)),
       el('div', { class: 'charts' },
-        r.opp ? el('div', {}, el('div', { class: 'plan-sub' }, `Guld mod ${r.opp.name} pr. minut`), goldChart(r.gold) || el('div', { class: 'muted' }, 'Ingen guld-data.')) : null,
+        r.opp ? el('div', {}, el('div', { class: 'plan-sub' }, `Guld mod ${r.opp.name} pr. minut${r.deaths.length ? ' (prikker = dine dødsfald)' : ''}`), goldChart(r.gold, r.deaths) || el('div', { class: 'muted' }, 'Ingen guld-data.')) : null,
         r.team && r.team.length > 1 ? el('div', {}, el('div', { class: 'plan-sub' }, 'Holdets guldforskel pr. minut'), goldChart(r.team)) : null),
-      r.items.length ? [el('div', { class: 'plan-sub' }, 'Dine første færdige items (fra live-data under kampen)'),
+      el('div', { class: 'cols two' }, el('div', {}, r.items.length ? [el('div', { class: 'plan-sub' }, 'Dine første færdige items (fra live-data under kampen)'),
         el('div', { class: 'buys' }, r.items.map((it) => el('div', { class: 'buy' }, img(it.icon, it.name), clock(it.t))))] : null,
       scBlock(s, g, r.sc),
-      aiBlock(s, g),
+      aiBlock(s, g)), el('div', {},
       coachGameBlock(r.coach, s, g),
-      climbGameBlock(r.climb),
+      climbGameBlock(r.climb))),
     ] : el('div', { class: 'muted' }, g.outdated
       ? 'Gennemgangen er lavet med en ældre version (uden lane-modstander og guld). Den hentes igen af sig selv, når klienten er ledig - eller klik herunder.'
       : 'Ingen timeline for denne kamp.'),
@@ -726,7 +857,7 @@ function reviewCard(s) {
       el('div', { class: 'clips' }, g.clips.map((c) => clipRow(c)))] : null,
     replayJumpBox(s),
     findClipsBox(s),
-    olderButton());
+    olderButton())];
 }
 
 // ---------- Optagelse af hele kampen + AI-coachens råd på tidslinjen ----------
@@ -1067,7 +1198,6 @@ const formDots = (f) => el('span', { class: 'form', title: 'Dine sidste kampe p�
 function poolCard(p) {
   if (!p) return null;
   return el('div', { class: 'card' }, el('h2', {}, 'Din champion-pulje'),
-    el('div', { class: 'muted', style: 'font-size:13px' }, `Fra dine kampe med programmet (rollen kendes fra kampen). Sorteret efter den nederste grænse af din win rate (95 %, Wilson), så 1 af 1 ikke slår 9 af 15. "Få kampe" = under ${p.few} kampe på championen.`),
     p.roles.map((r) => el('div', { class: 'pool-role' },
       el('div', { class: 'plan-sub', style: 'margin-top:0' }, `${r.role} - ${r.games} kampe`),
       r.best.length ? el('div', { style: 'font-size:13px' }, el('b', {}, 'Du vinder mest med: '),
@@ -1080,10 +1210,12 @@ function poolCard(p) {
         c.mastery && c.mastery.points != null ? el('span', { class: 'muted', style: 'margin-left:auto;font-size:13px' }, `${num(c.mastery.points)} mastery${c.mastery.level != null ? ` (level ${c.mastery.level})` : ''}`) : null)),
       el('div', { style: 'font-size:13px;margin-top:4px' }, `${r.distinct} forskellige champions i dine sidste ${r.last} ${r.role}-kampe.`, r.topVsRest ? ` ${r.topVsRest}.` : ''))),
     p.client ? [el('div', { class: 'plan-sub' }, `Klientens kamphistorik (${p.client.games} kampe, alle roller)`),
-      el('div', { style: 'font-size:13px' }, `${p.client.distinct} forskellige champions: `,
-        p.client.champions.map((c, i) => [i ? ' · ' : '', `${c.name} ${c.wins} af ${c.games}`])),
+      el('div', { class: 'champs' }, p.client.champions.map((c) => el('div', { class: 'champ-row' }, img(c.icon, c.name), el('b', {}, c.name),
+        fill(c.wins / c.games, c.games < 10 ? '' : wrClass(c.wins / c.games)), el('span', {}, `${c.wins} af ${c.games}`)))),
+      el('div', { class: 'muted', style: 'font-size:13px' }, `${p.client.distinct} forskellige champions. Grøn og rød vises fra 10 kampe.`),
       el('div', { class: 'muted', style: 'font-size:13px' }, 'Klientens kamphistorik har ingen pålidelig rolle, så den står samlet.')] : null,
     !p.masteryKnown ? el('div', { class: 'muted', style: 'font-size:13px;margin-top:4px' }, 'Mastery hentes fra klienten, når den er i lobbyen.') : null,
+    source(`Fra dine kampe med programmet (rollen kendes fra kampen). Sorteret efter den nederste grænse af din win rate (95 %, Wilson), så 1 af 1 ikke slår 9 af 15. "Få kampe" = under ${p.few} kampe på championen.`),
     el('div', { class: 'climb-src', style: 'margin-top:8px' }, p.sources.map((x) => [x.name, ' - ', srcLink(x.url), '. ']), srcLink(p.research, 'Research')));
 }
 function poolPickLine(p) {
@@ -1284,13 +1416,16 @@ function estimateCard(e) {
   const p = e.live != null ? e.live : e.draft;
   const ppTxt = (x) => `${x > 0 ? '+' : ''}${String(x).replace('.', ',')} pp`;
   const c = e.calibration;
+  const maxPp = Math.max(1, ...e.parts.map((x) => Math.abs(x.pp)));
   return el('div', { class: 'card estimate' },
     el('div', { class: 'plan-head' }, el('h2', { style: 'margin:0' }, 'Vinder-estimat'),
       el('span', { class: 'est-p ' + (p > 0.52 ? 'good' : p < 0.48 ? 'bad' : '') , style: 'margin-left:auto' }, `Jeres chance ca. ${Math.round(p * 100)} %`)),
     el('div', { class: 'est-bar' }, el('div', { class: 'a', style: `width:${p * 100}%` }), el('div', { class: 'b', style: `width:${(1 - p) * 100}%` })),
     e.live != null ? el('div', { class: 'muted', style: 'font-size:13px;margin-top:4px' }, `Draft alene: ${Math.round(e.draft * 100)} % · med spillernes form på championerne: ${Math.round(e.live * 100)} %` + (e.players.total && e.players.done < e.players.total ? ` (henter ${e.players.total - e.players.done} spillere...)` : '')) : null,
-    el('ul', { class: 'notes est-parts', style: 'margin-top:8px' }, e.parts.map((x) => el('li', {},
-      el('b', { class: x.pp > 0 ? 'good' : x.pp < 0 ? 'bad' : '' }, ppTxt(x.pp)), ' ', x.label, el('span', { class: 'muted' }, ` - ${x.detail}`)))),
+    el('div', { class: 'pulls' }, e.parts.map((x) => el('div', { class: 'pull' },
+      el('div', { class: 'l' }, x.label, el('b', { class: x.pp > 0 ? 'good' : x.pp < 0 ? 'bad' : '' }, ppTxt(x.pp))),
+      el('div', { class: 'b' }, el('i', { class: x.pp > 0 ? 'plus' : 'minus', style: `width:${Math.abs(x.pp) / maxPp * 50}%` })),
+      el('div', { class: 'muted', style: 'font-size:13px' }, x.detail)))),
     c ? el('div', { class: 'muted', style: 'font-size:13px;margin-top:8px' },
       c.games < c.show ? `Træfsikkerhed måles i dine kampe: ${c.games} af ${c.show} kampe indtil nu.` : `${c.verdict} ${c.lines[c.lines.length - 1]}`) : null,
     source('Draften flytter typisk kun få procentpoint - et estimat, ikke en grund til at dodge. Kilder: OP.GG (champion- og matchup-win rates, spillernes sæson) + dine egne kampe.'));
@@ -1483,8 +1618,8 @@ function itemsCard(s) {
     el('h2', {}, 'Items'),
     el('div', { class: 'blocks' }, s.blocks.map((b) => el('div', { class: 'block' + (b.title === 'Mod deres hold' ? ' counter' : '') },
       el('div', { class: 'title' }, b.title),
-      el('div', { class: 'items' }, b.items.map((it) =>
-        el('div', { class: 'item' }, img(it.icon, it.name), it.count > 1 ? el('span', { class: 'count' }, it.count) : null))),
+      el('div', { class: 'items' }, b.items.map((it, i) => [i && /^Core/.test(b.title) ? el('span', { class: 'step', 'aria-hidden': 'true' }, '›') : null,
+        el('div', { class: 'item' }, img(it.icon, it.name), it.count > 1 ? el('span', { class: 'count' }, it.count) : null)])),
       el('div', { class: 'names' }, b.items.map((it) => it.name).join(' · '))))),
     el('div', { class: 'muted', style: 'font-size:13px' }, 'Ligger også som item set i butikken i spillet.'));
 }
@@ -1545,12 +1680,14 @@ function adviceCard(L) {
     inv.wardTip ? el('div', { class: 'muted', style: 'font-size:13px;margin:0 0 10px;display:flex;align-items:center;gap:6px' },
       img(inv.wardTip.icon, inv.wardTip.name, 'tip-ic'),
       `Du har ingen Control Ward (${inv.wardTip.cost} g) og har plads til en.`) : null,
-    L.advice.length ? el('div', { class: 'advice' }, L.advice.map((a) => {
+    L.advice.length ? el('div', { class: 'advice' }, L.advice.map((a, n) => {
       const extra = (a.sell && a.sell.value) || (a.swap && a.swap.value) || 0;
-      return el('div', { class: 'pick' + (a.inProgress ? ' progress' : a.adapted ? ' adapted' : '') },
+      return el('div', { class: 'pick' + (n === 0 ? ' lead' : '') + (a.canAfford ? ' ready' : a.inProgress ? ' progress' : a.adapted ? ' adapted' : '') },
         el('div', { class: 'top' }, img(a.icon, a.name),
           el('div', {}, el('div', { class: 'name' }, a.name, a.inProgress ? el('span', { class: 'progtag' }, 'I GANG') : null),
-            a.canAfford ? el('span', { class: 'badge ok' }, `Råd nu · ${gold(a.cost)}`) : el('span', { class: 'badge no' }, `${gold(a.cost)} · mangler ${gold(a.cost - L.gold - extra)}`))),
+            a.canAfford ? el('span', { class: 'badge ok' }, `Råd nu · ${gold(a.cost)}`) : el('span', { class: 'badge no' }, `${gold(a.cost)} · mangler ${gold(a.cost - L.gold - extra)}`),
+            n === 0 ? fill(saved(a, L.gold)) : null)),
+        n ? fill(saved(a, L.gold)) : null,
         el('ul', {}, a.reasons.map((r) => el('li', {}, r))),
         a.swap ? el('div', { class: 'part' }, 'Byt ud:', img(a.swap.icon, a.swap.name), `${a.swap.name} (+${gold(a.swap.value)})`) : null,
         a.sell ? el('div', { class: 'part' }, 'Sælg:', img(a.sell.icon, a.sell.name), `${a.sell.name} (+${gold(a.sell.value)})`) : null,
@@ -1619,13 +1756,14 @@ function renderLive(s) {
   const L = s.live;
   const diff = L.allies.itemGold - L.enemies.itemGold;
   put(
-    el('header', { class: 'hero low' }, art(L.me.champion.icon),
+    el('header', { class: 'hero low' + (L.matchup ? ' vs' : '') }, art(L.me.champion.icon), L.matchup ? art(L.matchup.icon, 'opp') : null,
       el('div', { class: 'who' }, el('h1', {}, L.me.champion.name),
         el('div', { class: 'meta' }, el('span', { class: 'live-badge' }, 'Live'), L.gameMode || ''), obsLine(s), skillLine(L)),
-      el('div', { class: 'figs' },
+      el('div', { class: 'right' }, L.matchup ? el('div', { class: 'oppname' }, el('small', {}, 'mod'), L.matchup.name) : null, el('div', { class: 'figs' },
         fig(gold(L.gold), 'dit guld', 'money'), fig(clock(L.gameTime), 'kamptid'),
-        fig(`${L.me.kills}/${L.me.deaths}/${L.me.assists}`, 'KDA'), matchupLine(L.matchup))),
+        fig(`${L.me.kills}/${L.me.deaths}/${L.me.assists}`, 'KDA'), matchupLine(L.matchup)))),
     coachNowCard(s),
+    clashCard(L),
     el('div', { class: 'cols' },
       el('div', {}, adviceCard(L), gameplanCard(s.plan, true)),
       el('div', {}, objectivesCard(L.objectives), lanesCard(L.lanes), winconsCard(s.wincons)),
@@ -1668,10 +1806,13 @@ function phoneCard(s) {
     loadQr().then(() => new QRCode(node, { text: main.url, width: 132, height: 132 })).catch(() => node.remove());
   }
   const qr = qrCache[main.url];
-  return el('div', { class: 'card' }, el('h2', {}, 'Åbn på telefonen'),
-    el('div', { class: 'phone' }, qr,
+  // Foldet sammen i champion select og kamp, hvor pladsen skal bruges til spillet.
+  const body = el('div', { class: 'phone' }, qr,
       el('div', {}, el('div', { class: 'muted', style: 'font-size:13px;margin-bottom:6px' }, 'Scan koden. Telefonen skal være på samme wifi eller Tailscale.'),
-        s.remote.urls.map((u) => el('div', {}, el('span', { class: 'muted' }, u.label + ': '), el('a', { href: u.url }, u.url))))));
+        s.remote.urls.map((u) => el('div', {}, el('span', { class: 'muted' }, u.label + ': '), el('a', { href: u.url }, u.url)))));
+  return el('div', { class: 'card' }, s.live || s.champion || s.draft
+    ? el('details', {}, el('summary', {}, 'Åbn på telefonen'), el('div', { style: 'margin-top:12px' }, body))
+    : [el('h2', {}, 'Åbn på telefonen'), body]);
 }
 
 function matchupLine(m) {
@@ -1691,6 +1832,16 @@ function render(s) {
     const fresh = $target;
     $target = $app;
     morph($app, fresh);
+    if (s) {
+      const face = s.live ? s.live.me.champion : s.champion || (s.draft ? s.draft.bansFor || s.draft.pool[0] : (s.profile && s.profile.champs && s.profile.champs.list[0] || {}).champion || (s.history && s.history.last));
+      tint(face && face.icon);
+      // Kun når du skifter side eller fase - aldrig ved de løbende opdateringer under kampen.
+      const view = s.live ? 'live' : s.champion ? 'pick' + s.championId : s.draft ? 'draft' : tab;
+      if (view !== render.view && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        $app.querySelectorAll('.hero, .card, .game').forEach((n, i) => n.animate([{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: Math.min(i * 30, 300), easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'backwards' }));
+      }
+      render.view = view;
+    }
   }
 }
 
@@ -1727,7 +1878,10 @@ function renderHome(s) {
     el('nav', { class: 'nav', 'aria-label': 'Sider' }, TABS.map(([id, name]) =>
       el('button', { 'aria-current': tab === id ? 'page' : null, onclick: () => { if (id !== 'runes') runeEdit = null; setTab(id); } }, name))));
   if (tab === 'home') {
-    put(el('div', { class: 'cols two' },
+    const recent = s.history ? s.history.recent : [];
+    const known = recent.filter((x) => x.result === 'Sejr' || x.result === 'Nederlag');
+    put(recent.length > 1 ? [el('h2', {}, 'Din form', known.length ? el('span', { class: 'muted', style: 'font-weight:400' }, ` · ${known.filter((x) => x.result === 'Sejr').length} sejre i de seneste ${known.length} kampe`) : null), gameCards(recent, s)] : null,
+    el('div', { class: 'cols two' },
       el('div', {}, profileCard(p), last || nothing('Seneste kamp', 'Efter din første kamp med programmet står den her.')),
       el('div', {}, poolCard(s.pool), phoneCard(s))));
   } else if (tab === 'review') {
@@ -1751,15 +1905,15 @@ function renderInto(s) {
   if (!s.champion) return s.draft ? renderDraft(s) : renderHome(s);
   const role = s.roleOverride;
   put(
-    el('header', { class: 'hero' }, art(s.champion.icon),
+    el('header', { class: 'hero' + (s.matchup ? ' vs' : '') }, art(s.champion.icon), s.matchup ? art(s.matchup.icon, 'opp') : null,
       el('div', { class: 'who' }, el('h1', {}, s.champion.name), el('div', { class: 'meta' }, `${s.position} · patch ${s.patch || '?'} · ${s.gameMode}`),
         s.patchNote ? el('div', { class: 'meta', style: 'color:var(--gold)' }, s.patchNote) : null,
         s.position !== 'ARAM' ? el('div', { class: 'roles', role: 'group', 'aria-label': 'Rolle' },
           el('button', { class: role ? '' : 'active', onclick: () => post('/api/role', { position: null }) }, 'Auto'),
           s.positions.map((p) => el('button', { class: role === p ? 'active' : '', onclick: () => post('/api/role', { position: p }) }, p))) : null),
-      el('div', { class: 'figs' },
+      el('div', { class: 'right' }, s.matchup ? el('div', { class: 'oppname' }, el('small', {}, 'mod'), s.matchup.name) : null, el('div', { class: 'figs' },
         s.winRate != null ? el('div', { class: 'fig' }, el('b', { class: wrClass(s.winRate) }, pct(s.winRate)), el('span', {}, 'win rate'), el('span', {}, `${num(s.games)} kampe · ${s.statsScope}`)) : null,
-        matchupLine(s.matchup))),
+        matchupLine(s.matchup)))),
     poolPickLine(s.poolPick),
     runeEditorCard(),
     el('div', { class: 'cols' },
@@ -1838,7 +1992,7 @@ function overlayContent(s) {
         img(a.icon, a.name),
         el('div', { class: 't' }, el('div', { class: 'n-row' }, el('span', { class: 'n' }, a.name), a.inProgress ? el('span', { class: 'progtag' }, 'I GANG') : null),
           // Kun begrundelser om dit eget build - aldrig modstandernes KDA/items (ingen power spike-notifikationer).
-          a.overlayReason ? el('div', { class: 'r' }, a.overlayReason) : null),
+          a.overlayReason ? el('div', { class: 'r' }, a.overlayReason) : null, fill(saved(a, L.gold))),
         // Som i hovedvinduet: salgs-/bytteværdien tæller med i det du har.
         el('div', { class: 'c' + (a.canAfford ? ' ok' : '') }, a.canAfford ? 'RÅD NU' : `mangler ${gold(a.cost - L.gold - ((a.sell && a.sell.value) || (a.swap && a.swap.value) || 0))}`))),
       // Modstander-notifikationer kun med enemyAlerts (Overwolfs Riot-regler forbyder dem).
@@ -1960,6 +2114,12 @@ function toolbar(s, local) {
 const closeMenu = (e) => { const m = document.querySelector('.menu[open]'); if (m && (e.key === 'Escape' || (e.type === 'click' && !m.contains(e.target)))) m.open = false; };
 document.addEventListener('click', closeMenu);
 document.addEventListener('keydown', closeMenu);
+// 1-5 skifter fane på startskærmen.
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || !document.querySelector('.nav')) return;
+  const b = document.querySelectorAll('.nav button')[Number(e.key) - 1];
+  if (b) b.click();
+});
 
 let lastJson = '';
 let failures = 0; // mislykkede forbindelser i træk
