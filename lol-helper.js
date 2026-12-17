@@ -1911,6 +1911,64 @@ function winconAdvice(W, live) {
   return lines;
 }
 
+// ---------- Jungle-plan (champion select og de første 10 min) ----------
+// Kun når du spiller jungle. Lanerne ud fra OP.GG's matchup-tal (din laners win rate mod sin modstander, mindst
+// MATCHUP_MIN_GAMES kampe), din duel mod deres jungler og deres junglers timing (win rate under 25 min mod 40+ min).
+// Rådene fra coach-researchen (docs/research-coach.md): spil for lanes der kan vinde, gank ikke lanes der taber,
+// invadér når du er stærkest, start i modsatte side af deres jungler. Grænserne 51,5 % / 48,5 % som i vinduet.
+const JG_LANES = [['TOP', 'Top'], ['MID', 'Mid'], ['ADC', 'Bot'], ['SUPPORT', 'Bot']];
+const JG_WIN = 0.515;
+const JG_LOSE = 0.485;
+function jgPlan(W) {
+  if (!W?.ally?.members || !W?.enemy?.members) return null;
+  const me = W.ally.members.find((m) => m.id === W.myId);
+  if (!me || me.position !== 'JUNGLE') return null;
+  const vs = (a, b) => {
+    const c = a?.counters?.find((x) => String(x.champion_id) === String(b?.id));
+    return c && c.play >= MATCHUP_MIN_GAMES ? { wr: c.win / c.play, games: c.play } : null;
+  };
+  const at = (side, p) => W[side].members.find((m) => m.position === p) || null;
+  const byLane = new Map();
+  for (const [p, lane] of JG_LANES) {
+    const a = at('ally', p); const b = at('enemy', p);
+    if (!a || !b) continue;
+    const m = vs(a, b);
+    if (!byLane.has(lane)) byLane.set(lane, { lane, pairs: [] });
+    byLane.get(lane).pairs.push({ ally: a.name, allyIcon: a.icon, enemy: b.name, enemyIcon: b.icon, wr: m?.wr ?? null, games: m?.games ?? null });
+  }
+  const lanes = [...byLane.values()].map((l) => {
+    const ws = l.pairs.filter((x) => x.wr != null).map((x) => x.wr);
+    const wr = ws.length ? ws.reduce((t, x) => t + x, 0) / ws.length : null;
+    return { ...l, wr, verdict: wr == null ? null : wr >= JG_WIN ? 'win' : wr <= JG_LOSE ? 'lose' : 'even' };
+  });
+  const ej = at('enemy', 'JUNGLE');
+  const duel = ej ? vs(me, ej) : null;
+  const play = lanes.filter((l) => l.verdict === 'win').sort((a, b) => b.wr - a.wr);
+  const avoid = lanes.filter((l) => l.verdict === 'lose').sort((a, b) => a.wr - b.wr);
+  const pairs = (l) => l.pairs.map((x) => `${x.ally} mod ${x.enemy}${x.wr != null ? ` ${pct0(x.wr)}` : ''}`).join(', ');
+  const lines = [];
+  if (play.length) lines.push(`Spil for ${play.map((l) => l.lane.toLowerCase()).join(' og ')} (${play.map(pairs).join('; ')}): de lanes vinder oftest matchuppet - læg dine første ganks og din cover dér.`);
+  else if (lanes.some((l) => l.wr != null)) lines.push('Ingen lane vinder tydeligt matchuppet: farm din clear færdig, og spil for den lane der står bedst efter de første minutter.');
+  for (const l of avoid) lines.push(`${l.lane} taber oftest matchuppet (${pairs(l)}): brug ikke dine tidlige ganks her - er lanen bagud, så clear den side i stedet.`);
+  if (ej && duel) {
+    if (duel.wr >= JG_WIN) lines.push(`Du vinder oftest mod ${ej.name} (${pct0(duel.wr)} i ${gnum(duel.games)} kampe): invadér hans side, når han viser sig i den anden.`);
+    else if (duel.wr <= JG_LOSE) lines.push(`${ej.name} vinder oftest mod dig (${pct0(duel.wr)} for dig i ${gnum(duel.games)} kampe): undgå 1 mod 1 og Scuttle-kampe uden din laner, og start i modsatte side af ham.`);
+  }
+  if (ej?.timing === 'early') lines.push(`${ej.name} er stærkest tidligt (win rate falder i lange kampe): pas på invades de første 10 min - tag hellere camps i den anden side end at kæmpe om dem.`);
+  else if (ej?.timing === 'late') lines.push(`${ej.name} bliver stærkere med tiden: pres ham tidligt - tag hans camps og Scuttle, når han viser sig i den anden side.`);
+  if (!lines.length) return null;
+  return {
+    lanes: lanes.map((l) => ({ lane: l.lane, verdict: l.verdict, wr: l.wr, pairs: l.pairs })),
+    enemyJg: ej ? { name: ej.name, icon: ej.icon, timing: ej.timing } : null,
+    duel, play: play.map((l) => l.lane), avoid: avoid.map((l) => l.lane), lines,
+    sources: [
+      { name: 'Matchup-tal: OP.GG (din laners win rate mod sin modstander)', url: 'https://op.gg/lol' },
+      { name: SRC.jgMyths.name, url: SRC.jgMyths.url },
+      { name: SRC.exyuGank.name, url: SRC.exyuGank.url },
+    ],
+  };
+}
+
 function winconsView() {
   const W = app.wincons;
   if (!W || !app.cfg.wincons) return null;
@@ -2466,6 +2524,7 @@ function trackGame(data, L) {
   const end = (data.events?.Events || []).find((e) => e.EventName === 'GameEnd');
   if (end?.Result) g.result = /win/i.test(end.Result) ? 'Sejr' : 'Nederlag';
   try { trackWincon(g, L, null); } catch {}
+  try { if (!g.jgPlan && L.gameTime < 300) { const p = jgPlan(app.wincons); if (p) g.jgPlan = { play: p.play, avoid: p.avoid }; } } catch {}
   try { const est = currentEstimate(); if (est) g.winEstimate = { draft: Math.round(est.draft * 1000) / 1000, live: est.live == null ? null : Math.round(est.live * 1000) / 1000 }; } catch {}
   g.last = L;
 }
@@ -2959,6 +3018,7 @@ const SC_FOCUS = {
   jgcs: 'Clear hurtigere: øv første clear i Practice Tool uden leash, og lad ingen camps stå - tag dem før du ganker.',
   duel: 'Du var bagud mod deres jungler: farm dine camps færdige før du ganker, og invadér kun når du er foran i level.',
   behindGank: 'Gank ikke lanes der er 3+ kills bagud - clear den side og gank en lane der står lige eller er foran.',
+  plan: 'Følg jungle-planen fra champion select: læg dine første ganks i de lanes der vinder matchuppet - ikke i dem der taber.',
   freeObj: 'Når fjenden tager dragen eller pitten, og I ikke kan nå den: tag noget i den anden side med det samme (monster, tårn eller camps).',
   nid10: 'Nidalee: tag ikke kampe i level 10 - vent til 11, hvor dine cougar-evner bliver stærkere.',
 };
@@ -2987,7 +3047,7 @@ function scReview(g) {
   const shops = Array.isArray(g.shops) ? g.shops : null;
   let missedRecall = 0;
   let score10 = 0;
-  let jgCsLow = false; let duelBad = false; let nBehind = 0; let nFree = 0;
+  let jgCsLow = false; let duelBad = false; let nBehind = 0; let nFree = 0; let nPlanBad = 0;
   if (shops && Array.isArray(r.oppDeaths) && r.oppDeaths.length && r.lane !== 'Jungle') {
     const used = r.oppDeaths.filter((o) => shops.some((s) => s.t >= o.t && s.t <= o.t + o.dead + 25)).length;
     missedRecall = r.oppDeaths.length - used;
@@ -3027,6 +3087,13 @@ function scReview(g) {
       nBehind = bg.length;
       checks.push({ ok: !bg.length, text: `Ganks i lanes der var 1.000+ g bagud: ${bg.length} af ${gk.length}` + (bg.length ? ` (${bg.map((x) => `${mmss(x.t)} ${x.lane}`).join(', ')}) - gank hellere lanes der står lige` : '') });
     }
+    const plan = g.jgPlan;
+    if (plan && (plan.play?.length || plan.avoid?.length) && gk.length) {
+      const inL = (ls) => gk.filter((x) => (ls || []).includes(x.lane)).length;
+      nPlanBad = inL(plan.avoid);
+      const n = (l) => gk.filter((x) => x.lane === l).length;
+      checks.push({ ok: nPlanBad === 0, text: `Jungle-planen: spil for ${plan.play?.length ? plan.play.join(' og ').toLowerCase() : '-'}${plan.avoid?.length ? `, undgå ${plan.avoid.join(' og ').toLowerCase()}` : ''}. Dine ganks før 10 min: ${n('Top')} top, ${n('Mid')} mid, ${n('Bot')} bot` });
+    }
     const fe = freeEpics(r);
     if (fe) {
       nFree = fe.length;
@@ -3046,7 +3113,7 @@ function scReview(g) {
     ['deep', (count.deep || 0) * 2.5], ['tilt', (count.tilt || 0) * 2.5], ['alone', (count.alone || 0) * 2], ['tower', (count.tower || 0) * 2],
     ['recall', missedRecall * 2], ['unspent', unspent && unspent.length >= 3 ? unspent.length : 0], ['cs', csLow ? 3 : 0],
     ['deaths', early > 3 ? early : 0], ['nid10', score10 * 2.5],
-    ['jgcs', jgCsLow ? 3 : 0], ['duel', duelBad ? 3 : 0], ['behindGank', nBehind * 2], ['freeObj', nFree * 2.5],
+    ['jgcs', jgCsLow ? 3 : 0], ['duel', duelBad ? 3 : 0], ['behindGank', nBehind * 2], ['freeObj', nFree * 2.5], ['plan', nPlanBad * 1.5],
   ].sort((a, b) => b[1] - a[1]);
   const focusKey = score[0][1] > 0 ? score[0][0] : null;
   return {
@@ -3909,6 +3976,10 @@ const COACH_ADVICE = [
   { key: 'freeObj', kind: 'count', low: true, title: 'Byt når fjenden tager et objective', unit: 'store monstre fjenden fik gratis før 20 min', roles: ['JUNGLE'],
     get: (g) => freeEpics(g.review)?.length ?? null,
     do: { JUNGLE: 'Når deres jungler viser sig ved dragen eller pitten, og I ikke kan nå det: tag det modsatte monster, et tårn eller deres camps i den anden side med det samme.' },
+    src: { JUNGLE: 'jgMyths' } },
+  { key: 'planGank', kind: 'share', title: 'Gank de lanes der vinder', unit: 'ganks i lanes der vandt matchuppet', roles: ['JUNGLE'],
+    get: (g) => { const p = g.jgPlan?.play; const gk = g.review?.ganks; return p?.length && Array.isArray(gk) && gk.length ? { hit: gk.filter((x) => p.includes(x.lane)).length, of: gk.length } : null; },
+    do: { JUNGLE: 'Læs jungle-planen i champion select, og læg dine første ganks i de lanes den siger vinder matchuppet.' },
     src: { JUNGLE: 'jgMyths' } },
   { key: 'convert', kind: 'count', low: false, title: 'Omsæt din føring', unit: 'tårne og store monstre til dit hold 10-20 min (når du var foran ved 10)', roles: ALL_ROLES,
     get: (g) => {
@@ -4929,6 +5000,8 @@ function adviceMoments(a, g) {
       return (behindGanks(r) || []).map((x) => ({ t: x.t, what: `Gank i ${x.lane} ${mmss(x.t)} - lanen var ${gnum(-x.lg)} g bagud`, killer: null, clip: null }));
     case 'freeObj':
       return (freeEpics(r) || []).map((o) => ({ t: o.t, what: `Fjenden tog ${OBJECTIVE_NAMES[o.k] || o.k} ${mmss(o.t)} - jeres hold fik intet imens`, killer: null, clip: null }));
+    case 'planGank':
+      return (r.ganks || []).filter((x) => g.jgPlan?.play && !g.jgPlan.play.includes(x.lane)).map((x) => ({ t: x.t, what: `Gank i ${x.lane} ${mmss(x.t)} - planen sagde ${g.jgPlan.play.join(' og ').toLowerCase()}`, killer: null, clip: null }));
     case 'gank':
       return (r.ganks || []).filter((x) => x.died).map((x) => {
         const d = deaths.find((y) => y.t >= x.t && y.t <= x.t + GANK_FIGHT_SEC);
@@ -5048,7 +5121,7 @@ function poolPick(championId, position) {
 
 // ---------- Opdateringer ----------
 
-const VERSION = '1.30.0';
+const VERSION = '1.31.0';
 const UPDATE_URL = process.env.LOL_HELPER_UPDATE_URL || 'https://api.github.com/repos/tvg-invest/lol-rune-helper/releases/latest';
 const UPDATE_ASSET = { win32: 'LoL-Rune-Helper.exe', darwin: 'LoL-Rune-Helper-mac' }[process.platform];
 
@@ -6554,6 +6627,7 @@ function aiGameData(g) {
       duVarTaet: o.near ?? null, jeresTaet: o.al ?? null, deresTaet: o.en ?? null })),
     ganks: (r.ganks || []).map((x) => ({ t: x.t, tid: mmss(x.t), lane: x.lane, kill: x.kill, offer: champ(x.victim), doedeBagefter: x.died, laneGuldforskel: x.lg ?? null })),
     duelModFjendensJungler: r.duel || null, // {6|10|15: {lvl, cs, gold}} din minus deres
+    jungleplan: g.jgPlan || null, // {play, avoid}: lanes der vinder/taber matchuppet (OP.GG) fra champion select
     gratisMonstreTilFjenden: (freeEpics(r) || []).map((o) => ({ tid: mmss(o.t), type: o.k })),
     roams: (r.roams || []).map((x) => ({ t: x.t, tid: mmss(x.t), lane: x.lane, kill: x.kill })),
     koeb: (g.buys || []).map((b) => ({ t: b.t, tid: mmss(b.t), item: itemName(b.id) })),
@@ -6953,6 +7027,7 @@ function viewModel() {
     // Champion select: én linje om den champion du hover/har låst (din egen pulje i rollen).
     poolPick: app.live || !app.hover ? null : safeView(() => poolPick(app.hover.championId, app.hover.position)),
     wincons: safeView(winconsView),
+    jgPlan: app.wincons && (!app.live || app.live.gameTime < 600) ? safeView(() => jgPlan(app.wincons)) : null,
     estimate: app.cfg.winEstimate ? safeView(estimateView) : null,
     myRunes: app.live ? null : safeView(myRunesView),
   };

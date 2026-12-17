@@ -670,7 +670,7 @@ function renderDraft(s) {
           d.counters.length ? [el('div', { class: 'muted', style: 'font-size:13px;margin:16px 0 8px' }, `Stærkeste counters til ${d.opponent.name}:`),
             el('div', { class: 'clist' }, d.counters.map((x) => crow(x, `${num(x.games)} kampe`, pct(x.winRate), wrClass(x.winRate))))] : null)
           : el('div', { class: 'card' }, el('h2', {}, 'Counterpick'), el('div', { class: 'muted' }, 'Når din lane-modstander har valgt, viser jeg hvem i din pulje der klarer sig bedst mod dem.')),
-        enemyJungleCard(s.enemyJungle)),
+        jgPlanCard(s.jgPlan), enemyJungleCard(s.enemyJungle)),
       el('div', { class: 'col3' },
         estimateCard(s.estimate),
         el('div', { class: 'card' }, el('h2', {}, 'Din pulje til rollen'),
@@ -698,6 +698,18 @@ function jungleCard(j, mySide) {
     el('h2', {}, 'Jungle-ruter (første clear)'),
     mySide && j[mySide] ? sides[mySide]() : el('div', { class: 'grid' }, sides.BLUE(), sides.RED()),
     source('Mest spillede rækkefølger fra OP.GG - vælg den der passer til dit hold og modstanderens jungler.'));
+}
+
+// Jungle-plan: hvilke lanes du skal spille for, din duel mod deres jungler og deres timing.
+const JG_VERDICT = { win: ['Spil for', 'good'], even: ['Lige', ''], lose: ['Undgå', 'bad'] };
+function jgPlanCard(p) {
+  if (!p) return null;
+  return el('div', { class: 'card' }, el('h2', {}, 'Jungle-plan'),
+    p.lanes.length ? el('div', { class: 'clist' }, p.lanes.map((l) => el('div', { class: 'crow' },
+      el('div', { class: 't' }, el('div', { class: 'n' }, l.lane), el('div', { class: 'r' }, l.pairs.map((x) => `${x.ally} mod ${x.enemy}`).join(' · '))),
+      el('div', { class: 'wr ' + (l.verdict ? JG_VERDICT[l.verdict][1] : '') }, l.wr != null ? `${l.verdict ? JG_VERDICT[l.verdict][0] + ' · ' : ''}${pct(l.wr)}` : '?')))) : null,
+    el('ul', { class: 'notes', style: 'margin-top:12px' }, p.lines.map((t) => el('li', {}, t))),
+    el('div', { class: 'climb-src', style: 'margin-top:8px' }, p.sources.map((x) => [x.name, ' - ', srcLink(x.url), '. '])));
 }
 
 // Fjendens junglers første clear (OP.GG): start- og slutside + top 3 ruter. Ingen tidspunkter (OP.GG har dem ikke).
@@ -1768,6 +1780,7 @@ function renderLive(s) {
       el('div', {}, adviceCard(L), gameplanCard(s.plan, true)),
       el('div', {}, objectivesCard(L.objectives), lanesCard(L.lanes), winconsCard(s.wincons)),
       el('div', { class: 'col3' },
+        L.gameTime < 600 ? jgPlanCard(s.jgPlan) : null, // planen fra champion select, de første 10 min
         L.gameTime < 240 ? enemyJungleCard(s.enemyJungle) : null, // de første 4 min
         L.gameTime < 300 ? jungleCard(s.jungle, L.side) : null, // de første 5 min
         enemyLiveCard(L), estimateCard(s.estimate), scoutCard(L.scout), phoneCard(s))),
@@ -1918,7 +1931,7 @@ function renderInto(s) {
     runeEditorCard(),
     el('div', { class: 'cols' },
       el('div', {}, runesCard(s), spellsCard(s), itemsCard(s)),
-      el('div', {}, gameplanCard(s.plan), enemyJungleCard(s.enemyJungle), jungleCard(s.jungle)),
+      el('div', {}, jgPlanCard(s.jgPlan), gameplanCard(s.plan), enemyJungleCard(s.enemyJungle), jungleCard(s.jungle)),
       el('div', { class: 'col3' }, enemyCard(s), winconsCard(s.wincons), estimateCard(s.estimate),
         coachPickCard(s.coachPick), climbPickCard(s.climbPick), patternsPickCard(s.patternsPick), phoneCard(s))),
     logCard(s));

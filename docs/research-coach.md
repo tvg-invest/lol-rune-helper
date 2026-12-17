@@ -141,3 +141,12 @@ https://dignitas.gg/articles/the-5-most-common-jungle-myths-and-why-they-re-wron
 | Viser sig på kortet uden grund | Kan ikke måles (én position pr. minut, ingen ward-events) |
 
 Tærsklerne (1.000 g, 90 sek., -15 CS / -1 level ved 10 min i "Ét fokus") er valgt af programmet, ikke af kilderne.
+
+## Jungle-plan i champion select (v1.31.0)
+
+Kun når du spiller jungle: hver lanes matchup (din laners win rate mod sin modstander, OP.GG, mindst 150 kampe),
+din duel mod deres jungler og deres junglers timing (win rate under 25 min mod 40+ min). "Spil for" ved 51,5 %+,
+"Undgå" ved 48,5 % eller under (samme grænser som vinduets farver). Rådene bygger på Dignitas' myter (spil for
+lanes der kan bære, invadér, start i modsatte side) og eXyu (gank ikke tabende lanes). Planen gemmes ved kampstart
+(`g.jgPlan`), og gennemgangen + coach-rådet `planGank` måler om dine ganks før 10 min gik til de lanes planen sagde.
+Matchup-tal er gennemsnit for championerne, ikke for de konkrete spillere.

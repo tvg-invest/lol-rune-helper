@@ -1068,7 +1068,8 @@ async function coachTest(cmd, args, baseEnv, tmp) {
     const st = async () => (await fetch(base + '/state')).json();
     // v3-gennemgangene hentes igen af sig selv i lobbyen (v4 har coachens tal).
     let coach;
-    const ready = (c) => c?.main?.advice?.length && c.others.find((o) => o.role === 'JUNGLE')?.top;
+    // Vent til alle 11 jungle-kampe er hentet igen (gennemgangene opgraderes én ad gangen i baggrunden).
+    const ready = (c) => c?.main?.advice?.length && c.others.find((o) => o.role === 'JUNGLE')?.top && c.others.find((o) => o.role === 'JUNGLE').games === 11;
     for (let i = 0; i < 60 && !ready(coach = (await st()).coach); i++) await wait(500);
     assert(coach?.main?.advice?.length, `coach-kort: ${JSON.stringify(coach)}\n${out}`);
     const saved = JSON.parse(fs.readFileSync(env.LOL_HELPER_HISTORY, 'utf8')).games;

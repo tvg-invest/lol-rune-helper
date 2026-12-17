@@ -111,6 +111,28 @@ assert.strictEqual(mid.duel, null, 'kun junglere har duellen');
   has(/^Store monstre fjenden fik gratis før 20 min: 2 \(drage 5:00, voidgrubs 8:00\)/, false);
   assert(!sc.checks.some((c) => /mål 7-9/.test(c.text)), 'ingen lane-CS-mål for junglere');
   assert.strictEqual(sc.focus.key, 'freeObj', JSON.stringify(sc.focus)); }
+// Jungle-planen fra champion select og tjekket bagefter.
+{ const J = vm.runInContext('({ jgPlan, scReview })', ctx);
+  const m = (id, name, position, counters = [], timing = 'even') => ({ id, name, icon: null, position, timing, counters });
+  const c = (id, win) => ({ champion_id: Number(id), play: 1000, win: Math.round(win * 1000) });
+  const W = { myId: '76',
+    ally: { members: [m('76', 'Nidalee', 'JUNGLE', [c('64', 0.53)]), m('777', 'Yone', 'TOP', [c('875', 0.46)]), m('147', 'Seraphine', 'MID', [c('245', 0.50)]),
+      m('81', 'Ezreal', 'ADC', [c('110', 0.53)]), m('267', 'Nami', 'SUPPORT', [c('99', 0.52)])] },
+    enemy: { members: [m('64', 'Lee Sin', 'JUNGLE', [], 'early'), m('875', 'Sett', 'TOP'), m('245', 'Ekko', 'MID'), m('110', 'Varus', 'ADC'), m('99', 'Lux', 'SUPPORT')] } };
+  const p = JSON.parse(JSON.stringify(J.jgPlan(W)));
+  assert.deepStrictEqual([p.play, p.avoid], [['Bot'], ['Top']], JSON.stringify(p.lanes));
+  assert(/^Spil for bot \(Ezreal mod Varus 53%, Nami mod Lux 52%\)/.test(p.lines[0]), p.lines[0]);
+  assert(p.lines.some((l) => /^Top taber oftest matchuppet \(Yone mod Sett 46%\)/.test(l)));
+  assert(p.lines.some((l) => /^Du vinder oftest mod Lee Sin \(53% i 1\.000 kampe\)/.test(l)));
+  assert(p.lines.some((l) => /^Lee Sin er stærkest tidligt/.test(l)));
+  assert.strictEqual(J.jgPlan({ ...W, myId: '81' }), null, 'kun når du spiller jungle');
+  // Få kampe i matchuppet: ingen dom.
+  const few = JSON.parse(JSON.stringify(J.jgPlan({ ...W, ally: { members: W.ally.members.map((x) => ({ ...x, counters: x.counters.map((k) => ({ ...k, play: 20, win: 15 })) })) } })));
+  assert.deepStrictEqual([few.play, few.avoid], [[], []]);
+  const r = { v: H.REVIEW_VERSION, lane: 'Jungle', dur: 1500, stats: {}, roams: [], objectives: [], deaths: [],
+    ganks: [{ t: 400, lane: 'Top', kill: true, died: false }, { t: 500, lane: 'Bot', kill: true, died: false }] };
+  const sc = JSON.parse(JSON.stringify(J.scReview({ review: r, position: 'JUNGLE', jgPlan: { play: ['Bot'], avoid: ['Top'] } })));
+  assert(sc.checks.some((x) => x.text === 'Jungle-planen: spil for bot, undgå top. Dine ganks før 10 min: 1 top, 0 mid, 1 bot' && !x.ok), JSON.stringify(sc.checks)); }
 
 // 4) Ingen positioner (fx en meget kort kamp): klientens lane/role som sidste udvej - kun ved ét entydigt bud.
 const flat = lcuTimeline({ minutes: 3, ids: players.map((p) => p.id), frame: () => ({ totalGold: 500 }) });
@@ -224,7 +246,8 @@ assert(focus.focus && focus.guard, JSON.stringify(focus));
           ...(role === 'JUNGLE' ? [{ t: 1000, k: 'ATAKHAN', mine: false, dead: false, near: false, al: 1, en: 2, free: !gankWin }] : [])],
         ...(role === 'JUNGLE' ? { v: 6, duel: { 10: { lvl: 0, cs: gankWin ? 10 : -10, gold: 0 } } } : {}),
         roams: win ? [{ t: 400, lane: 'Bot', kill: true }] : [],
-        ganks: gankWin ? [{ t: 200, lane: 'Top', kill: true, died: false, lg: 0 }] : [{ t: 200, lane: 'Top', kill: false, died: true, lg: -1500 }] } };
+        ganks: gankWin ? [{ t: 200, lane: 'Top', kill: true, died: false, lg: 0 }] : [{ t: 200, lane: 'Mid', kill: false, died: true, lg: -1500 }] },
+      ...(role === 'JUNGLE' ? { jgPlan: { play: ['Top'], avoid: ['Mid'] } } : {}) };
   };
   const coachGames = [];
   for (let i = 0; i < 12; i++) coachGames.push(mk(i, 'MID', i % 2 === 0));
@@ -248,7 +271,7 @@ assert(focus.focus && focus.guard, JSON.stringify(focus));
   const jgC = JSON.parse(JSON.stringify(K.coachFor('JUNGLE', 64)));
   assert(jgC.advice.some((a) => a.key === 'gank') && !jgC.advice.some((a) => a.key === 'roam'), 'ganks for junglere, roams kun for lanere');
   const gank = jgC.advice.find((a) => a.key === 'gank');
-  assert.strictEqual(gank.extra, 'Dine kills/assists i lanes før 10 min: 12 top, 0 mid, 0 bot - i 6 af de 12 døde du selv inden for 30 sek.');
+  assert.strictEqual(gank.extra, 'Dine kills/assists i lanes før 10 min: 6 top, 6 mid, 0 bot - i 6 af de 12 døde du selv inden for 30 sek.');
   const conv = K.coachSplit(K.COACH_ADVICE.find((a) => a.key === 'convert'), mids);
   assert.deepStrictEqual(JSON.parse(JSON.stringify(conv.agg)), { lossSum: 0, winSum: 6 }, 'kun objectives mellem 10 og 20 min tæller (tårnet ved 11:40, ikke dragen ved 5:00)');
   // Efter kampen: et nederlag har 3 råd med kampens egne tal; en sejr ingen.
