@@ -5182,7 +5182,7 @@ function poolPick(championId, position) {
 
 // ---------- Opdateringer ----------
 
-const VERSION = '1.38.0';
+const VERSION = '1.39.0';
 const UPDATE_URL = process.env.LOL_HELPER_UPDATE_URL || 'https://api.github.com/repos/tvg-invest/lol-rune-helper/releases/latest';
 const UPDATE_ASSET = { win32: 'LoL-Rune-Helper.exe', darwin: 'LoL-Rune-Helper-mac' }[process.platform];
 
@@ -6486,7 +6486,7 @@ function runReplayTest(data) {
   if (!L) return;
   L.gold = null;
   L.replay = true;
-  if (!t.started) { t.started = true; app.coach = null; log(`Replay-test: følger ${L.me.champ?.name || 'dig'} (${L.me.position || '?'}).`); }
+  if (!t.started) { t.started = true; app.coach = null; t.file = path.join(path.dirname(HISTORY_FILE), `ai-replay-test-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`); log(`Replay-test (gemmes i ${path.basename(t.file)}): følger ${L.me.champ?.name || 'dig'} (${L.me.position || '?'}).`); }
   if (t.lastTime != null && L.gameTime < t.lastTime - 5) { app.coach = null; log('Replay-test: spolet tilbage - starter forfra.'); }
   t.lastTime = L.gameTime;
   runLiveCoach(L);
@@ -6713,7 +6713,9 @@ function runAiLive(L, c) {
       c.ai = { say, why: String(out.why || '').trim().slice(0, 300), urgent: Boolean(out.urgent), t: asked };
       (c.aiHistory || (c.aiHistory = [])).push(say);
       if (L.replay) {
-        (c.aiTips || (c.aiTips = [])).push({ t: asked, say, why: c.ai.why });
+        (c.aiTips || (c.aiTips = [])).push({ t: asked, say, why: c.ai.why, usage: u, state });
+        // Gem hele testen i en fil ved siden af history.json (loggen i vinduet har kun de seneste 60 linjer).
+        try { if (app.replayTest?.file) fs.writeFileSync(app.replayTest.file, JSON.stringify({ calls: c.aiCalls, usd: c.aiUsd, tok: c.aiTok, tips: c.aiTips }, null, 1)); } catch {}
         log(`AI ${mmss(asked)}: ${say}${c.ai.why ? ` (${c.ai.why})` : ''}`);
       }
       c.calls = liveCoachCalls(app.live || L);
