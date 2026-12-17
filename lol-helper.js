@@ -56,6 +56,8 @@ const DEFAULT_CONFIG = {
   aiLiveCoach: false,
   aiLiveMaxUsd: 1,
   aiLiveEverySec: 60,
+  // Model til AI live-coachen: claude-opus-5-5 (bedst), claude-sonnet-5-5 (halv pris) eller claude-haiku-5-5 (billigst).
+  aiLiveModel: 'claude-opus-5-5',
   // AI-coach (Claude) i kampgennemgangen: analyserer kampens data, når du klikker. Kræver en Anthropic API-nøgle
   // (anthropicApiKey eller miljøvariablen ANTHROPIC_API_KEY) og koster penge pr. analyse (anslået 5-20 cent - den præcise pris vises efter analysen).
   aiCoach: true,
@@ -5180,7 +5182,7 @@ function poolPick(championId, position) {
 
 // ---------- Opdateringer ----------
 
-const VERSION = '1.33.0';
+const VERSION = '1.34.0';
 const UPDATE_URL = process.env.LOL_HELPER_UPDATE_URL || 'https://api.github.com/repos/tvg-invest/lol-rune-helper/releases/latest';
 const UPDATE_ASSET = { win32: 'LoL-Rune-Helper.exe', darwin: 'LoL-Rune-Helper-mac' }[process.platform];
 
@@ -6086,6 +6088,7 @@ async function liveLoop() {
       app.liveBuild = null;
       app.voice = null;
       app.starterAnnounced = false;
+      aiLiveSummary(app.coach);
       app.coach = null;
       app.objSpoken = null;
       log('Kampen er slut.');
@@ -6424,7 +6427,12 @@ function liveCoachCalls(L) {
   }
   // AI-coachens seneste råd (hvis den er slået til) - står med i listen, mens det er frisk.
   const ai = app.coach?.ai;
-  if (ai?.say && t - ai.t <= 30 && t >= ai.t) add('ai', ai.say, ai.urgent ? 88 : 64, `ai:${ai.t}`);
+  if (ai?.say && t - ai.t <= 30 && t >= ai.t) {
+    add('ai', ai.say, ai.urgent ? 88 : 64, `ai:${ai.t}`);
+    // Siger AI'en noget om et objective, skjules de faste råd om samme objective (ellers kan de sige det modsatte).
+    const topics = AI_OBJ_TOPICS.filter((re) => re.test(ai.say));
+    if (topics.length) return calls.filter((x) => x.key === 'ai' || !topics.some((re) => re.test(x.text))).sort((a, b) => b.prio - a.prio);
+  }
   return calls.sort((a, b) => b.prio - a.prio);
 }
 
@@ -6457,7 +6465,7 @@ const AI_LIVE_SCHEMA = {
   properties: {
     skip: { type: 'boolean', description: 'true hvis intet råd ændrer hvad spilleren skal gøre de næste 30-60 sek.' },
     say: { type: 'string', description: 'Rådet der læses højt: én sætning på dansk, højst 14 ord, en konkret handling.' },
-    why: { type: 'string', description: 'Kort begrundelse ud fra tallene (vises i vinduet).' },
+    why: { type: 'string', description: 'Kort begrundelse ud fra tallene, højst 15 ord (vises i vinduet).' },
     urgent: { type: 'boolean', description: 'true hvis det skal gøres inden for 10 sek.' },
   },
 };
@@ -6497,6 +6505,8 @@ const AI_LIVE_SYSTEM = [
 ].join('\n');
 
 const aiLiveTrigger = (e) => ['ChampionKill', 'DragonKill', 'BaronKill', 'HeraldKill', 'HordeKill', 'TurretKilled', 'InhibKilled', 'Ace'].includes(e.EventName);
+const AI_LIVE_IDLE_MAX = 180000; // er intet sket, spørges der alligevel efter 3 min.
+const AI_OBJ_TOPICS = [/drage|dragon/i, /baron/i, /grubs/i, /herald/i, /atakhan/i, /elder/i];
 const AI_LIVE_MIN_GAP = 20000; // højst ét kald pr. 20 sek. (også ved mange hændelser)
 
 // Kampens tilstand til Claude - kun champions og tal.
@@ -6526,11 +6536,34 @@ function aiLiveState(L) {
     objectives: (L.objectives || []).map((o) => ({ navn: o.name, oppe: o.up, om: o.up ? 0 : o.in })),
     jungerSidstSet: J ? { champion: champ(J.jg), doed: J.jg.isDead ? Math.round(J.jg.respawn) : 0, lane: J.seen?.lane || null, sekSiden: J.ago == null ? null : Math.round(J.ago) } : null,
     seneste2Min: recent,
-    wincons: app.wincons ? { jeres: app.wincons.ally?.wincon?.name || null, deres: app.wincons.enemy?.wincon?.name || null } : null,
     programmetsRaad: (c?.calls || []).filter((x) => x.key !== 'ai').slice(0, 3).map((x) => x.text),
-    championRaad: CHAMP_NOTES[L.me.champ?.id] || null,
     senesteRaad: (c?.aiHistory || []).slice(-3),
   };
+}
+
+// Det der ikke ændrer sig i løbet af kampen (champion-noter og wincons). Står i en system-blok med cache, så det kun
+// betales fuldt én gang pr. kamp i stedet for i hvert kald.
+function aiLiveStatic(L) {
+  const notes = CHAMP_NOTES[L.me.champ?.id] || null;
+  const w = app.wincons ? { jeres: app.wincons.ally?.wincon?.name || null, deres: app.wincons.enemy?.wincon?.name || null } : null;
+  if (!notes && !w?.jeres && !w?.deres) return '';
+  return 'Fast for denne kamp: ' + JSON.stringify({ championRaad: notes, wincons: w });
+}
+
+// Hvad der er sket siden sidste kald. Er intet ændret (ingen hændelser, ingen køb, intet level, ingen der døde eller
+// kom tilbage, intet objective på vej, under 400 g mere), springes det faste minut-kald over - et svar ville ligne det forrige.
+function aiLiveFingerprint(L) {
+  const dead = [...L.allies, ...L.enemies].map((p) => (p.isDead ? 1 : 0)).join('');
+  const objs = (L.objectives || []).map((o) => (o.up ? 'u' : o.in <= 90 ? 's' : '-')).join('');
+  const lastEv = (L.events || []).reduce((m, e) => Math.max(m, e.EventID || 0), 0);
+  return [dead, L.me.level, Math.floor((L.gold || 0) / 400), (L.me.itemIds || []).join('.'), objs, lastEv].join('|');
+}
+
+// Én linje i loggen efter kampen: hvad AI live-coachen kostede.
+function aiLiveSummary(c) {
+  if (!c?.aiCalls) return;
+  const tk = c.aiTok || {};
+  log(`AI live-coach: ${c.aiCalls} kald, $${c.aiUsd.toFixed(3)} i alt (ca. ${((c.aiUsd / c.aiCalls) * 100).toFixed(1)} cent pr. kald; tokens ind ${tk.in || 0} + cache ${tk.cr || 0}/${tk.cw || 0}, ud ${tk.out || 0}).`);
 }
 
 function runAiLive(L, c) {
@@ -6545,34 +6578,42 @@ function runAiLive(L, c) {
   const newEvent = events.some((e) => e.EventID > c.aiSeen && aiLiveTrigger(e));
   const every = Math.max(30, Number(app.cfg.aiLiveEverySec) || 60) * 1000;
   if (now - c.aiAt < AI_LIVE_MIN_GAP || (!newEvent && now - c.aiAt < every)) return;
+  const fp = aiLiveFingerprint(L);
+  if (!newEvent && fp === c.aiFp && now - c.aiAt < AI_LIVE_IDLE_MAX) return;
+  c.aiFp = fp;
   c.aiSeen = events.reduce((m, e) => Math.max(m, e.EventID || 0), c.aiSeen);
   c.aiAt = now;
   c.aiBusy = true;
   const asked = L.gameTime;
   const state = aiLiveState(L);
+  const extra = aiLiveStatic(L);
+  const model = aiLiveModel();
+  // Cache-punktet sidder i slutningen af system-prompten (den er ens hele kampen). Før lå det automatisk på selve
+  // kampdataene, som er nye hver gang - så hvert kald betalte 25 % ekstra for at gemme noget, der aldrig blev læst igen.
+  const system = [{ type: 'text', text: AI_LIVE_SYSTEM }];
+  if (extra) system.push({ type: 'text', text: extra });
+  system[system.length - 1].cache_control = { type: 'ephemeral' };
   let Anthropic = null;
   (async () => {
     try {
       const ai = makeAiClient();
       Anthropic = ai.Anthropic;
       const msg = await ai.client.beta.messages.create({
-        model: String(app.cfg.aiLiveModel || AI_MODEL),
+        model,
         max_tokens: 4000,
-        betas: ['server-side-fallback-2026-07-01'],
-        fallbacks: 'default',
+        // Haiku har ingen server-side fallback; Opus og Sonnet falder tilbage, hvis et svar bliver afvist.
+        ...(AI_PRICES[model]?.fallback === false ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }),
         thinking: { type: 'adaptive' },
-        // Lav effort: svaret skal komme på få sekunder midt i kampen.
+        // Lav effort: svaret skal komme på få sekunder midt i kampen (og færre tænke-tokens = billigere).
         output_config: { effort: 'low', format: { type: 'json_schema', schema: AI_LIVE_SCHEMA } },
-        cache_control: { type: 'ephemeral' }, // system-prompten er den samme hele kampen
-        system: AI_LIVE_SYSTEM,
+        system,
         messages: [{ role: 'user', content: JSON.stringify(state) }],
       });
       const u = msg.usage || {};
-      // Cache: læsning koster 1/10 (0,40 $/M ved Opus 5.5) og skrivning 1,25x af normal input.
-      const usd = ((u.input_tokens || 0) * AI_PRICE.input + (u.cache_creation_input_tokens || 0) * AI_PRICE.input * 1.25
-        + (u.cache_read_input_tokens || 0) * AI_PRICE.input * 0.1 + (u.output_tokens || 0) * AI_PRICE.output) / 1e6;
-      c.aiUsd += usd;
+      c.aiUsd += aiCost(AI_PRICES[msg.model] ? msg.model : model, u);
       c.aiCalls++;
+      const tk = c.aiTok || (c.aiTok = { in: 0, cw: 0, cr: 0, out: 0 });
+      tk.in += u.input_tokens || 0; tk.cw += u.cache_creation_input_tokens || 0; tk.cr += u.cache_read_input_tokens || 0; tk.out += u.output_tokens || 0;
       if (msg.stop_reason === 'refusal' || msg.stop_reason === 'max_tokens') return;
       let out;
       try { out = JSON.parse((msg.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('')); } catch { return; }
@@ -6603,7 +6644,19 @@ function runAiLive(L, c) {
 // klientens timeline + dine køb) til Claude og får 5-10 øjeblikke med tidspunkt, hvad der skete og hvad du skal gøre i
 // stedet. Ingen navne på andre spillere sendes - kun champions. Svaret gemmes i history.json (ai).
 const AI_MODEL = 'claude-opus-5-5';
-const AI_PRICE = { input: 4, output: 20 }; // USD pr. million tokens (Claude Opus 5.5) - til "kostede ca."
+// USD pr. million tokens; read = pris for cache-læsning som andel af input (cache-skrivning koster 1,25x input).
+const AI_PRICES = {
+  'claude-opus-5-5': { name: 'Opus 5.5', note: 'bedst', input: 4, output: 20, read: 0.05 },
+  'claude-sonnet-5-5': { name: 'Sonnet 5.5', note: 'halv pris', input: 2, output: 10, read: 0.05 },
+  'claude-haiku-5-5': { name: 'Haiku 5.5', note: 'billigst', input: 0.1, output: 0.5, read: 0.1, fallback: false },
+};
+const AI_PRICE = AI_PRICES[AI_MODEL]; // til "kostede ca." i kampgennemgangen
+const aiCost = (model, u) => {
+  const p = AI_PRICES[model] || AI_PRICE;
+  return ((u.input_tokens || 0) * p.input + (u.cache_creation_input_tokens || 0) * p.input * 1.25
+    + (u.cache_read_input_tokens || 0) * p.input * p.read + (u.output_tokens || 0) * p.output) / 1e6;
+};
+const aiLiveModel = () => (AI_PRICES[app.cfg.aiLiveModel] ? app.cfg.aiLiveModel : AI_MODEL);
 const AI_MAX_MOMENTS = 12;
 const AI_KINDS = ['death', 'objective', 'laning', 'rotation', 'items', 'teamfight', 'vision', 'other'];
 const AI_SCHEMA = {
@@ -7078,7 +7131,8 @@ function viewModel() {
     coachCalls: app.live && app.cfg.liveCoach ? (app.coach?.calls || []).slice(0, 3).map((c) => ({ key: c.key, text: c.text, why: c.key === 'ai' ? app.coach?.ai?.why || null : null })) : null,
     // AI live-coachen: til/fra, forbrug i denne kamp og evt. fejl (aldrig nøglen).
     aiLive: app.cfg.liveCoach ? { on: Boolean(app.cfg.aiLiveCoach), key: aiKeyAvailable(), max: Number(app.cfg.aiLiveMaxUsd) || 0,
-      calls: app.coach?.aiCalls || 0, usd: Math.round((app.coach?.aiUsd || 0) * 1000) / 1000, error: app.coach?.aiError || null, capped: Boolean(app.coach?.aiCapped) } : null,
+      calls: app.coach?.aiCalls || 0, usd: Math.round((app.coach?.aiUsd || 0) * 1000) / 1000, error: app.coach?.aiError || null, capped: Boolean(app.coach?.aiCapped),
+      model: aiLiveModel(), models: Object.entries(AI_PRICES).map(([id, p]) => ({ id, name: p.name, note: p.note })) } : null,
     // AI-coachen: om der er en nøgle (selve nøglen sendes aldrig til vinduet) og prisen pr. million tokens.
     ai: app.cfg.aiCoach ? { key: aiKeyAvailable(), model: AI_MODEL, price: AI_PRICE } : null,
     // "Se det i replayet": kun før/efter kampen.
@@ -7499,7 +7553,15 @@ async function handleRequest(req, res, html) {
   // AI live-coach (Claude under kampen) - koster penge pr. råd, derfor kun fra computeren selv.
   if (req.method === 'POST' && req.url === '/api/ai-live') {
     if (!LOOPBACK.has(req.socket.remoteAddress)) return json(403, { error: 'Kun fra computeren selv' });
-    const { enabled } = await readBody(req);
+    const { enabled, model } = await readBody(req);
+    if (model !== undefined) {
+      if (!AI_PRICES[model]) return json(400, { error: 'Ukendt model' });
+      app.cfg.aiLiveModel = model;
+      saveConfigValue('aiLiveModel', model);
+      log(`AI live-coach bruger nu ${AI_PRICES[model].name}.`);
+      broadcast();
+      return json(200, { ok: true, model });
+    }
     app.cfg.aiLiveCoach = Boolean(enabled);
     saveConfigValue('aiLiveCoach', app.cfg.aiLiveCoach);
     log(app.cfg.aiLiveCoach ? `AI live-coach slået til (højst $${Number(app.cfg.aiLiveMaxUsd) || 0} pr. kamp).` : 'AI live-coach slået fra.');

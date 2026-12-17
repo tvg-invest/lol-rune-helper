@@ -298,7 +298,19 @@ run(`app.cfg = { ...DEFAULT_CONFIG }; dd.items = {};
     c = calls(l); assert(c.some((x) => /^Drage og voidgrubs samtidig: tag dragen/.test(x.text)), JSON.stringify(c)); }
   // AI live-staten får Nidalee-noterne.
   run('app.coach = null;');
-  assert(/Nidalee jungle \(Skill Capped\)/.test(JSON.stringify(run('aiLiveState')(withEv({ gameTime: 700, objectives: [], me: { ...nid, level: 7 } }, [])))));
+  { const l = withEv({ gameTime: 700, objectives: [], me: { ...nid, level: 7 } }, []);
+    assert(/Nidalee jungle \(Skill Capped\)/.test(run('aiLiveStatic')(l)), 'champion-noterne står i den faste (cachede) del');
+    assert(!/Nidalee jungle \(Skill Capped\)/.test(JSON.stringify(run('aiLiveState')(l))), 'og ikke i hvert kald'); }
+  // En frisk AI-tip om dragen skjuler de faste råd om dragen (de sagde det modsatte).
+  { const l = withEv({ gameTime: 700, me: { ...nid, level: 7 } }, []);
+    l.objectives = [{ key: 'dragon', name: 'Drage', up: true, in: 0, at: 660 }, { key: 'grubs', name: 'Voidgrubs', up: true, in: 0, at: 480 }];
+    run('app.coach = { ai: { say: "Giv dragen og farm topsiden", t: 690 } };');
+    c = calls(l);
+    assert(c.some((x) => x.key === 'ai'), JSON.stringify(c));
+    assert(!c.some((x) => x.key !== 'ai' && /drage/i.test(x.text)), JSON.stringify(c));
+    run('app.coach = { ai: { say: "Giv dragen og farm topsiden", t: 600 } };');
+    c = calls(l);
+    assert(c.some((x) => /^Drage og voidgrubs samtidig/.test(x.text)), 'gammel AI-tip skjuler intet'); }
 
   // ---------- 5) AI live-coach (falsk klient) ----------
   run('app.cfg.liveCoach = true; app.cfg.aiLiveCoach = true; app.cfg.aiLiveMaxUsd = 1; app.coach = null; app.live = null;');
@@ -313,19 +325,53 @@ run(`app.cfg = { ...DEFAULT_CONFIG }; dd.items = {};
   assert.strictEqual(sent.fallbacks, 'default');
   assert.strictEqual(sent.output_config.effort, 'low');
   assert.strictEqual(sent.output_config.format.type, 'json_schema');
-  assert.deepStrictEqual(sent.cache_control, { type: 'ephemeral' });
+  assert.strictEqual(sent.cache_control, undefined, 'ingen automatisk cache på de skiftende kampdata');
+  assert.deepStrictEqual(sent.system[sent.system.length - 1].cache_control, { type: 'ephemeral' }, 'cache-punkt sidst i system-prompten');
+  assert(sent.system.every((b, i) => i === sent.system.length - 1 || !b.cache_control));
   const st = sent.messages[0].content;
   assert(!/ORDER3#1|CHAOS2#1|Mig#1/.test(st), 'ingen spillernavne til Claude');
   assert(/"jungerSidstSet":\{"champion":"Lee Sin"/.test(st), st.slice(0, 400));
   assert.strictEqual(plain(run('app.coach.ai')).say, 'Skub bølgen og gå hjem nu - drage om 90 sek.');
   assert.strictEqual(run('app.coach.calls').find((x) => x.key === 'ai').text, 'Skub bølgen og gå hjem nu - drage om 90 sek.');
-  assert.strictEqual(Math.round(run('app.coach.aiUsd') * 1e5) / 1e5, 0.0224, '3k x $4 + 1k cache x $0,40 + 500 x $20 pr. million');
+  assert.strictEqual(Math.round(run('app.coach.aiUsd') * 1e5) / 1e5, 0.0222, '3k x $4 + 1k cache x $0,20 + 500 x $20 pr. million');
   // Ikke igen med det samme (højst ét kald pr. 20 sek.).
   sent = null;
   run('runLiveCoach')(live1);
   await new Promise((r) => setTimeout(r, 20));
   assert.strictEqual(sent, null);
+  // Et minut senere, men intet er sket: intet kald.
+  run('app.coach.aiAt = Date.now() - 61000;');
+  run('runLiveCoach')(live1);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.strictEqual(sent, null, 'springer over når intet er ændret');
+  // Efter 3 min spørges der alligevel.
+  run('app.coach.aiAt = Date.now() - 181000;');
+  run('runLiveCoach')(live1);
+  await new Promise((r) => setTimeout(r, 20));
+  assert(sent, 'spørger efter 3 min uden ændringer');
+  // Mere guld: nyt kald efter et minut.
+  sent = null;
+  const live2 = { ...live1, gold: (live1.gold || 0) + 800 };
+  run('app.coach.aiAt = Date.now() - 61000;');
+  run('runLiveCoach')(live2);
+  await new Promise((r) => setTimeout(r, 20));
+  assert(sent, 'nyt kald når der er sket noget');
+  // Haiku: ingen fallback-parametre, egen pris.
+  sent = null;
+  run("app.cfg.aiLiveModel = 'claude-haiku-5-5'; app.coach.aiAt = 0; app.coach.aiFp = null;");
+  const usd0 = run('app.coach.aiUsd');
+  run('runLiveCoach')(live2);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.strictEqual(sent.model, 'claude-haiku-5-5');
+  assert.strictEqual(sent.fallbacks, undefined);
+  assert.strictEqual(sent.betas, undefined);
+  assert.strictEqual(Math.round((run('app.coach.aiUsd') - usd0) * 1e7) / 1e7, 0.00056, '3k x $0,10 + 1k cache x $0,01 + 500 x $0,50');
+  run("app.cfg.aiLiveModel = 'ukendt'; ");
+  assert.strictEqual(run('aiLiveModel()'), 'claude-opus-5-5', 'ukendt model -> Opus');
+  run("app.cfg.aiLiveModel = 'claude-opus-5-5';");
+  assert.strictEqual(run('app.coach.aiTok.out'), 2000, '4 kald x 500');
   // Beløbsgrænsen: ingen flere kald.
+  sent = null;
   run('app.coach.aiAt = 0; app.cfg.aiLiveMaxUsd = 0.02;');
   run('runLiveCoach')(live1);
   await new Promise((r) => setTimeout(r, 20));
