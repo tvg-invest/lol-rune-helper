@@ -2179,7 +2179,7 @@ const LIVE_COACH_WARN = 'Live-coachen giver direkte råd under kampen, fx "3 fje
   'Riots regler for tredjepartsprogrammer forbyder programmer, der træffer beslutninger for spilleren under kampen ("dictate player decisions"). ' +
   'Det er din egen risiko - i værste fald kan Riot straffe kontoen.\n\nSlå live-coach til?';
 const AI_LIVE_WARN = (max) => 'AI live-coachen sender kampens tilstand (kun champions og tal - ingen spillernavne) til Claude hvert minut og ved store hændelser, ' +
-  'og læser ét råd højt, som en Challenger-spiller ville give det. Er intet sket siden sidste råd, spørger den ikke.\n\nDet koster penge på din Anthropic-konto: med Opus 5.5 målt ca. 0,6 cent pr. råd i en test på en rigtig kamp (ca. 30 cent for en kamp på 30 min) - Sonnet 5.5 og Haiku 5.5 er billigere, men gav dårligere råd i testen. Det præcise beløb står i kortet, ' +
+  'og læser ét råd højt, som en Challenger-spiller ville give det. Er intet sket siden sidste råd, spørger den ikke.\n\nDet koster penge på din Anthropic-konto: med Opus 5.5 målt ca. 0,5 cent pr. råd i en test på en rigtig kamp (ca. 25 cent for en kamp på 30 min) - Sonnet 5.5 og Haiku 5.5 er billigere, men gav dårligere råd i testen. Det præcise beløb står i kortet, ' +
   `og den stopper af sig selv ved $${max} pr. kamp.\n\nSlå AI live-coach til?`;
 function aiLiveLine(s) {
   const a = s.aiLive;

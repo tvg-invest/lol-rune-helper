@@ -5182,7 +5182,7 @@ function poolPick(championId, position) {
 
 // ---------- Opdateringer ----------
 
-const VERSION = '1.36.0';
+const VERSION = '1.37.0';
 const UPDATE_URL = process.env.LOL_HELPER_UPDATE_URL || 'https://api.github.com/repos/tvg-invest/lol-rune-helper/releases/latest';
 const UPDATE_ASSET = { win32: 'LoL-Rune-Helper.exe', darwin: 'LoL-Rune-Helper-mac' }[process.platform];
 
@@ -6465,7 +6465,7 @@ const AI_LIVE_SCHEMA = {
   properties: {
     skip: { type: 'boolean', description: 'true hvis intet råd ændrer hvad spilleren skal gøre de næste 30-60 sek.' },
     say: { type: 'string', description: 'Rådet der læses højt: én sætning på dansk, højst 14 ord, en konkret handling.' },
-    why: { type: 'string', description: 'Kort begrundelse ud fra tallene, højst 15 ord (vises i vinduet).' },
+    why: { type: 'string', description: 'Kort begrundelse ud fra tallene, højst 10 ord (vises i vinduet).' },
     urgent: { type: 'boolean', description: 'true hvis det skal gøres inden for 10 sek.' },
   },
 };
@@ -6490,7 +6490,7 @@ const AI_LIVE_SYSTEM = [
   'Svar med højst ét råd: det vigtigste spilleren skal gøre de næste 30-60 sekunder. Er der intet der ændrer hans næste handling, så sæt skip=true.',
   'Rådet læses højt midt i kampen: én sætning på dansk, højst 14 ord, du-form, en konkret handling (fx "Skub bølgen og gå hjem nu - drage om 90 sek."). Ingen forklaring i selve rådet.',
   'Gentag ikke et råd fra "senesteRaad", medmindre situationen er ændret.',
-  'Kort format: "Jax TOP lvl13 2/5/2 147cs 6683g: items" = champion, rolle, level, KDA, CS, guld brugt på items; "DØD 42s" = død i 42 sek. I kill-feedet er (j) jeres hold, (d) deres hold og DIG spilleren selv. "guld" er det han kan bruge nu - et item koster dets fulde pris (Lich Bane ca. 2.900 g), så råd kun til at købe det han har råd til.',
+  'Kort format: "Jax lvl13 2/5/2 147cs 6683g: items" = champion, level, KDA, CS, guld brugt på items (roller står under "hold" i den faste del); "DØD 42s" = død i 42 sek. I kill-feedet er (j) jeres hold, (d) deres hold og DIG spilleren selv. "guld" er det han kan bruge nu - et item koster dets fulde pris (Lich Bane ca. 2.900 g), så råd kun til at købe det han har råd til.',
   'Dataene er spillets Live Client Data: levels, items, KDA, CS, hvem der er døde og hvor længe, kill-feedet (hvem dræbte hvem, med hjælpere), objectives og tårne. Der er INGEN positioner - deres junglers sted kendes kun fra "jungerSidstSet". Påstå aldrig at vide hvor nogen står.',
   'Tænk som en Challenger-spiller:',
   '- Bølger: skub bølgen ind under deres tårn før du går hjem eller roamer; frys tæt på dit tårn når du er foran og deres jungler er ukendt.',
@@ -6534,12 +6534,13 @@ function aiBuilding(code, myTeam) {
 function aiLiveState(L) {
   const champ = (p) => p.champ?.name || '?';
   const items = (p) => p.itemIds.filter((id) => isCompleted(dd.items[id]) || isBoots(dd.items[id])).map(itemName);
-  const player = (p) => `${champ(p)}${p.position ? ' ' + p.position : ''} lvl${p.level} ${p.kills}/${p.deaths}/${p.assists} ${p.cs}cs ${p.itemGold}g`
-    + (items(p).length ? `: ${items(p).join(', ')}` : '') + (p.isDead ? ` - DØD ${Math.round(p.respawn)}s` : '');
+  // Roller står i den faste (cachede) del. Item-navne kun for dig og deres hold - for jeres hold er item-guld nok.
+  const player = (p, withItems = true) => `${champ(p)} lvl${p.level} ${p.kills}/${p.deaths}/${p.assists} ${p.cs}cs ${p.itemGold}g`
+    + (withItems && items(p).length ? `: ${items(p).join(', ')}` : '') + (p.isDead ? ` - DØD ${Math.round(p.respawn)}s` : '');
   const all = [...L.allies, ...L.enemies];
   const nameOf = (n) => { const p = all.find((x) => isPlayer(x, n)); return p ? (p === L.me ? 'DIG' : `${champ(p)}(${L.allies.includes(p) ? 'j' : 'd'})`) : n && /turret/i.test(n) ? 'tårn' : n && /minion/i.test(n) ? 'minions' : 'andet'; };
   const MON = { DragonKill: 'drage', BaronKill: 'Baron', HeraldKill: 'Herald', HordeKill: 'voidgrubs', AtakhanKill: 'Atakhan' };
-  const recent = (L.events || []).filter((e) => L.gameTime - e.EventTime <= 120).map((e) => {
+  const recent = (L.events || []).filter((e) => L.gameTime - e.EventTime <= 90).map((e) => {
     const t = mmss(e.EventTime);
     const help = (e.Assisters || []).length ? ` (+${e.Assisters.map(nameOf).join(',')})` : '';
     if (e.EventName === 'ChampionKill') return `${t} ${nameOf(e.KillerName)} dræbte ${nameOf(e.VictimName)}${help}`;
@@ -6548,7 +6549,7 @@ function aiLiveState(L) {
     if (e.EventName === 'InhibKilled') return `${t} ${aiBuilding(e.InhibKilled, L.me.team)} faldt`;
     if (e.EventName === 'Ace') return `${t} ACE (${e.AcingTeam === L.me.team ? 'jeres' : 'deres'})`;
     return null;
-  }).filter(Boolean);
+  }).filter(Boolean).slice(-8);
   const sc = (team) => { const x = L.score?.[team]; return x ? `${x.dragons} drager, ${x.barons} baron, ${x.heralds} herald, ${x.turrets} tårne` : null; };
   const enemyTeam = L.me.team === 'ORDER' ? 'CHAOS' : 'ORDER';
   const J = enemyJunglerSeen(L);
@@ -6559,14 +6560,13 @@ function aiLiveState(L) {
   return {
     kamptid: mmss(L.gameTime),
     ...me,
-    jeresHold: L.allies.filter((p) => p !== L.me).map(player),
-    deresHold: L.enemies.map(player),
-    laneModstander: L.matchup?.player ? champ(L.matchup.player) : null,
+    jeresHold: L.allies.filter((p) => p !== L.me).map((p) => player(p, false)),
+    deresHold: L.enemies.map((p) => player(p)),
     score: { jeres: sc(L.me.team), deres: sc(enemyTeam) },
     objectives: (L.objectives || []).map((o) => (o.up ? `${o.name} oppe` : `${o.name} om ${Math.round(o.in)}s`)),
     jungerSidstSet: J ? { champion: champ(J.jg), doed: J.jg.isDead ? Math.round(J.jg.respawn) : 0, lane: J.seen?.lane || null, sekSiden: J.ago == null ? null : Math.round(J.ago) } : null,
-    seneste2Min: recent,
-    programmetsRaad: (c?.calls || []).filter((x) => x.key !== 'ai').slice(0, 3).map((x) => x.text),
+    senesteHaendelser: recent,
+    programmetsRaad: (c?.calls || []).filter((x) => x.key !== 'ai').slice(0, 2).map((x) => x.text),
     senesteRaad: (c?.aiHistory || []).slice(-3),
   };
 }
@@ -6588,8 +6588,10 @@ function aiLiveStatic(L) {
       if (!weak.length) weak = null;
     }
   } catch {}
-  if (!notes && !w?.jeres && !w?.deres && !plan && !weak) return '';
-  return 'Fast for denne kamp: ' + JSON.stringify({ championRaad: notes, wincons: w, junglePlan: plan, spillerensSvagheder: weak });
+  const role = (p) => `${p.champ?.name || '?'}${p.position ? ' ' + p.position : ''}`;
+  const hold = { dig: role(L.me), jeres: L.allies.filter((p) => p !== L.me).map(role), deres: L.enemies.map(role),
+    laneModstander: L.matchup?.player?.champ?.name || null };
+  return 'Fast for denne kamp: ' + JSON.stringify({ hold, championRaad: notes, wincons: w, junglePlan: plan, spillerensSvagheder: weak });
 }
 
 // Hvad der er sket siden sidste kald. Er intet ændret (ingen hændelser, ingen køb, intet level, ingen der døde eller
@@ -6622,6 +6624,9 @@ function runAiLive(L, c) {
   if (now - c.aiAt < AI_LIVE_MIN_GAP || (!newEvent && now - c.aiAt < every)) return;
   const fp = aiLiveFingerprint(L);
   if (!newEvent && fp === c.aiFp && now - c.aiAt < AI_LIVE_IDLE_MAX) return;
+  // Død: ét råd pr. død (til når du er i live igen) - nye minut-kald mens du venter siger det samme.
+  if (!newEvent && L.me.isDead && c.aiDeadAt === L.me.deaths) return;
+  c.aiDeadAt = L.me.isDead ? L.me.deaths : null;
   c.aiFp = fp;
   c.aiSeen = events.reduce((m, e) => Math.max(m, e.EventID || 0), c.aiSeen);
   c.aiAt = now;
