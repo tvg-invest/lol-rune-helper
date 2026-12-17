@@ -301,6 +301,15 @@ run(`app.cfg = { ...DEFAULT_CONFIG }; dd.items = {};
   { const l = withEv({ gameTime: 700, objectives: [], me: { ...nid, level: 7 } }, []);
     assert(/Nidalee jungle \(Skill Capped\)/.test(run('aiLiveStatic')(l)), 'champion-noterne står i den faste (cachede) del');
     assert(!/Nidalee jungle \(Skill Capped\)/.test(JSON.stringify(run('aiLiveState')(l))), 'og ikke i hvert kald'); }
+  // Dine målte svagheder og jungle-planen står med i den faste del.
+  { const l = withEv({ gameTime: 700, objectives: [], me: { ...nid, level: 7 } }, []);
+    run(`globalThis.__cf = coachFor; coachFor = (pos, id) => ({ advice: pos === 'JUNGLE' && id === 76 ? [{ title: 'Færre dødsfald før 15 min', evidence: '3,1 pr. kamp i nederlag mod 1,2 i sejre.' }] : [] });
+      globalThis.__jp = jgPlan; jgPlan = () => ({ lines: ['Spil for top (Garen mod Darius).'] }); app.cfg.coach = true;`);
+    const st = run('aiLiveStatic')(l);
+    assert(/Færre dødsfald før 15 min - 3,1 pr. kamp/.test(st), st);
+    assert(/Spil for top/.test(st), st);
+    assert.strictEqual(st, run('aiLiveStatic')(l), 'samme tekst hver gang (ellers rammer cachen ikke)');
+    run('coachFor = globalThis.__cf; jgPlan = globalThis.__jp;'); }
   // En frisk AI-tip om dragen skjuler de faste råd om dragen (de sagde det modsatte).
   { const l = withEv({ gameTime: 700, me: { ...nid, level: 7 } }, []);
     l.objectives = [{ key: 'dragon', name: 'Drage', up: true, in: 0, at: 660 }, { key: 'grubs', name: 'Voidgrubs', up: true, in: 0, at: 480 }];

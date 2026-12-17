@@ -5182,7 +5182,7 @@ function poolPick(championId, position) {
 
 // ---------- Opdateringer ----------
 
-const VERSION = '1.34.0';
+const VERSION = '1.35.0';
 const UPDATE_URL = process.env.LOL_HELPER_UPDATE_URL || 'https://api.github.com/repos/tvg-invest/lol-rune-helper/releases/latest';
 const UPDATE_ASSET = { win32: 'LoL-Rune-Helper.exe', darwin: 'LoL-Rune-Helper-mac' }[process.platform];
 
@@ -6501,6 +6501,8 @@ const AI_LIVE_SYSTEM = [
   '- Numre: kæmp ikke i undertal; når 2+ af dem er døde, er det tid til objective eller tårn.',
   '- Shutdowns: fokusér en fed carry; dø ikke selv, når du er meget værd.',
   'Er spilleren død, så giv et råd til når han er i live igen (fx hvad han skal købe eller hvor han skal gå hen).',
+  'Står der "spillerensSvagheder" (målt i hans egne tidligere kampe), så vælg helst det råd der retter netop dem, når situationen passer - det er der han taber flest kampe. Følg "junglePlan" de første 10 minutter.',
+  'Hvis "programmetsRaad" siger noget andet om samme objective end dig, så sig klart hvad der gælder (dine faste råd om samme objective bliver skjult).',
   SC_PRINCIPLES,
 ].join('\n');
 
@@ -6546,8 +6548,20 @@ function aiLiveState(L) {
 function aiLiveStatic(L) {
   const notes = CHAMP_NOTES[L.me.champ?.id] || null;
   const w = app.wincons ? { jeres: app.wincons.ally?.wincon?.name || null, deres: app.wincons.enemy?.wincon?.name || null } : null;
-  if (!notes && !w?.jeres && !w?.deres) return '';
-  return 'Fast for denne kamp: ' + JSON.stringify({ championRaad: notes, wincons: w });
+  // Jungle-planen fra champion select (hvilke lanes vinder/taber matchuppet, duellen mod deres jungler).
+  let plan = null;
+  try { plan = jgPlan(app.wincons)?.lines?.slice(0, 4) || null; } catch {}
+  // Spillerens egne målte svagheder (fra "Din coach": de råd der hænger mest sammen med hans nederlag).
+  let weak = null;
+  try {
+    if (app.cfg.coach && L.me.position) {
+      const cf = coachFor(L.me.position, Number(L.me.champ?.key) || null);
+      weak = cf.advice.slice(0, 3).map((a) => `${a.title} - ${a.evidence}`);
+      if (!weak.length) weak = null;
+    }
+  } catch {}
+  if (!notes && !w?.jeres && !w?.deres && !plan && !weak) return '';
+  return 'Fast for denne kamp: ' + JSON.stringify({ championRaad: notes, wincons: w, junglePlan: plan, spillerensSvagheder: weak });
 }
 
 // Hvad der er sket siden sidste kald. Er intet ændret (ingen hændelser, ingen køb, intet level, ingen der døde eller
