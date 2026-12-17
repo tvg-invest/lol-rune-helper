@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="da">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -516,15 +516,19 @@
 </style>
 </head>
 <body>
-<main id="app"><div class="empty"><div class="big">Starter...</div></div></main>
+<main id="app"><div class="empty"><div class="big">Starting...</div></div></main>
 <script>
 const $app = document.getElementById('app');
 // render() bygger siden i $target og retter derefter kun forskellene ind i $app (se morph).
 let $target = $app;
 // Tilføj elementer til siden; lister flades ud og tomme værdier (null/false) springes over.
 const put = (...xs) => $target.append(...xs.flat(Infinity).filter((x) => x != null && x !== false));
-const pct = (x) => (x * 100).toFixed(1).replace('.', ',') + '%';
-const num = (x) => x == null ? '' : x.toLocaleString('da-DK');
+const pct = (x) => (x * 100).toFixed(1) + '%';
+const num = (x) => x == null ? '' : x.toLocaleString('en-US');
+// Kampresultatet gemmes som data ('Sejr'/'Nederlag') - vises på engelsk.
+const isWin = (r) => r === 'Sejr' || r === 'Victory';
+const isLoss = (r) => r === 'Nederlag' || r === 'Defeat';
+const resultText = (r) => (isWin(r) ? 'Victory' : isLoss(r) ? 'Defeat' : r);
 
 function el(tag, attrs, ...children) {
   const node = document.createElement(tag);
@@ -570,7 +574,7 @@ function morph(parent, fresh) {
 }
 async function post(url, body) {
   const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  if (!res.ok) alert((await res.json().catch(() => ({}))).error || 'Noget gik galt');
+  if (!res.ok) alert((await res.json().catch(() => ({}))).error || 'Something went wrong');
 }
 
 // Championens splash-billede ud fra ikonets filnavn (Data Dragon - samme sted som ikonerne).
@@ -578,7 +582,7 @@ const splashOf = (icon) => { const m = /\/champion\/([^/.]+)\.png/.exec(icon || 
 const art = (icon, cls) => { const u = splashOf(icon); return el('div', { class: 'art ' + (cls || ''), style: u ? `background-image:url("${u}")` : null }); };
 const fig = (value, label, cls) => el('div', { class: 'fig ' + (cls || '') }, el('b', {}, value), el('span', {}, label));
 // Kilder og regneregler fylder ikke i kortet, men kan altid foldes ud.
-const source = (...text) => el('details', { class: 'src' }, el('summary', {}, 'Kilde og metode'), el('div', {}, text));
+const source = (...text) => el('details', { class: 'src' }, el('summary', {}, 'Source and method'), el('div', {}, text));
 const fill = (part, cls) => el('div', { class: 'fill ' + (cls || '') }, el('i', { style: `width:${Math.round(Math.max(0, Math.min(1, part)) * 100)}%` }));
 // Hvor meget af prisen du har (salg/bytte tæller med, som i teksten).
 const saved = (a, g) => (a.cost > 0 ? (g + ((a.sell && a.sell.value) || (a.swap && a.swap.value) || 0)) / a.cost : 1);
@@ -616,11 +620,11 @@ function gameCards(list, s, active) {
   return el('div', { class: 'games' }, list.map((g) => {
     const i = (s.reviews || []).findIndex((r) => r.date === g.date);
     const r = ((s.history && s.history.recent) || []).find((x) => x.date === g.date) || g;
-    return el('button', { class: 'game ' + (g.result === 'Sejr' ? 'w' : g.result === 'Nederlag' ? 'l' : ''), disabled: i < 0, title: i < 0 ? null : 'Åbn kampgennemgang',
+    return el('button', { class: 'game ' + (isWin(g.result) ? 'w' : isLoss(g.result) ? 'l' : ''), disabled: i < 0, title: i < 0 ? null : 'Open game review',
       'aria-pressed': active != null ? String(i === active) : null, onclick: () => { reviewIdx = i; setTab('review'); } },
-      art(g.icon), el('b', {}, g.result || 'Ukendt resultat'), el('span', {}, g.champion),
-      el('small', {}, r.kda ? `${r.kda} · ${String(r.csPerMin).replace('.', ',')} CS/min` : ''),
-      el('small', {}, new Date(g.date).toLocaleString('da-DK', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })));
+      art(g.icon), el('b', {}, resultText(g.result) || 'Unknown result'), el('span', {}, g.champion),
+      el('small', {}, r.kda ? `${r.kda} · ${String(r.csPerMin)} CS/min` : ''),
+      el('small', {}, new Date(g.date).toLocaleString('en-US', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })));
   }));
 }
 
@@ -628,17 +632,17 @@ function gameCards(list, s, active) {
 function clashCard(L) {
   const a = L.allies, b = L.enemies, total = a.itemGold + b.itemGold, diff = a.itemGold - b.itemGold;
   const n = (x, one, many) => `${x} ${x === 1 ? one : many}`;
-  const extra = (t) => `kills · ${n(t.turrets, 'tårn', 'tårne')} · ${n(t.dragons, 'drage', 'drager')} · ${t.barons} baron`;
+  const extra = (t) => `kills · ${n(t.turrets, 'turret', 'turrets')} · ${n(t.dragons, 'dragon', 'dragons')} · ${t.barons} baron`;
   return el('div', { class: 'card clash' },
     el('div', { class: 'side us' }, el('b', {}, a.kills), el('span', { class: 'muted' }, extra(a))),
-    el('div', { class: 'mid' }, el('b', { class: diff > 0 ? 'good' : diff < 0 ? 'bad' : '' }, diff ? `${gold(Math.abs(diff))} ${diff > 0 ? 'foran' : 'bagud'} i item-guld` : 'Lige i item-guld'),
+    el('div', { class: 'mid' }, el('b', { class: diff > 0 ? 'good' : diff < 0 ? 'bad' : '' }, diff ? `${gold(Math.abs(diff))} ${diff > 0 ? 'ahead' : 'behind'} in item gold` : 'Even in item gold'),
       el('div', { class: 'split' }, el('i', { style: `width:${total ? a.itemGold / total * 100 : 50}%` }), el('i', {}))),
     el('div', { class: 'side them' }, el('b', {}, b.kills), el('span', { class: 'muted' }, extra(b))));
 }
 const IS_LOCAL = ['127.0.0.1', 'localhost'].includes(location.hostname);
 
 function statusLine(s) {
-  const on = !/Venter på League|Mistede/.test(s.status);
+  const on = !/Waiting for (the )?League|Lost (the )?connection|Venter på League|Mistede/.test(s.status);
   return el('div', { class: 'status' }, el('span', { class: 'dot' + (on ? ' on' : '') }), el('span', { class: 'txt', title: s.status }, s.status));
 }
 
@@ -647,15 +651,15 @@ function logCard(s) {
   const checked = uc.at ? new Date(uc.at).toTimeString().slice(0, 5) : null;
   // En mislykket installation (fx forkert kontrolsum) er noget andet end et fejlet tjek.
   const installFailed = s.update && s.update.error;
-  const status = !checked ? 'ikke tjekket for opdatering endnu'
-    : installFailed ? `opdatering til ${s.update.version} mislykkedes`
-    : uc.ok === false ? `opdateringstjek fejlede kl. ${checked}${uc.error ? ` (${uc.error})` : ''}`
-    : s.update ? `ny version ${s.update.version} fundet kl. ${checked}`
-    : `nyeste version (tjekket kl. ${checked})`;
+  const status = !checked ? 'not checked for updates yet'
+    : installFailed ? `update to ${s.update.version} failed`
+    : uc.ok === false ? `update check failed at ${checked}${uc.error ? ` (${uc.error})` : ''}`
+    : s.update ? `new version ${s.update.version} found at ${checked}`
+    : `latest version (checked at ${checked})`;
   return el('div', { class: 'card' }, el('details', {}, el('summary', {}, 'Log'), el('pre', { class: 'log' }, s.log.join('\n'))),
     el('div', { class: 'version' }, `LoL Rune Helper ${s.version || ''} · ${status} · `,
       ['127.0.0.1', 'localhost'].includes(location.hostname)
-        ? el('a', { href: '#', onclick: (e) => { e.preventDefault(); e.target.textContent = 'tjekker...'; post('/api/check-update', {}); } }, 'Tjek for opdatering')
+        ? el('a', { href: '#', onclick: (e) => { e.preventDefault(); e.target.textContent = 'checking...'; post('/api/check-update', {}); } }, 'Check for updates')
         : null));
 }
 
@@ -663,13 +667,13 @@ function updateBanner(s) {
   if (!s.update) return null;
   const failed = !s.update.inProgress && s.update.error;
   return el('div', { class: 'update' },
-    el('div', {}, el('b', {}, `Ny version ${s.update.version} er klar`),
-      failed ? el('div', { style: 'color:var(--red)' }, `Opdatering mislykkedes: ${s.update.error}`)
+    el('div', {}, el('b', {}, `New version ${s.update.version} is ready`),
+      failed ? el('div', { style: 'color:var(--red)' }, `Update failed: ${s.update.error}`)
         : s.update.notes ? el('div', { class: 'muted' }, s.update.notes.split('\n')[0]) : null),
-    s.update.inProgress ? el('span', { class: 'muted' }, 'Opdaterer...')
+    s.update.inProgress ? el('span', { class: 'muted' }, 'Updating...')
       : s.update.canApply && ['127.0.0.1', 'localhost'].includes(location.hostname)
-        ? el('button', { onclick: (e) => { e.target.textContent = 'Opdaterer...'; e.target.disabled = true; post('/api/update', {}); } }, failed ? 'Prøv igen' : 'Opdater nu')
-        : el('span', { class: 'muted' }, 'Hent den nye version'));
+        ? el('button', { onclick: (e) => { e.target.textContent = 'Updating...'; e.target.disabled = true; post('/api/update', {}); } }, failed ? 'Try again' : 'Update now')
+        : el('span', { class: 'muted' }, 'Download the new version'));
 }
 
 const wrClass = (wr) => (wr >= 0.515 ? 'good' : wr <= 0.485 ? 'bad' : '');
@@ -684,31 +688,31 @@ function renderDraft(s) {
   const face = d.bansFor || d.pool[0];
   put(
     el('header', { class: 'hero low' }, art(face && face.icon),
-      el('div', { class: 'who' }, d.myBanTurn ? el('div', { class: 'turn', style: 'margin:0 0 10px' }, 'Din tur til at banne') : null,
-        el('h1', {}, 'Champion select'), el('div', { class: 'meta' }, `Din rolle: ${d.position}`))),
+      el('div', { class: 'who' }, d.myBanTurn ? el('div', { class: 'turn', style: 'margin:0 0 10px' }, 'Your turn to ban') : null,
+        el('h1', {}, 'Champion select'), el('div', { class: 'meta' }, `Your role: ${d.position}`))),
     poolPickLine(s.poolPick),
     guardBox(s.climbGuard),
     el('div', { class: 'cols' },
       el('div', {},
-        el('div', { class: 'card' }, el('h2', {}, d.bansFor ? `Ban-forslag til ${d.bansFor.name}` : 'Ban-forslag'),
+        el('div', { class: 'card' }, el('h2', {}, d.bansFor ? `Ban suggestions for ${d.bansFor.name}` : 'Ban suggestions'),
           el('div', { class: 'muted', style: 'font-size:13px;margin-bottom:12px' },
-            d.bansFor ? `De champions ${d.bansFor.name} har sværest ved (OP.GG).` : 'Hover en champion for at få bans mod netop den. Indtil da: mod hele din pulje.'),
+            d.bansFor ? `The champions ${d.bansFor.name} struggles most against (OP.GG).` : 'Hover a champion to get bans against it. Until then: against your whole pool.'),
           d.bans.length ? el('div', { class: 'clist big' }, d.bans.map((b) => crow(b, b.reason)))
-            : el('div', { class: 'muted' }, d.pool.length ? 'Ingen klare trusler mod dine champions.' : 'Jeg kender ikke dine champions til rollen endnu (mastery eller kampe med programmet).')),
+            : el('div', { class: 'muted' }, d.pool.length ? 'No clear threats to your champions.' : "I don't know your champions for this role yet (mastery or games with the app).")),
         winconsCard(s.wincons)),
       el('div', {},
-        d.opponent ? el('div', { class: 'card' }, el('h2', {}, `Mod ${d.opponent.name}`),
-          d.poolVs.length ? [el('div', { class: 'muted', style: 'font-size:13px;margin-bottom:8px' }, 'Dine champions:'),
-            el('div', { class: 'clist' }, d.poolVs.map((x) => crow(x, `${num(x.games)} kampe`, pct(x.winRate), wrClass(x.winRate))))] : null,
-          d.counters.length ? [el('div', { class: 'muted', style: 'font-size:13px;margin:16px 0 8px' }, `Stærkeste counters til ${d.opponent.name}:`),
-            el('div', { class: 'clist' }, d.counters.map((x) => crow(x, `${num(x.games)} kampe`, pct(x.winRate), wrClass(x.winRate))))] : null)
-          : el('div', { class: 'card' }, el('h2', {}, 'Counterpick'), el('div', { class: 'muted' }, 'Når din lane-modstander har valgt, viser jeg hvem i din pulje der klarer sig bedst mod dem.')),
+        d.opponent ? el('div', { class: 'card' }, el('h2', {}, `Vs ${d.opponent.name}`),
+          d.poolVs.length ? [el('div', { class: 'muted', style: 'font-size:13px;margin-bottom:8px' }, 'Your champions:'),
+            el('div', { class: 'clist' }, d.poolVs.map((x) => crow(x, `${num(x.games)} games`, pct(x.winRate), wrClass(x.winRate))))] : null,
+          d.counters.length ? [el('div', { class: 'muted', style: 'font-size:13px;margin:16px 0 8px' }, `Strongest counters to ${d.opponent.name}:`),
+            el('div', { class: 'clist' }, d.counters.map((x) => crow(x, `${num(x.games)} games`, pct(x.winRate), wrClass(x.winRate))))] : null)
+          : el('div', { class: 'card' }, el('h2', {}, 'Counterpick'), el('div', { class: 'muted' }, 'Once your lane opponent has picked, I show who in your pool does best against them.')),
         jgPlanCard(s.jgPlan), enemyJungleCard(s.enemyJungle)),
       el('div', { class: 'col3' },
         estimateCard(s.estimate),
-        el('div', { class: 'card' }, el('h2', {}, 'Din pulje til rollen'),
-          d.pool.length ? el('div', { class: 'pool' }, d.pool.map((c) => img(c.icon, c.name))) : el('div', { class: 'muted' }, 'Ingen endnu.'),
-          el('div', { class: 'muted', style: 'font-size:13px;margin-top:8px' }, 'Ud fra din mastery og dine kampe med programmet.')),
+        el('div', { class: 'card' }, el('h2', {}, 'Your pool for this role'),
+          d.pool.length ? el('div', { class: 'pool' }, d.pool.map((c) => img(c.icon, c.name))) : el('div', { class: 'muted' }, 'None yet.'),
+          el('div', { class: 'muted', style: 'font-size:13px;margin-top:8px' }, 'Based on your mastery and your games with the app.')),
         phoneCard(s))),
     logCard(s));
 }
@@ -718,28 +722,28 @@ function jungleCard(j, mySide) {
   if (!j) return null;
   const start = (key) => {
     const r = j.rate && j.rate[key];
-    return r ? el('div', { class: 'muted', style: 'font-size:13px;margin:0 0 4px' }, `Starter: Blue ${r.blue}% · Red ${r.red}% · Raptors ${r.raptors}%`) : null;
+    return r ? el('div', { class: 'muted', style: 'font-size:13px;margin:0 0 4px' }, `Starts: Blue ${r.blue}% · Red ${r.red}% · Raptors ${r.raptors}%`) : null;
   };
   const side = (key, label, cls) => j[key] ? el('div', {},
     el('div', { class: 'plan-sub ' + cls, style: 'margin-top:0' }, label),
     start(key),
     el('ol', { class: 'routes' }, j[key].map((r) => el('li', {},
       el('div', { class: 'camps' }, r.camps.join(' → ')),
-      el('div', { class: 'muted', style: 'font-size:13px' }, `${pct(r.share)} · ${num(r.games)} kampe`))))) : null;
-  const sides = { BLUE: () => side('BLUE', 'Blå side', 'blue'), RED: () => side('RED', 'Rød side', 'red') };
+      el('div', { class: 'muted', style: 'font-size:13px' }, `${pct(r.share)} · ${num(r.games)} games`))))) : null;
+  const sides = { BLUE: () => side('BLUE', 'Blue side', 'blue'), RED: () => side('RED', 'Red side', 'red') };
   return el('div', { class: 'card' },
-    el('h2', {}, 'Jungle-ruter (første clear)'),
+    el('h2', {}, 'Jungle routes (first clear)'),
     mySide && j[mySide] ? sides[mySide]() : el('div', { class: 'grid' }, sides.BLUE(), sides.RED()),
-    source('Mest spillede rækkefølger fra OP.GG - vælg den der passer til dit hold og modstanderens jungler.'));
+    source('Most played orders from OP.GG - pick the one that fits your team and the enemy jungler.'));
 }
 
 // Jungle-plan: hvilke lanes du skal spille for, din duel mod deres jungler og deres timing.
-const JG_VERDICT = { win: ['Spil for', 'good'], even: ['Lige', ''], lose: ['Undgå', 'bad'] };
+const JG_VERDICT = { win: ['Play for', 'good'], even: ['Even', ''], lose: ['Avoid', 'bad'] };
 function jgPlanCard(p) {
   if (!p) return null;
-  return el('div', { class: 'card' }, el('h2', {}, 'Jungle-plan'),
+  return el('div', { class: 'card' }, el('h2', {}, 'Jungle plan'),
     p.lanes.length ? el('div', { class: 'clist' }, p.lanes.map((l) => el('div', { class: 'crow' },
-      el('div', { class: 't' }, el('div', { class: 'n' }, l.lane), el('div', { class: 'r' }, l.pairs.map((x) => `${x.ally} mod ${x.enemy}`).join(' · '))),
+      el('div', { class: 't' }, el('div', { class: 'n' }, l.lane), el('div', { class: 'r' }, l.pairs.map((x) => `${x.ally} vs ${x.enemy}`).join(' · '))),
       el('div', { class: 'wr ' + (l.verdict ? JG_VERDICT[l.verdict][1] : '') }, l.wr != null ? `${l.verdict ? JG_VERDICT[l.verdict][0] + ' · ' : ''}${pct(l.wr)}` : '?')))) : null,
     el('ul', { class: 'notes', style: 'margin-top:12px' }, p.lines.map((t) => el('li', {}, t))),
     el('div', { class: 'climb-src', style: 'margin-top:8px' }, p.sources.map((x) => [x.name, ' - ', srcLink(x.url), '. '])));
@@ -750,15 +754,15 @@ function enemyJungleCard(ej) {
   if (!ej) return null;
   return el('div', { class: 'card' },
     el('div', { class: 'plan-head' }, img(ej.champion.icon, ej.champion.name, 'plan-ic'),
-      el('h2', { style: 'margin:0' }, `Fjendens jungler: ${ej.champion.name}`),
-      ej.guessed ? el('span', { class: 'muted', style: 'font-size:13px' }, '(gættet ud fra holdet)') : null),
+      el('h2', { style: 'margin:0' }, `Enemy jungler: ${ej.champion.name}`),
+      ej.guessed ? el('span', { class: 'muted', style: 'font-size:13px' }, '(guessed from the team)') : null),
     ej.sides.map((sd) => el('div', {},
       sd.text ? el('div', { style: 'font-weight:600;margin:6px 0 2px' }, sd.text) : null,
-      sd.games ? el('div', { class: 'muted', style: 'font-size:13px' }, `${num(sd.games)} kampe med fuld clear (OP.GG)`) : null,
+      sd.games ? el('div', { class: 'muted', style: 'font-size:13px' }, `${num(sd.games)} games with a full clear (OP.GG)`) : null,
       sd.routes.length ? el('ol', { class: 'routes' }, sd.routes.map((r) => el('li', {},
         el('div', { class: 'camps' }, r.camps.join(' → ')),
-        el('div', { class: 'muted', style: 'font-size:13px' }, `${pct(r.share)} · ${num(r.games)} kampe`)))) : null)),
-    el('div', { class: 'muted', style: 'font-size:13px;margin-top:6px' }, 'Mest spillede første clear fra OP.GG - ingen tidspunkter, kun hvad data siger.'));
+        el('div', { class: 'muted', style: 'font-size:13px' }, `${pct(r.share)} · ${num(r.games)} games`)))) : null)),
+    el('div', { class: 'muted', style: 'font-size:13px;margin-top:6px' }, 'Most played first clears from OP.GG - no timings, only what the data says.'));
 }
 
 // Spejder: lane-modstanderen og fjendens jungler på OP.GG (denne sæson).
@@ -766,30 +770,30 @@ function enemyJungleCard(ej) {
 function playersCard(P) {
   if (!P || (!P.ally.length && !P.enemy.length)) return null;
   const row = (p) => {
-    const champ = p.champGames == null ? null : p.champGames === 0 ? el('span', { class: 'bad' }, `Første ranked-kamp på ${p.champion.name} i sæsonen`)
-      : el('span', { class: wrClass(p.champWr) }, `${pct(p.champWr)} i ${num(p.champGames)} kampe på ${p.champion.name}`);
-    const solo = p.soloGames ? el('span', { class: wrClass(p.soloWr) }, `${pct(p.soloWr)} i ${num(p.soloGames)} solo/duo`) : null;
+    const champ = p.champGames == null ? null : p.champGames === 0 ? el('span', { class: 'bad' }, `First ranked game on ${p.champion.name} this season`)
+      : el('span', { class: wrClass(p.champWr) }, `${pct(p.champWr)} in ${num(p.champGames)} games on ${p.champion.name}`);
+    const solo = p.soloGames ? el('span', { class: wrClass(p.soloWr) }, `${pct(p.soloWr)} in ${num(p.soloGames)} solo/duo`) : null;
     return el('div', { class: 'crow' + (p.me ? ' me' : '') }, img(p.champion.icon, p.champion.name),
       el('div', { class: 't' },
         el('div', { class: 'n' }, p.opgg ? el('a', { href: p.opgg, target: '_blank', rel: 'noopener', class: 'plink' }, p.riot.split('#')[0]) : p.riot.split('#')[0],
-          p.me ? el('span', { class: 'muted' }, ' (dig)') : null),
-        el('div', { class: 'r' }, p.status === 'loading' ? 'Henter fra OP.GG...' : p.status === 'none' ? 'Ikke fundet på OP.GG'
-          : [champ, solo].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x])), p.old ? el('span', { class: 'muted' }, ` · OP.GG opdateret ${p.old}`) : null)),
+          p.me ? el('span', { class: 'muted' }, ' (you)') : null),
+        el('div', { class: 'r' }, p.status === 'loading' ? 'Loading from OP.GG...' : p.status === 'none' ? 'Not found on OP.GG'
+          : [champ, solo].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x])), p.old ? el('span', { class: 'muted' }, ` · OP.GG updated ${p.old}`) : null)),
       el('div', { class: 'wr', style: 'font-size:14px' }, p.rank ? p.rank + (p.lp != null && !/LP/.test(p.rank) ? ` · ${p.lp} LP` : '') : p.status === 'ok' ? 'Unranked' : ''));
   };
-  return el('div', { class: 'card' }, el('h2', {}, 'Spillerne (OP.GG)'),
+  return el('div', { class: 'card' }, el('h2', {}, 'Players (OP.GG)'),
     el('div', { class: 'teams' },
-      el('div', {}, el('div', { class: 'plan-sub blue', style: 'margin-top:0' }, 'Dit hold'), el('div', { class: 'clist' }, P.ally.map(row))),
-      el('div', {}, el('div', { class: 'plan-sub red', style: 'margin-top:0' }, 'Modstandere'), el('div', { class: 'clist' }, P.enemy.map(row)))),
-    source('Rank, solo/duo-win rate og kampe på championen i denne sæson fra OP.GG. Hentes når kampen starter (navnene står på scoreboardet) - aldrig i champion select. Få kampe = usikker win rate.'));
+      el('div', {}, el('div', { class: 'plan-sub blue', style: 'margin-top:0' }, 'Your team'), el('div', { class: 'clist' }, P.ally.map(row))),
+      el('div', {}, el('div', { class: 'plan-sub red', style: 'margin-top:0' }, 'Enemies'), el('div', { class: 'clist' }, P.enemy.map(row)))),
+    source('Rank, solo/duo win rate and games on the champion this season from OP.GG. Fetched when the game starts (names are on the scoreboard) - never in champion select. Few games = uncertain win rate.'));
 }
 
 function scoutCard(list) {
   if (!list || !list.length) return null;
-  return el('div', { class: 'card' }, el('h2', {}, 'Spejder (OP.GG)'),
+  return el('div', { class: 'card' }, el('h2', {}, 'Scout (OP.GG)'),
     el('div', { class: 'clist' }, list.map((x) => el('div', { class: 'crow' }, img(x.champion.icon, x.champion.name),
         el('div', { class: 't' }, el('div', { class: 'n' }, x.text),
-          el('div', { class: 'r' }, [x.role === 'jungle' ? 'Fjendens jungler' : 'Lane-modstander', x.rank, x.age].filter(Boolean).join(' · ')))))));
+          el('div', { class: 'r' }, [x.role === 'jungle' ? 'Enemy jungler' : 'Lane opponent', x.rank, x.age].filter(Boolean).join(' · ')))))));
 }
 
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -807,14 +811,14 @@ function minimap(s, r) {
   const dots = [];
   const line = (pts, color) => pts.length > 1 ? svg('polyline', { points: pts.map(([x, y]) => `${mx(x)},${my(y)}`).join(' '), fill: 'none', stroke: color, 'stroke-width': 4, 'stroke-opacity': .85 }) : null;
   const pathDots = (pts, color) => pts.map(([x, y], i) => svg('circle', { cx: mx(x), cy: my(y), r: 7, fill: color, stroke: '#000', 'stroke-width': 1 },
-    svg('title', {}, `${i + 1}. minut`)));
+    svg('title', {}, `Minute ${i + 1}`)));
   if (r.path.length) dots.push(line(r.path, '#0ac8b9'), pathDots(r.path, '#0ac8b9'));
   if (r.jgPath.length) dots.push(line(r.jgPath, '#f0a020'), pathDots(r.jgPath, '#f0a020'));
   for (const g of r.ganks) dots.push(svg('circle', { cx: mx(g.x), cy: my(g.y), r: 9, fill: g.kill ? '#3fbf7f' : '#8fd6b0', stroke: '#fff', 'stroke-width': 2 },
-    svg('title', {}, `${clock(g.t)} ${g.kill ? 'Kill' : 'Assist'} på ${g.victim || '?'} (${g.lane})`)));
+    svg('title', {}, `${clock(g.t)} ${g.kill ? 'Kill' : 'Assist'} on ${g.victim || '?'} (${g.lane})`)));
   for (const d of r.deaths) if (d.x != null) dots.push(svg('g', {},
     svg('circle', { cx: mx(d.x), cy: my(d.y), r: 9, fill: '#e84057', stroke: '#fff', 'stroke-width': 2 }),
-    svg('title', {}, `${clock(d.t)} død${d.killer ? ` til ${d.killer}` : ''}`)));
+    svg('title', {}, `${clock(d.t)} died${d.killer ? ` to ${d.killer}` : ''}`)));
   return svg('svg', { viewBox: '0 0 512 512', class: 'minimap', role: 'img', 'aria-label': 'Minimap' },
     svg('image', { href: `https://ddragon.leagueoflegends.com/cdn/${s.ddVersion}/img/map/map11.png`, x: 0, y: 0, width: 512, height: 512, opacity: .75 }),
     dots);
@@ -837,7 +841,7 @@ function goldChart(gold, deaths) {
   const at = (t) => { const i = gold.findIndex((g) => g[0] >= t); if (i <= 0) return gold[i < 0 ? gold.length - 1 : 0][1]; const [a, b] = [gold[i - 1], gold[i]]; return b[0] === a[0] ? b[1] : a[1] + (b[1] - a[1]) * (t - a[0]) / (b[0] - a[0]); };
   const half = (key, y0, color) => [svg('clipPath', { id: id + key }, svg('rect', { x: 0, y: y0, width: W, height: mid })),
     svg('g', { 'clip-path': `url(#${id}${key})` }, svg('polygon', { points: area, fill: color, 'fill-opacity': .22 }), svg('polyline', { points: line, fill: 'none', stroke: color, 'stroke-width': 2.5, 'stroke-linejoin': 'round' }))];
-  return svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'goldchart', role: 'img', 'aria-label': 'Guldforskel' },
+  return svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'goldchart', role: 'img', 'aria-label': 'Gold difference' },
     half('u', 0, up), half('d', mid, down),
     svg('line', { x1: P, x2: W - P, y1: mid, y2: mid, stroke: '#3d5a52', 'stroke-width': 1 }),
     svg('text', { x: 8, y: 15, 'font-size': 11, fill: up }, `+${num(Math.round(maxAbs))} g`),
@@ -845,10 +849,10 @@ function goldChart(gold, deaths) {
     ticks,
     gold.map(([t, d]) => svg('circle', { cx: x(t), cy: y(d), r: 7, fill: 'transparent' }, svg('title', {}, `${t} min: ${d >= 0 ? '+' : ''}${num(d)} g`))),
     (deaths || []).filter((d) => d.t / 60 <= maxT).map((d) => svg('g', {}, svg('circle', { cx: x(d.t / 60), cy: y(at(d.t / 60)), r: 5, fill: '#ff7468', stroke: '#fff', 'stroke-width': 1.5 }),
-      svg('title', {}, `${clock(d.t)} død${d.killer ? ` til ${d.killer}` : ''}`))));
+      svg('title', {}, `${clock(d.t)} died${d.killer ? ` to ${d.killer}` : ''}`))));
 }
 
-const OPP_BY = { live: 'fundet under kampen', position: 'fundet ud fra positionerne i minut 2-10', client: 'klientens lane-angivelse' };
+const OPP_BY = { live: 'found during the game', position: 'found from positions in minutes 2-10', client: "the client's lane assignment" };
 const signed = (x) => `${x >= 0 ? '+' : ''}${num(x)}`;
 // Ved 10/15 min: guld, CS og XP mod lane-modstanderen (+ din median for CS ved 10 min med samme champion og rolle).
 function atLine(r, m, g) {
@@ -858,69 +862,69 @@ function atLine(r, m, g) {
   if (a.gold != null) parts.push(`${signed(a.gold)} g`);
   parts.push(`${a.cs} CS${a.oppCs != null && r.opp ? ` (${r.opp.name} ${a.oppCs})` : ''}`);
   if (a.xp != null) parts.push(`${signed(a.xp)} XP`);
-  const med = m === 10 && r.cs10Median != null ? ` - din median ${Math.round(r.cs10Median)} CS i ${r.cs10Games} andre kampe med ${g.champion} ${g.position}` : '';
-  return el('div', { style: 'font-size:13px;margin-top:4px' }, el('b', {}, `Ved ${m} min: `), parts.join(', '), el('span', { class: 'muted' }, med));
+  const med = m === 10 && r.cs10Median != null ? ` - your median ${Math.round(r.cs10Median)} CS in ${r.cs10Games} other games with ${g.champion} ${g.position}` : '';
+  return el('div', { style: 'font-size:13px;margin-top:4px' }, el('b', {}, `At ${m} min: `), parts.join(', '), el('span', { class: 'muted' }, med));
 }
-const ZONE = { Top: 'top-lanen', Mid: 'mid-lanen', Bot: 'bot-lanen', Jungle: 'jungle/flod' };
+const ZONE = { Top: 'top lane', Mid: 'mid lane', Bot: 'bot lane', Jungle: 'jungle/river' };
 function deathText(d) {
-  const who = d.by === 'lane' ? ' (lane-modstanderen)' : d.by === 'jungle' ? ' (fjendens jungler)' : '';
+  const who = d.by === 'lane' ? ' (lane opponent)' : d.by === 'jungle' ? ' (enemy jungler)' : '';
   const extra = [
-    d.n === 0 ? 'tårn/minions' : d.n === 1 ? 'mod én' : d.n ? `mod ${d.n}` : null,
-    d.zone ? `i ${ZONE[d.zone] || d.zone}` : null,
-    d.own === false ? 'på fjendens halvdel' : d.own ? 'på din halvdel' : null,
-    d.beforeItem ? 'før første færdige item' : null,
+    d.n === 0 ? 'turret/minions' : d.n === 1 ? 'vs one' : d.n ? `vs ${d.n}` : null,
+    d.zone ? `in ${ZONE[d.zone] || d.zone}` : null,
+    d.own === false ? "on the enemy's half" : d.own ? 'on your half' : null,
+    d.beforeItem ? 'before first completed item' : null,
   ].filter(Boolean);
-  return `${clock(d.t)} død${d.killer ? ` til ${d.killer}` : ''}${who}${extra.length ? ' - ' + extra.join(', ') : ''}`;
+  return `${clock(d.t)} died${d.killer ? ` to ${d.killer}` : ''}${who}${extra.length ? ' - ' + extra.join(', ') : ''}`;
 }
 
 let reviewIdx = 0;
 function reviewCard(s) {
   const list = s.reviews;
   if (!list || !list.length) {
-    return s.history ? el('div', { class: 'card' }, el('h2', {}, 'Kampgennemgang'),
-      el('div', { class: 'muted' }, 'Efter din næste kamp hentes kampens timeline fra League-klienten: dødsfald på kortet, guld og CS mod lane-modstanderen og holdets guldkurve.'),
+    return s.history ? el('div', { class: 'card' }, el('h2', {}, 'Game review'),
+      el('div', { class: 'muted' }, 'After your next game, its timeline is fetched from the League client: deaths on the map, gold and CS vs your lane opponent, and the team gold curve.'),
       olderButton()) : null;
   }
   if (reviewIdx >= list.length) reviewIdx = 0;
   const g = list[reviewIdx];
   const r = g.review;
-  const label = (x) => `${new Date(x.date).toLocaleDateString('da-DK')} ${x.champion}${x.result ? ` (${x.result})` : ''}`;
+  const label = (x) => `${new Date(x.date).toLocaleDateString('en-US')} ${x.champion}${x.result ? ` (${resultText(x.result)})` : ''}`;
   return [list.length > 1 ? gameCards(list, s, reviewIdx) : null, el('div', { class: 'card' },
-    el('div', { class: 'plan-head' }, el('h2', { style: 'margin:0' }, 'Kampgennemgang'),
+    el('div', { class: 'plan-head' }, el('h2', { style: 'margin:0' }, 'Game review'),
       el('span', { class: 'muted', style: 'margin-left:auto' }, label(g))),
     recordingBlock(s, g),
     r ? [
       el('div', { class: 'review-top' },
         minimap(s, r),
         el('div', { class: 'review-side' },
-          el('div', { class: 'legend' }, el('span', {}, el('i', { style: 'background:#e84057' }), 'Dine dødsfald'),
-            r.path.length ? el('span', {}, el('i', { style: 'background:#0ac8b9' }), `Din position (1-${r.pathTo || 8} min)`) : null,
-            r.jgPath.length ? el('span', {}, el('i', { style: 'background:#f0a020' }), `${r.jg ? r.jg.name : 'Fjendens jungler'} (1-8 min)`) : null,
-            r.ganks.length ? el('span', {}, el('i', { style: 'background:#3fbf7f' }), 'Ganks (kill/assist i en lane før 10 min)') : null),
-          r.opp ? el('div', { style: 'margin-top:6px' }, `Lane-modstander: ${r.opp.name}`,
-            el('span', { class: 'muted', style: 'font-size:13px' }, ` (${OPP_BY[r.oppBy] || '?'})`)) : el('div', { class: 'muted', style: 'margin-top:6px;font-size:13px' }, 'Lane-modstanderen kunne ikke findes i denne kamp.'),
+          el('div', { class: 'legend' }, el('span', {}, el('i', { style: 'background:#e84057' }), 'Your deaths'),
+            r.path.length ? el('span', {}, el('i', { style: 'background:#0ac8b9' }), `Your position (1-${r.pathTo || 8} min)`) : null,
+            r.jgPath.length ? el('span', {}, el('i', { style: 'background:#f0a020' }), `${r.jg ? r.jg.name : 'Enemy jungler'} (1-8 min)`) : null,
+            r.ganks.length ? el('span', {}, el('i', { style: 'background:#3fbf7f' }), 'Ganks (kill/assist in a lane before 10 min)') : null),
+          r.opp ? el('div', { style: 'margin-top:6px' }, `Lane opponent: ${r.opp.name}`,
+            el('span', { class: 'muted', style: 'font-size:13px' }, ` (${OPP_BY[r.oppBy] || '?'})`)) : el('div', { class: 'muted', style: 'margin-top:6px;font-size:13px' }, 'The lane opponent could not be found in this game.'),
           atLine(r, 10, g), atLine(r, 15, g),
           r.deaths.length ? el('ul', { class: 'notes' }, r.deaths.map((d) => el('li', {}, deathText(d),
             d.clip ? clipToggle({ t: d.t, killer: d.killer, file: d.clip.file, name: d.clip.name }) : null,
             replayBtn(s, g.replay, d.t),
-            d.clip && openClips.has(d.clip.file) ? clipVideo(d.clip.file) : null))) : el('div', { class: 'muted', style: 'margin-top:8px' }, 'Ingen dødsfald.'),
+            d.clip && openClips.has(d.clip.file) ? clipVideo(d.clip.file) : null))) : el('div', { class: 'muted', style: 'margin-top:8px' }, 'No deaths.'),
           replayStatus(s, g),
-          g.jungle && r.ganks.length ? [el('div', { class: 'plan-sub' }, `Ganks før 10 min: ${r.ganks.length}`),
-            el('ul', { class: 'notes' }, r.ganks.map((x) => el('li', {}, `${clock(x.t)} ${x.lane}: ${x.kill ? 'kill' : 'assist'} på ${x.victim || '?'}`)))] : null,
-          g.jungle && !r.ganks.length ? el('div', { class: 'muted', style: 'font-size:13px;margin-top:8px' }, 'Ingen kills/assists i en lane før 10 min.') : null)),
+          g.jungle && r.ganks.length ? [el('div', { class: 'plan-sub' }, `Ganks before 10 min: ${r.ganks.length}`),
+            el('ul', { class: 'notes' }, r.ganks.map((x) => el('li', {}, `${clock(x.t)} ${x.lane}: ${x.kill ? 'kill' : 'assist'} on ${x.victim || '?'}`)))] : null,
+          g.jungle && !r.ganks.length ? el('div', { class: 'muted', style: 'font-size:13px;margin-top:8px' }, 'No kills/assists in a lane before 10 min.') : null)),
       el('div', { class: 'charts' },
-        r.opp ? el('div', {}, el('div', { class: 'plan-sub' }, `Guld mod ${r.opp.name} pr. minut${r.deaths.length ? ' (prikker = dine dødsfald)' : ''}`), goldChart(r.gold, r.deaths) || el('div', { class: 'muted' }, 'Ingen guld-data.')) : null,
-        r.team && r.team.length > 1 ? el('div', {}, el('div', { class: 'plan-sub' }, 'Holdets guldforskel pr. minut'), goldChart(r.team)) : null),
-      el('div', { class: 'cols two' }, el('div', {}, r.items.length ? [el('div', { class: 'plan-sub' }, 'Dine første færdige items (fra live-data under kampen)'),
+        r.opp ? el('div', {}, el('div', { class: 'plan-sub' }, `Gold vs ${r.opp.name} per minute${r.deaths.length ? ' (dots = your deaths)' : ''}`), goldChart(r.gold, r.deaths) || el('div', { class: 'muted' }, 'No gold data.')) : null,
+        r.team && r.team.length > 1 ? el('div', {}, el('div', { class: 'plan-sub' }, 'Team gold difference per minute'), goldChart(r.team)) : null),
+      el('div', { class: 'cols two' }, el('div', {}, r.items.length ? [el('div', { class: 'plan-sub' }, 'Your first completed items (from live data during the game)'),
         el('div', { class: 'buys' }, r.items.map((it) => el('div', { class: 'buy' }, img(it.icon, it.name), clock(it.t))))] : null,
       scBlock(s, g, r.sc),
       aiBlock(s, g)), el('div', {},
       coachGameBlock(r.coach, s, g),
       climbGameBlock(r.climb))),
     ] : el('div', { class: 'muted' }, g.outdated
-      ? 'Gennemgangen er lavet med en ældre version (uden lane-modstander og guld). Den hentes igen af sig selv, når klienten er ledig - eller klik herunder.'
-      : 'Ingen timeline for denne kamp.'),
-    g.clips.length ? [el('div', { class: 'plan-sub' }, r ? 'Andre klip fra kampen (video)' : 'Dine dødsfald (video)'),
+      ? 'This review was made with an older version (without lane opponent and gold). It is fetched again automatically when the client is idle - or click below.'
+      : 'No timeline for this game.'),
+    g.clips.length ? [el('div', { class: 'plan-sub' }, r ? 'Other clips from the game (video)' : 'Your deaths (video)'),
       el('div', { class: 'clips' }, g.clips.map((c) => clipRow(c)))] : null,
     replayJumpBox(s),
     findClipsBox(s),
@@ -936,7 +940,7 @@ const recVideo = () => document.getElementById('rec-video');
 function momentsOf(g) {
   if (g.ai && g.ai.moments && g.ai.moments.length) return g.ai.moments.map((m) => ({ ...m, ai: true }));
   const r = g.review;
-  return r ? r.deaths.map((d) => ({ t: d.t, title: `Død til ${d.killer || '?'}`, happened: deathText(d).replace(/^\d+:\d+ /, ''), instead: null })) : [];
+  return r ? r.deaths.map((d) => ({ t: d.t, title: `Died to ${d.killer || '?'}`, happened: deathText(d).replace(/^\d+:\d+ /, ''), instead: null })) : [];
 }
 function seekGame(g, t) {
   const v = recVideo();
@@ -969,25 +973,25 @@ function scBlock(s, g, sc) {
   if (!sc) return null;
   const video = g.recording && g.recording.exists && isLocal();
   return el('div', { class: 'sc-box' },
-    el('div', { class: 'plan-sub' }, 'Skill Capped-tjek'),
-    sc.focus ? el('div', { class: 'sc-focus' }, el('b', {}, 'Dit fokus næste kamp: '), sc.focus.text) : el('div', { class: 'muted' }, 'Ingen tydelige fejl efter Skill Cappeds tjekliste - godt spillet.'),
+    el('div', { class: 'plan-sub' }, 'Skill Capped check'),
+    sc.focus ? el('div', { class: 'sc-focus' }, el('b', {}, 'Your focus next game: '), sc.focus.text) : el('div', { class: 'muted' }, "No clear mistakes per Skill Capped's checklist - well played."),
     el('ul', { class: 'sc-checks' }, sc.checks.map((c) => el('li', { class: c.ok ? 'ok' : 'bad' }, (c.ok ? '✓ ' : '✗ ') + c.text))),
     sc.deaths.length ? el('div', { class: 'sc-deaths' }, sc.deaths.map((d) => el(video ? 'button' : 'span', {
       class: 'sc-death' + (d.type === 'other' ? ' minor' : ''), onclick: video ? () => seekGame(g, d.t) : null,
-      title: video ? 'Se det i optagelsen' : '' }, `${clock(d.t)} ${d.text}`))) : null,
-    el('div', { class: 'muted', style: 'font-size:13px;margin-top:4px' }, 'Ud fra Skill Cappeds gratis videoer (laning, makro, VOD-review). Dødsfaldstyperne er programmets sammenfatning, regnet ud fra kampens timeline - omtrentligt.'));
+      title: video ? 'See it in the recording' : '' }, `${clock(d.t)} ${d.text}`))) : null,
+    el('div', { class: 'muted', style: 'font-size:13px;margin-top:4px' }, "Based on Skill Capped's free videos (laning, macro, VOD review). The death types are the app's summary, computed from the game timeline - approximate."));
 }
 function momentRow(s, g, m, i, video) {
   return el('div', { class: 'moment' + (video && i === rec.active ? ' active' : ''), onclick: video ? () => seekGame(g, m.t) : null },
     el('div', {}, el('span', { class: 'tt' }, `${clock(m.t)} ${m.title}`), !video ? replayBtn(s, g.replay, m.t) : null),
     m.happened ? el('div', { class: 'muted' }, m.happened) : null,
-    m.instead ? el('div', { class: 'in' }, el('b', {}, 'Gør i stedet: '), m.instead) : null);
+    m.instead ? el('div', { class: 'in' }, el('b', {}, 'Do instead: '), m.instead) : null);
 }
 function recordingBlock(s, g) {
   const R = g.recording;
   if (!R) return null;
-  if (!isLocal()) return el('div', { class: 'muted', style: 'font-size:13px;margin:6px 0' }, 'Optagelsen kan kun ses på computeren selv.');
-  if (!R.exists) return el('div', { class: 'muted', style: 'font-size:13px;margin:6px 0' }, `Optagelsen ${R.name} findes ikke længere.`);
+  if (!isLocal()) return el('div', { class: 'muted', style: 'font-size:13px;margin:6px 0' }, 'The recording can only be viewed on the computer itself.');
+  if (!R.exists) return el('div', { class: 'muted', style: 'font-size:13px;margin:6px 0' }, `The recording ${R.name} no longer exists.`);
   if (rec.file !== R.file) Object.assign(rec, { file: R.file, time: 0, dur: 0, active: -1, lastT: null });
   const ms = momentsOf(g);
   // Kun øjeblikke der er med i videoen (før optagelsen startede eller efter den sluttede: ingen markør).
@@ -999,21 +1003,21 @@ function recordingBlock(s, g) {
       onloadedmetadata: (e) => { rec.dur = e.target.duration || 0; render(lastState); },
       ontimeupdate: () => onRecTime(g),
       onerror: () => { rec.error = true; render(lastState); } }),
-    rec.error ? el('div', { class: 'muted', style: 'font-size:13px' }, 'Browseren kan ikke afspille filen. Sæt OBS til at optage som MP4 eller Hybrid MP4 (Indstillinger -> Output -> Optagelse), eller åbn filen.') : null,
+    rec.error ? el('div', { class: 'muted', style: 'font-size:13px' }, "The browser can't play the file. Set OBS to record as MP4 or Hybrid MP4 (Settings -> Output -> Recording), or open the file.") : null,
     el('div', { class: 'rec-track' },
-      r ? r.deaths.map((d) => mark(d.t, 'death', `Død til ${d.killer || '?'}`)) : null,
-      r && r.objectives ? r.objectives.filter((o) => o.k !== 'TOWER').map((o) => mark(o.t, o.mine ? 'obj-us' : 'obj-them', `${OBJ_NAMES[o.k] || o.k} (${o.mine ? 'jer' : 'dem'})`)) : null,
+      r ? r.deaths.map((d) => mark(d.t, 'death', `Died to ${d.killer || '?'}`)) : null,
+      r && r.objectives ? r.objectives.filter((o) => o.k !== 'TOWER').map((o) => mark(o.t, o.mine ? 'obj-us' : 'obj-them', `${OBJ_NAMES[o.k] || o.k} (${o.mine ? 'you' : 'them'})`)) : null,
       g.ai ? g.ai.moments.map((m) => mark(m.t, 'ai', m.title)) : null,
       pos(rec.time + R.t0) != null ? el('div', { class: 'pos', style: `left:${pos(rec.time + R.t0)}%` }) : null),
     el('div', { class: 'rec-head' },
-      el('span', {}, `Kamptid ${clock(rec.time + R.t0)}`),
+      el('span', {}, `Game time ${clock(rec.time + R.t0)}`),
       el('label', { class: 'muted' }, el('input', { type: 'checkbox', checked: settings.recPause ? 'checked' : null,
-        onchange: (e) => { settings.recPause = e.target.checked; saveSettings(); } }), ' Pause ved hvert råd'),
-      el('span', { class: 'muted' }, 'Rød = dødsfald · grøn/grå = objectives (jer/dem) · guld = AI-råd'),
-      el('button', { class: 'rbtn', onclick: () => post('/api/open-clip', { file: R.file }) }, 'Åbn fil')),
+        onchange: (e) => { settings.recPause = e.target.checked; saveSettings(); } }), ' Pause at each tip'),
+      el('span', { class: 'muted' }, 'Red = deaths · green/gray = objectives (you/them) · gold = AI tips'),
+      el('button', { class: 'rbtn', onclick: () => post('/api/open-clip', { file: R.file }) }, 'Open file')),
     ms.length ? el('div', {}, ms.map((m, i) => momentRow(s, g, m, i, true))) : null);
 }
-const OBJ_NAMES = { DRAGON: 'Drage', BARON_NASHOR: 'Baron', RIFTHERALD: 'Rift Herald', HORDE: 'Voidgrubs', ATAKHAN: 'Atakhan', ELDER_DRAGON: 'Elder Drage', INHIBITOR: 'Inhibitor' };
+const OBJ_NAMES = { DRAGON: 'Dragon', BARON_NASHOR: 'Baron', RIFTHERALD: 'Rift Herald', HORDE: 'Void Grubs', ATAKHAN: 'Atakhan', ELDER_DRAGON: 'Elder Dragon', INHIBITOR: 'Inhibitor' };
 
 // AI-coach: Claude analyserer kampens tal, når du klikker (koster penge - prisen står ved knappen og efter analysen).
 let aiKeyMsg = null;
@@ -1022,41 +1026,41 @@ function aiBlock(s, g) {
   const A = g.ai;
   const job = g.aiJob;
   const run = () => post('/api/ai-coach', { key: g.aiKey });
-  const head = el('div', { class: 'plan-sub' }, 'AI-coach (Claude)');
+  const head = el('div', { class: 'plan-sub' }, 'AI coach (Claude)');
   if (job && job.step) return el('div', { class: 'ai-box' }, head, el('div', { class: 'replay-line' }, job.step));
   const err = job && job.error ? el('div', { class: 'replay-line err' }, job.error) : null;
   if (A) {
     return el('div', { class: 'ai-box' }, head,
       A.summary ? el('div', {}, A.summary) : null,
-      A.focus && A.focus.length ? [el('div', { class: 'muted', style: 'margin-top:6px;font-size:13px' }, 'Træn i de næste kampe:'),
+      A.focus && A.focus.length ? [el('div', { class: 'muted', style: 'margin-top:6px;font-size:13px' }, 'Practice in your next games:'),
         el('ul', { class: 'notes', style: 'margin-top:2px' }, A.focus.map((f) => el('li', {}, f)))] : null,
       // Med optagelse står øjeblikkene under videoen; ellers her med "Se det i replayet".
       g.recording && g.recording.exists && isLocal() ? null : A.moments.map((m, i) => momentRow(s, g, m, i, false)),
       err,
       el('div', { class: 'muted', style: 'font-size:13px;margin-top:6px' },
-        `Analyseret ${new Date(A.at).toLocaleString('da-DK')} med ${A.model} · kostede ca. $${String(A.usd).replace('.', ',')}`,
-        isLocal() && s.ai.key ? el('button', { class: 'rbtn', onclick: () => { if (confirm('Analysér kampen igen? Det koster det samme igen.')) run(); } }, 'Analysér igen') : null));
+        `Analyzed ${new Date(A.at).toLocaleString('en-US')} with ${A.model} · cost approx. $${String(A.usd)}`,
+        isLocal() && s.ai.key ? el('button', { class: 'rbtn', onclick: () => { if (confirm('Analyze the game again? It costs the same again.')) run(); } }, 'Analyze again') : null));
   }
   if (!isLocal()) return null;
   if (!s.ai.key) {
     const save = async () => {
       const input = document.getElementById('ai-key');
       const res = await fetch('/api/ai-key', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: input.value }) });
-      aiKeyMsg = res.ok ? null : ((await res.json().catch(() => ({}))).error || 'Kunne ikke gemme');
+      aiKeyMsg = res.ok ? null : ((await res.json().catch(() => ({}))).error || 'Could not save');
       if (res.ok) input.value = '';
       render(lastState);
     };
     return el('div', { class: 'ai-box' }, head,
-      el('div', { class: 'muted', style: 'font-size:13px' }, 'Claude gennemgår kampen og giver 5-10 konkrete råd med tidspunkt - vist på optagelsens tidslinje. ' +
-        'Kræver en API-nøgle fra console.anthropic.com (betales pr. analyse). Nøglen gemmes kun i config.json på denne computer.'),
+      el('div', { class: 'muted', style: 'font-size:13px' }, 'Claude reviews the game and gives 5-10 concrete tips with timestamps - shown on the recording timeline. ' +
+        'Requires an API key from console.anthropic.com (paid per analysis). The key is stored only in config.json on this computer.'),
       el('div', { style: 'margin-top:6px' }, el('input', { id: 'ai-key', type: 'password', placeholder: 'sk-ant-...', autocomplete: 'off' }),
-        el('button', { class: 'rbtn', onclick: save }, 'Gem nøgle')),
+        el('button', { class: 'rbtn', onclick: save }, 'Save key')),
       aiKeyMsg ? el('div', { class: 'replay-line err' }, aiKeyMsg) : null);
   }
   return el('div', { class: 'ai-box' }, head,
-    el('button', { onclick: run, title: `${s.ai.model}: $${s.ai.price.input} pr. million tokens ind og $${s.ai.price.output} ud. Den præcise pris står efter analysen.` },
-      'Analysér kampen med AI-coach'),
-    el('span', { class: 'muted', style: 'font-size:13px;margin-left:8px' }, 'anslået 5-20 cent pr. kamp'),
+    el('button', { onclick: run, title: `${s.ai.model}: $${s.ai.price.input} per million input tokens and $${s.ai.price.output} output. The exact price is shown after the analysis.` },
+      'Analyze the game with AI coach'),
+    el('span', { class: 'muted', style: 'font-size:13px;margin-left:8px' }, 'est. 5-20 cents per game'),
     err);
 }
 
@@ -1065,20 +1069,20 @@ let findClipsMsg = null;
 function findClipsBox(s) {
   if (!isLocal() || !s.obsClips) return null;
   const run = async () => {
-    findClipsMsg = 'Leder efter klip...';
+    findClipsMsg = 'Looking for clips...';
     render(lastState);
     try {
       const res = await fetch('/api/find-clips', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       const r = await res.json();
-      if (!res.ok) findClipsMsg = r.error || 'Noget gik galt';
-      else if (!r.games.length) findClipsMsg = `Ingen nye klip fundet (kigget i ${r.dirs.join(', ') || 'ingen mapper'}).`;
-      else findClipsMsg = r.games.map((x) => `${new Date(x.date).toLocaleDateString('da-DK')} ${x.champion}: ${x.paired} af ${x.files} klip ved et dødsfald` +
-        (x.other ? `, ${x.other} andre klip` : '')).join(' · ');
-    } catch (e) { findClipsMsg = 'Programmet svarede ikke.'; }
+      if (!res.ok) findClipsMsg = r.error || 'Something went wrong';
+      else if (!r.games.length) findClipsMsg = `No new clips found (looked in ${r.dirs.join(', ') || 'no folders'}).`;
+      else findClipsMsg = r.games.map((x) => `${new Date(x.date).toLocaleDateString('en-US')} ${x.champion}: ${x.paired} of ${x.files} clips at a death` +
+        (x.other ? `, ${x.other} other clips` : '')).join(' · ');
+    } catch (e) { findClipsMsg = 'The app did not respond.'; }
     render(lastState);
   };
   return el('div', { class: 'muted', style: 'font-size:13px;margin-top:10px' },
-    el('button', { class: 'rbtn', onclick: run, title: "Kobler OBS' replay-klip i optagemappen til dine kampe ud fra tidspunktet (også klip fra før en genstart)" }, 'Find klip til mine kampe'),
+    el('button', { class: 'rbtn', onclick: run, title: 'Links OBS replay clips in the recording folder to your games by time (also clips from before a restart)' }, 'Find clips for my games'),
     findClipsMsg ? el('span', { style: 'margin-left:8px' }, findClipsMsg) : null);
 }
 
@@ -1089,7 +1093,7 @@ const clipVideo = (file) => el('video', { src: '/clip?f=' + encodeURIComponent(f
 function clipToggle(c) {
   if (!isLocal()) return null;
   return el('button', { class: 'rbtn', onclick: () => { openClips.has(c.file) ? openClips.delete(c.file) : openClips.add(c.file); render(lastState); } },
-    openClips.has(c.file) ? 'Skjul klip' : 'Se klip');
+    openClips.has(c.file) ? 'Hide clip' : 'Watch clip');
 }
 
 // ---------- "Se det i replayet" ----------
@@ -1100,9 +1104,9 @@ function replayBtn(s, rp, t) {
   const to = clock(Math.max(0, t - s.replay.lead));
   return el('button', {
     class: 'rbtn', disabled: why ? 'disabled' : null,
-    title: why || (s.replay.jump ? `Starter kampens replay i League og hopper til ${to}` : `Starter kampens replay i League - spol selv til ${to} (eller slå "Replay-spring" til)`),
+    title: why || (s.replay.jump ? `Starts the game's replay in League and jumps to ${to}` : `Starts the game's replay in League - skip to ${to} yourself (or turn on "Replay jump")`),
     onclick: () => post('/api/replay', { gameId: rp.gameId, t: Math.round(t) }),
-  }, `Se det (${clock(t)})`);
+  }, `Watch (${clock(t)})`);
 }
 // Status for replayet (henter, starter, står på 14:22) eller hvorfor knapperne er slået fra.
 function replayStatus(s, g) {
@@ -1110,35 +1114,35 @@ function replayStatus(s, g) {
   const j = s.replay.job;
   if (j && j.gameId === g.gameId) return el('div', { class: 'replay-line' + (j.error || j.camera === 'failed' ? ' err' : '') }, el('b', {}, 'Replay: '), j.error || j.step);
   const why = g.replay && !g.replay.ok ? g.replay.reason : s.replay.block;
-  return why ? el('div', { class: 'muted', style: 'font-size:13px;margin-top:6px' }, `Replay-knapperne er slået fra: ${why}`) : null;
+  return why ? el('div', { class: 'muted', style: 'font-size:13px;margin-top:6px' }, `Replay buttons are disabled: ${why}`) : null;
 }
-const REPLAY_EXPLAIN = 'Uden replay-spring starter "Se det" kampens replay i League, og du spoler selv. Med replay-spring hopper programmet til 10 sek. før øjeblikket. ' +
-  "Det kræver Riots Replay API, som slås til med linjen EnableReplayApi=1 under [General] i League's game.cfg. Programmet laver en backup (game.cfg.lrh-backup), " +
-  'ændrer kun den ene linje og sætter den gamle værdi tilbage, når du slår det fra. Spillet og champion select må ikke køre imens. Replays kan kun ses på samme patch som kampen.';
+const REPLAY_EXPLAIN = 'Without replay jump, "Watch" starts the game\'s replay in League and you skip ahead yourself. With replay jump the app jumps to 10 sec. before the moment. ' +
+  "This requires Riot's Replay API, which is enabled with the line EnableReplayApi=1 under [General] in League's game.cfg. The app makes a backup (game.cfg.lrh-backup), " +
+  'changes only that one line and restores the old value when you turn it off. The game and champion select must not be running meanwhile. Replays can only be watched on the same patch as the game.';
 function replayJumpBox(s) {
   if (!isLocal() || !s.replay) return null;
   const r = s.replay;
   const toggle = (on) => {
-    if (on && !confirm(REPLAY_EXPLAIN + '\n\nSlå replay-spring til?')) return;
+    if (on && !confirm(REPLAY_EXPLAIN + '\n\nTurn on replay jump?')) return;
     post('/api/replay-jump', { enabled: on });
   };
   return el('div', { class: 'muted', style: 'font-size:13px;margin-top:10px' },
-    el('b', {}, 'Replay-spring: '),
-    r.optIn ? ['til (EnableReplayApi=1 i game.cfg). ', el('button', { class: 'rbtn', onclick: () => toggle(false) }, 'Slå replay-spring fra')]
-      : r.jump ? "Replay API'et er allerede slået til i game.cfg - programmet hopper direkte til øjeblikket."
-      : ['fra. ', REPLAY_EXPLAIN, ' ', r.cfgFound ? el('button', { class: 'rbtn', onclick: () => toggle(true) }, 'Slå replay-spring til')
-        : el('span', {}, "(League's game.cfg er ikke fundet endnu - start League-klienten.)")],
-    r.cfgError ? el('div', {}, `game.cfg kunne ikke læses: ${r.cfgError}`) : null);
+    el('b', {}, 'Replay jump: '),
+    r.optIn ? ['on (EnableReplayApi=1 in game.cfg). ', el('button', { class: 'rbtn', onclick: () => toggle(false) }, 'Turn off replay jump')]
+      : r.jump ? 'The Replay API is already enabled in game.cfg - the app jumps straight to the moment.'
+      : ['off. ', REPLAY_EXPLAIN, ' ', r.cfgFound ? el('button', { class: 'rbtn', onclick: () => toggle(true) }, 'Turn on replay jump')
+        : el('span', {}, "(League's game.cfg not found yet - start the League client.)")],
+    r.cfgError ? el('div', {}, `game.cfg could not be read: ${r.cfgError}`) : null);
 }
 
 function clipRow(c) {
   const local = ['127.0.0.1', 'localhost'].includes(location.hostname);
   const src = '/clip?f=' + encodeURIComponent(c.file);
   return el('div', {},
-    el('div', { class: 'clip' }, el('b', {}, c.t != null ? clock(c.t) : c.est != null ? `ca. ${clock(c.est)}` : 'Klip'),
-      c.t != null ? `død til ${c.killer || '?'}` : null, el('span', { class: 'muted' }, c.name),
-      local ? el('button', { onclick: () => { openClips.has(c.file) ? openClips.delete(c.file) : openClips.add(c.file); render(lastState); } }, openClips.has(c.file) ? 'Skjul' : 'Afspil') : null,
-      local ? el('button', { onclick: () => post('/api/open-clip', { file: c.file }) }, 'Åbn fil') : null),
+    el('div', { class: 'clip' }, el('b', {}, c.t != null ? clock(c.t) : c.est != null ? `approx. ${clock(c.est)}` : 'Clip'),
+      c.t != null ? `died to ${c.killer || '?'}` : null, el('span', { class: 'muted' }, c.name),
+      local ? el('button', { onclick: () => { openClips.has(c.file) ? openClips.delete(c.file) : openClips.add(c.file); render(lastState); } }, openClips.has(c.file) ? 'Hide' : 'Play') : null,
+      local ? el('button', { onclick: () => post('/api/open-clip', { file: c.file }) }, 'Open file') : null),
     local && openClips.has(c.file) ? el('video', { src, controls: 'controls', preload: 'metadata' }) : null);
 }
 
@@ -1146,11 +1150,11 @@ function olderButton() {
   if (!['127.0.0.1', 'localhost'].includes(location.hostname)) return null;
   return el('div', { style: 'margin-top:10px' }, el('a', { href: '#', onclick: async (e) => {
     e.preventDefault();
-    e.target.textContent = 'Henter...';
+    e.target.textContent = 'Loading...';
     const res = await fetch('/api/review-old', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     const j = await res.json().catch(() => ({}));
-    e.target.textContent = j.ok ? `Fandt ${j.found} af ${j.tried} ældre kampe i klienten` : (j.error || 'Kunne ikke hente');
-  } }, 'Hent gennemgang af ældre kampe (fra klientens kamphistorik)'));
+    e.target.textContent = j.ok ? `Found ${j.found} of ${j.tried} older games in the client` : (j.error || 'Could not fetch');
+  } }, "Get reviews of older games (from the client's match history)"));
 }
 
 // Grupper med under 10 kampe - med antal (undtagen den der allerede står i "venter"-teksten).
@@ -1158,41 +1162,41 @@ function pendingLine(p) {
   const w = p.waiting;
   const list = (p.pending || []).filter((x) => !(w && x.champion.id === w.champion.id && x.position === w.position));
   return list.length ? el('div', { class: 'muted', style: 'font-size:13px;margin-top:4px' },
-    `For få kampe endnu (mindst ${p.minGames}): ` + list.map((x) => `${x.champion.name} ${x.position} ${x.games}`).join(', ')) : null;
+    `Too few games yet (at least ${p.minGames}): ` + list.map((x) => `${x.champion.name} ${x.position} ${x.games}`).join(', ')) : null;
 }
 
 function patternsCard(p) {
   if (!p) return null;
-  return el('div', { class: 'card' }, el('h2', {}, 'Dine mønstre'),
+  return el('div', { class: 'card' }, el('h2', {}, 'Your patterns'),
     p.groups.length ? p.groups.map((g) => el('div', { style: 'margin-bottom:10px' },
       el('div', { class: 'plan-head', style: 'margin-bottom:2px' }, g.champion ? img(g.champion.icon, g.champion.name, 'plan-ic') : null,
-        el('b', {}, g.champion ? `${g.champion.name} ${g.position}` : `Alle dine ${g.position}-kampe`),
-        el('span', { class: 'muted' }, `${g.games} kampe${g.reviewed != null ? `, ${g.reviewed} med gennemgang` : ''}`)),
+        el('b', {}, g.champion ? `${g.champion.name} ${g.position}` : `All your ${g.position} games`),
+        el('span', { class: 'muted' }, `${g.games} games${g.reviewed != null ? `, ${g.reviewed} reviewed` : ''}`)),
       el('ul', { class: 'notes', style: 'margin-top:4px' }, g.lines.map((l) => el('li', {}, l)))))
       : el('div', { class: 'muted' }, p.waiting
-        ? `Mønstre vises fra ${p.minGames} kampe med samme champion og rolle (${p.waiting.champion.name} ${p.waiting.position}: ${p.waiting.games} indtil nu).`
-        : `Mønstre vises fra ${p.minGames} kampe med samme champion og rolle.`),
+        ? `Patterns show from ${p.minGames} games with the same champion and role (${p.waiting.champion.name} ${p.waiting.position}: ${p.waiting.games} so far).`
+        : `Patterns show from ${p.minGames} games with the same champion and role.`),
     pendingLine(p),
-    el('div', { class: 'muted', style: 'font-size:13px;margin-top:6px' }, 'Sammenhænge i dine egne kampe (med antal) - ikke årsager. Skillelinjer er dine egne medianer.'));
+    el('div', { class: 'muted', style: 'font-size:13px;margin-top:6px' }, 'Correlations in your own games (with counts) - not causes. Thresholds are your own medians.'));
 }
 
 function patternsPickCard(p) {
   if (!p || !p.lines.length) return null;
-  return el('div', { class: 'card' }, el('h2', {}, `Dine mønstre (${p.games} kampe)`),
+  return el('div', { class: 'card' }, el('h2', {}, `Your patterns (${p.games} games)`),
     el('ul', { class: 'notes', style: 'margin-top:0' }, p.lines.map((l) => el('li', {}, l))),
-    el('div', { class: 'muted', style: 'font-size:13px;margin-top:6px' }, 'Sammenhænge i dine egne kampe - ikke årsager.'));
+    el('div', { class: 'muted', style: 'font-size:13px;margin-top:6px' }, 'Correlations in your own games - not causes.'));
 }
 
 // ---------- Coach: de vigtigste ændringer i din spillestil (før og efter kampen - aldrig under) ----------
-const COACH_POS_NOTE = 'Timelinen har én position pr. minut, så "ved dragen" er omtrentligt: inden for 3.000 enheder af stedet hvor monsteret døde, i minut-billedet lige før eller lige efter.';
+const COACH_POS_NOTE = 'The timeline has one position per minute, so "at the dragon" is approximate: within 3,000 units of where the monster died, in the minute snapshot just before or just after.';
 function coachItem(a, n, withGame, media) {
   return el('div', { class: 'coach-item' },
     el('h3', {}, `${n}. ${a.title}`),
     withGame && a.game ? el('div', { class: 'coach-num' }, el('b', {}, a.game)) : null,
     el('div', { class: 'coach-num' }, a.evidence),
     a.extra ? el('div', { class: 'coach-num muted' }, a.extra) : null,
-    el('div', { class: 'muted', style: 'font-size:13px' }, `${a.split} (${a.scope}, ${a.games} kampe)`),
-    el('div', { class: 'coach-next' }, el('b', {}, 'Næste kamp: '), a.next),
+    el('div', { class: 'muted', style: 'font-size:13px' }, `${a.split} (${a.scope}, ${a.games} games)`),
+    el('div', { class: 'coach-next' }, el('b', {}, 'Next game: '), a.next),
     media || null,
     a.url ? el('div', { class: 'climb-src', style: 'margin-top:3px' }, a.source, ' - ', srcLink(a.url)) : null);
 }
@@ -1202,9 +1206,9 @@ function clipsToggle(key, clips, withGame) {
   if (!isLocal() || !clips.length) return null;
   const open = openMedia.has(key);
   return [el('button', { class: 'rbtn', style: 'margin-left:0', onclick: () => { open ? openMedia.delete(key) : openMedia.add(key); render(lastState); } },
-      open ? 'Skjul klip' : `Se ${clips.length} klip`),
+      open ? 'Hide clips' : `Watch ${clips.length} clip${clips.length === 1 ? '' : 's'}`),
     open ? el('div', { class: 'clips' }, clips.map((m) => el('div', {},
-      el('div', { class: 'clip' }, withGame ? el('span', { class: 'muted' }, `${new Date(m.date).toLocaleDateString('da-DK')} ${m.champion}`) : null, m.what),
+      el('div', { class: 'clip' }, withGame ? el('span', { class: 'muted' }, `${new Date(m.date).toLocaleDateString('en-US')} ${m.champion}`) : null, m.what),
       clipVideo(m.clip.file)))) : null];
 }
 // Kampgennemgangen: øjeblikkene i denne kamp.
@@ -1222,34 +1226,34 @@ function cardMedia(s, a) {
   if (!md) return null;
   if (md.clips.length) return el('div', { class: 'moments' }, clipsToggle(`c-${a.key}`, md.clips, true));
   if (md.replay && md.replay.moments.length && isLocal()) {
-    return el('div', { class: 'moments' }, el('span', { class: 'muted' }, `Fra ${new Date(md.replay.date).toLocaleDateString('da-DK')} ${md.replay.champion}${md.replay.result ? ` (${md.replay.result})` : ''}:`),
+    return el('div', { class: 'moments' }, el('span', { class: 'muted' }, `Fra ${new Date(md.replay.date).toLocaleDateString('en-US')} ${md.replay.champion}${md.replay.result ? ` (${resultText(md.replay.result)})` : ''}:`),
       el('ul', { class: 'notes', style: 'margin-top:2px' }, md.replay.moments.map((m) => el('li', {}, m.what, replayBtn(s, md.replay, m.t)))));
   }
   return null;
 }
-const needText = (role, need) => `Spil ${need} kamp${need === 1 ? '' : 'e'} mere med rollen ${role} (med kampgennemgang), så kan coachen måle dine råd.`;
+const needText = (role, need) => `Play ${need} more game${need === 1 ? '' : 's'} as ${role} (with game review), then the coach can measure your tips.`;
 // Kampgennemgangen: de op til 3 vigtigste ting fra netop denne kamp.
 function coachGameBlock(c, s, g) {
   if (!c) return null;
-  return [el('div', { class: 'plan-sub' }, 'Coach: 3 ting fra denne kamp'),
+  return [el('div', { class: 'plan-sub' }, 'Coach: 3 things from this game'),
     c.need ? el('div', { class: 'muted', style: 'font-size:13px;margin-top:4px' }, needText(c.role, c.need))
       : c.advice.length ? c.advice.map((a, i) => coachItem(a, i + 1, true, gameMedia(s, a, g)))
-      : el('div', { class: 'muted', style: 'font-size:13px;margin-top:4px' }, 'Ingen af coachens punkter lå på den dårlige side af din median i denne kamp.')];
+      : el('div', { class: 'muted', style: 'font-size:13px;margin-top:4px' }, "None of the coach's points were on the bad side of your median in this game.")];
 }
 function coachCard(c, s) {
   if (!c) return null;
   const m = c.main;
-  return el('div', { class: 'card' }, el('h2', {}, 'Din coach: de 5 vigtigste ændringer'),
+  return el('div', { class: 'card' }, el('h2', {}, 'Your coach: the 5 most important changes'),
     el('div', { class: 'muted', style: 'font-size:13px;margin-bottom:4px' },
-      `Målt i ${m.scope} (${m.games} kampe med kampgennemgang), sorteret efter hvor meget de hænger sammen med dine nederlag. Rådene vises kun før og efter kampen.`),
+      `Measured in ${m.scope} (${m.games} games with game review), sorted by how strongly they correlate with your losses. Tips are only shown before and after the game.`),
     m.need ? el('div', { style: 'font-size:13px' }, needText(m.role, m.need))
       : m.advice.length ? m.advice.map((a, i) => coachItem(a, i + 1, false, cardMedia(s, a)))
-      : el('div', { class: 'muted', style: 'font-size:13px' }, 'Ingen af de målte råd skiller dine sejre fra dine nederlag endnu.'),
-    c.others.length ? [el('div', { class: 'plan-sub' }, 'Dine andre roller'),
+      : el('div', { class: 'muted', style: 'font-size:13px' }, 'None of the measured tips separate your wins from your losses yet.'),
+    c.others.length ? [el('div', { class: 'plan-sub' }, 'Your other roles'),
       el('ul', { class: 'notes' }, c.others.map((o) => el('li', {}, `${o.role}: `, o.need ? needText(o.role, o.need)
-        : o.top ? [el('b', {}, o.top.title), ` - ${o.top.evidence} Næste kamp: ${o.top.next} `, srcLink(o.top.url)] : 'ingen af rådene skiller sejre fra nederlag endnu.')))] : null,
-    el('div', { class: 'muted', style: 'font-size:13px;margin-top:8px' }, COACH_POS_NOTE, ' Sammenhænge i dine egne kampe (med antal) - ikke bevis for årsag. Kan ikke måles: ',
-      c.unmeasured.join(', '), '. ', srcLink(c.sources, 'Kilder og metode')));
+        : o.top ? [el('b', {}, o.top.title), ` - ${o.top.evidence} Next game: ${o.top.next} `, srcLink(o.top.url)] : 'none of the tips separate wins from losses yet.')))] : null,
+    el('div', { class: 'muted', style: 'font-size:13px;margin-top:8px' }, COACH_POS_NOTE, ' Correlations in your own games (with counts) - not proof of cause. Cannot be measured: ',
+      c.unmeasured.join(', '), '. ', srcLink(c.sources, 'Sources and method')));
 }
 // Champion select: én linje for rollen/championen.
 function coachPickCard(p) {
@@ -1260,29 +1264,29 @@ function coachPickCard(p) {
 }
 
 // ---------- Din champion-pulje ----------
-const formDots = (f) => el('span', { class: 'form', title: 'Dine sidste kampe på championen (nyeste til venstre): grøn = sejr, rød = nederlag' },
+const formDots = (f) => el('span', { class: 'form', title: 'Your last games on the champion (newest on the left): green = win, red = loss' },
   f.map((w) => el('i', { class: w ? 'w' : '' })));
 function poolCard(p) {
   if (!p) return null;
-  return el('div', { class: 'card' }, el('h2', {}, 'Din champion-pulje'),
+  return el('div', { class: 'card' }, el('h2', {}, 'Your champion pool'),
     p.roles.map((r) => el('div', { class: 'pool-role' },
-      el('div', { class: 'plan-sub', style: 'margin-top:0' }, `${r.role} - ${r.games} kampe`),
-      r.best.length ? el('div', { style: 'font-size:13px' }, el('b', {}, 'Du vinder mest med: '),
-        r.best.map((id, i) => { const c = r.champions.find((x) => x.id === id); return [i ? ', ' : '', `${c.name} (${c.wins} af ${c.games}${c.few ? ', få kampe' : ''})`]; })) : null,
+      el('div', { class: 'plan-sub', style: 'margin-top:0' }, `${r.role} - ${r.games} games`),
+      r.best.length ? el('div', { style: 'font-size:13px' }, el('b', {}, 'You win most with: '),
+        r.best.map((id, i) => { const c = r.champions.find((x) => x.id === id); return [i ? ', ' : '', `${c.name} (${c.wins} of ${c.games}${c.few ? ', few games' : ''})`]; })) : null,
       r.champions.slice(0, 8).map((c) => el('div', { class: 'pool-row' }, img(c.icon, c.name),
         el('span', { class: 'nm' + (r.best[0] === c.id ? ' best' : '') }, c.name),
-        el('span', {}, `${c.wins} af ${c.games}`), el('span', { class: 'muted' }, `(${Math.round(c.wins / c.games * 100)} %)`),
+        el('span', {}, `${c.wins} of ${c.games}`), el('span', { class: 'muted' }, `(${Math.round(c.wins / c.games * 100)}%)`),
         formDots(c.form),
-        c.few ? el('span', { class: 'muted', style: 'font-size:13px' }, 'få kampe') : null,
+        c.few ? el('span', { class: 'muted', style: 'font-size:13px' }, 'few games') : null,
         c.mastery && c.mastery.points != null ? el('span', { class: 'muted', style: 'margin-left:auto;font-size:13px' }, `${num(c.mastery.points)} mastery${c.mastery.level != null ? ` (level ${c.mastery.level})` : ''}`) : null)),
-      el('div', { style: 'font-size:13px;margin-top:4px' }, `${r.distinct} forskellige champions i dine sidste ${r.last} ${r.role}-kampe.`, r.topVsRest ? ` ${r.topVsRest}.` : ''))),
-    p.client ? [el('div', { class: 'plan-sub' }, `Klientens kamphistorik (${p.client.games} kampe, alle roller)`),
+      el('div', { style: 'font-size:13px;margin-top:4px' }, `${r.distinct} different champions in your last ${r.last} ${r.role} games.`, r.topVsRest ? ` ${r.topVsRest}.` : ''))),
+    p.client ? [el('div', { class: 'plan-sub' }, `Client match history (${p.client.games} games, all roles)`),
       el('div', { class: 'champs' }, p.client.champions.map((c) => el('div', { class: 'champ-row' }, img(c.icon, c.name), el('b', {}, c.name),
-        fill(c.wins / c.games, c.games < 10 ? '' : wrClass(c.wins / c.games)), el('span', {}, `${c.wins} af ${c.games}`)))),
-      el('div', { class: 'muted', style: 'font-size:13px' }, `${p.client.distinct} forskellige champions. Grøn og rød vises fra 10 kampe.`),
-      el('div', { class: 'muted', style: 'font-size:13px' }, 'Klientens kamphistorik har ingen pålidelig rolle, så den står samlet.')] : null,
-    !p.masteryKnown ? el('div', { class: 'muted', style: 'font-size:13px;margin-top:4px' }, 'Mastery hentes fra klienten, når den er i lobbyen.') : null,
-    source(`Fra dine kampe med programmet (rollen kendes fra kampen). Sorteret efter den nederste grænse af din win rate (95 %, Wilson), så 1 af 1 ikke slår 9 af 15. "Få kampe" = under ${p.few} kampe på championen.`),
+        fill(c.wins / c.games, c.games < 10 ? '' : wrClass(c.wins / c.games)), el('span', {}, `${c.wins} of ${c.games}`)))),
+      el('div', { class: 'muted', style: 'font-size:13px' }, `${p.client.distinct} different champions. Green and red shown from 10 games.`),
+      el('div', { class: 'muted', style: 'font-size:13px' }, 'The client match history has no reliable role, so it is shown combined.')] : null,
+    !p.masteryKnown ? el('div', { class: 'muted', style: 'font-size:13px;margin-top:4px' }, 'Mastery is fetched from the client when it is in the lobby.') : null,
+    source(`From your games with the app (the role is known from the game). Sorted by the lower bound of your win rate (95%, Wilson), so 1 of 1 doesn't beat 9 of 15. "Few games" = under ${p.few} games on the champion.`),
     el('div', { class: 'climb-src', style: 'margin-top:8px' }, p.sources.map((x) => [x.name, ' - ', srcLink(x.url), '. ']), srcLink(p.research, 'Research')));
 }
 function poolPickLine(p) {
@@ -1291,8 +1295,8 @@ function poolPickLine(p) {
 }
 
 // ---------- Klatre-tjek (de kendte low elo-huller i dine egne kampe) ----------
-const dec1 = (x, n = 1) => x.toFixed(n).replace('.', ',');
-const srcLink = (url, text = 'kilde') => url ? el('a', { href: url, target: '_blank', rel: 'noopener', class: 'climb-src' }, text) : null;
+const dec1 = (x, n = 1) => x.toFixed(n);
+const srcLink = (url, text = 'source') => url ? el('a', { href: url, target: '_blank', rel: 'noopener', class: 'climb-src' }, text) : null;
 function tipBox(tip) {
   if (!tip) return null;
   return el('div', { class: 'climb-tip' }, tip.text, el('div', { class: 'climb-src', style: 'margin-top:3px' }, tip.source, ' - ', srcLink(tip.url)));
@@ -1302,58 +1306,58 @@ const guardBox = (g) => (g ? el('div', { class: 'climb-guard' }, g.text, g.url ?
 // Under kampgennemgangen: kampens op til 3 største huller mod din median + kampen mod kilden.
 function climbGameBlock(c) {
   if (!c) return null;
-  return [el('div', { class: 'plan-sub' }, 'Klatre-tjek: kampens største huller'),
+  return [el('div', { class: 'plan-sub' }, 'Climb check: biggest leaks this game'),
     c.leaks.length ? el('ol', { class: 'notes' }, c.leaks.map((l) => el('li', {}, l.text, el('div', { class: 'muted', style: 'font-size:13px' }, l.wins))))
-      : el('div', { class: 'muted', style: 'font-size:13px;margin-top:4px' }, `Ingen af de målte huller var værre end din median i denne kamp (eller der er under 10 kampe at sammenligne med i ${c.scope}).`),
+      : el('div', { class: 'muted', style: 'font-size:13px;margin-top:4px' }, `None of the measured leaks were worse than your median this game (or there are fewer than 10 games to compare with in ${c.scope}).`),
     c.leaks.length && c.leaks[0].tip ? tipBox(c.leaks[0].tip) : null,
-    c.refs && c.refs.length ? [el('div', { class: 'muted', style: 'font-size:13px;margin-top:8px' }, 'Mod kilden (NA ranked solo, okt. 2026): ', srcLink(c.refUrl, 'amitilted.com')),
+    c.refs && c.refs.length ? [el('div', { class: 'muted', style: 'font-size:13px;margin-top:8px' }, 'Vs the source (NA ranked solo, Oct 2026): ', srcLink(c.refUrl, 'amitilted.com')),
       el('ul', { class: 'notes', style: 'font-size:13px;margin-top:2px' }, c.refs.map((r) => el('li', {}, r)))] : null];
 }
 
 function climbCard(c) {
   if (!c) return null;
   const t = c.tilt;
-  const row = (r) => `${r.wins} af ${r.games}`;
-  return el('div', { class: 'card' }, el('h2', {}, 'Klatre-tjek'),
+  const row = (r) => `${r.wins} of ${r.games}`;
+  return el('div', { class: 'card' }, el('h2', {}, 'Climb check'),
     el('div', { class: 'muted', style: 'font-size:13px;margin-bottom:6px' },
-      `De kendte grunde til at man ikke klatrer i low elo, målt i ${c.scope} (${c.games} kampe). Kun tal - skillelinjen er din egen median.`),
+      `The known reasons people don't climb in low elo, measured in ${c.scope} (${c.games} games). Numbers only - the threshold is your own median.`),
     // Sidste kamps huller står i kampgennemgangen ovenfor - kun her, hvis gennemgangen er slået fra.
-    c.last && c.last.leaks.length && !c.reviewShown ? [el('div', { class: 'plan-sub' }, `Sidste kamp: ${c.last.champion}${c.last.result ? ` (${c.last.result})` : ''}`),
+    c.last && c.last.leaks.length && !c.reviewShown ? [el('div', { class: 'plan-sub' }, `Last game: ${c.last.champion}${c.last.result ? ` (${resultText(c.last.result)})` : ''}`),
       el('ol', { class: 'notes' }, c.last.leaks.map((l) => el('li', {}, l.text, el('div', { class: 'muted', style: 'font-size:13px' }, l.wins)))),
       tipBox(c.last.leaks[0].tip)] : null,
-    c.costs.length ? [el('div', { class: 'plan-sub' }, 'Det der hænger mest sammen med dine nederlag'),
+    c.costs.length ? [el('div', { class: 'plan-sub' }, 'What correlates most with your losses'),
       el('ul', { class: 'notes' }, c.costs.map((x) => el('li', {}, x.text, ' ', x.tip ? srcLink(x.tip.url) : null)))]
-      : el('div', { class: 'muted', style: 'font-size:13px' }, `Sammenligningen kommer, når ${c.minGames} kampe har kampgennemgang med de nye tal.`),
-    c.lead || c.phases || c.multi ? [el('div', { class: 'plan-sub' }, 'Føring og dødsfald'),
+      : el('div', { class: 'muted', style: 'font-size:13px' }, `The comparison appears once ${c.minGames} games have a game review with the new numbers.`),
+    c.lead || c.phases || c.multi ? [el('div', { class: 'plan-sub' }, 'Leads and deaths'),
       el('ul', { class: 'notes' },
         c.lead ? el('li', {}, c.lead) : null,
-        c.phases ? el('li', {}, `Dødsfald pr. 10 min: ${c.phases.rows.map((r) => `${r.label} ${dec1(r.per10)}`).join(' - ')} (${c.phases.games} kampe)`) : null,
+        c.phases ? el('li', {}, `Deaths per 10 min: ${c.phases.rows.map((r) => `${r.label} ${dec1(r.per10)}`).join(' - ')} (${c.phases.games} games)`) : null,
         c.multi ? el('li', {}, c.multi) : null)] : null,
-    c.trends.length ? [el('div', { class: 'plan-sub' }, 'Udvikling: median i dine sidste 10 kampe mod de 10 før'),
+    c.trends.length ? [el('div', { class: 'plan-sub' }, 'Trend: median in your last 10 games vs the 10 before'),
       el('ul', { class: 'notes' }, c.trends.map((r) => el('li', {}, `${r.label}: `,
-        el('b', { class: r.better == null ? '' : r.better ? 'good' : 'bad' }, r.last), ` (før: ${r.before})`)))] : null,
-    c.pool ? [el('div', { class: 'plan-sub' }, `Champion-pulje (sidste ${c.pool.games} kampe)`),
-      el('div', { style: 'font-size:13px;margin-top:4px' }, `${c.pool.champions} champions i ${c.pool.roles} roller: `,
+        el('b', { class: r.better == null ? '' : r.better ? 'good' : 'bad' }, r.last), ` (before: ${r.before})`)))] : null,
+    c.pool ? [el('div', { class: 'plan-sub' }, `Champion pool (last ${c.pool.games} games)`),
+      el('div', { style: 'font-size:13px;margin-top:4px' }, `${c.pool.champions} champions in ${c.pool.roles} roles: `,
         c.pool.list.map((x, i) => [i ? ' · ' : '', `${x.champion.name} ${x.position} ${x.wins}/${x.games}`])),
       c.pool.topVsRest ? el('div', { style: 'font-size:13px;margin-top:2px' }, c.pool.topVsRest) : null,
-      el('div', { class: 'climb-src', style: 'margin-top:2px' }, 'iTero (1M+ solo queue-kampe omkring Gold): win rate krydser 50 % efter ca. 20 kampe på en champion - ', srcLink('https://itero.gg/articles/mastery-a-statistical-summary'))] : null,
-    t ? [el('div', { class: 'plan-sub' }, `Tilt og sessioner (klientens kamphistorik, ${t.games} kampe, ${t.wins} sejre)`),
+      el('div', { class: 'climb-src', style: 'margin-top:2px' }, 'iTero (1M+ solo queue games around Gold): win rate crosses 50% after approx. 20 games on a champion - ', srcLink('https://itero.gg/articles/mastery-a-statistical-summary'))] : null,
+    t ? [el('div', { class: 'plan-sub' }, `Tilt and sessions (client match history, ${t.games} games, ${t.wins} wins)`),
       el('ul', { class: 'notes' },
-        el('li', {}, 'Sejre efter tab i træk: ' + t.after.filter((r) => r.games).map((r) => `${r.k}${r.k === 3 ? '+' : ''} tab: ${row(r)}`).join(' - ')),
-        el('li', {}, `1.-2. kamp i en session: ${row(t.nth.early)} - 3. kamp eller senere: ${row(t.nth.late)}`),
-        t.hour ? el('li', {}, `Startet før kl. ${t.hour.medHour}: ${row(t.hour.before)} - fra kl. ${t.hour.medHour}: ${row(t.hour.from)} (din median for starttidspunkt)`) : null),
-      el('div', { class: 'climb-src' }, `"I træk" = næste kamp startede senest ${t.gapMin} min efter den forrige. Tilt-vagten melder efter ${t.k} tab i træk (${t.own ? 'ud fra dine egne kampe' : 'kildens tal - dine egne kampe viser ikke et tydeligt fald'}). `,
+        el('li', {}, 'Wins after losses in a row: ' + t.after.filter((r) => r.games).map((r) => `${r.k}${r.k === 3 ? '+' : ''} losses: ${row(r)}`).join(' - ')),
+        el('li', {}, `Games 1-2 in a session: ${row(t.nth.early)} - game 3 or later: ${row(t.nth.late)}`),
+        t.hour ? el('li', {}, `Started before ${t.hour.medHour}:00: ${row(t.hour.before)} - from ${t.hour.medHour}:00: ${row(t.hour.from)} (your median start time)`) : null),
+      el('div', { class: 'climb-src' }, `"In a row" = the next game started at most ${t.gapMin} min after the previous one. The tilt guard warns after ${t.k} losses in a row (${t.own ? 'based on your own games' : "the source's numbers - your own games show no clear drop"}). `,
         srcLink('https://www.itero.gg/articles/lol-tilt'))] : null,
-    el('div', { class: 'muted', style: 'font-size:13px;margin-top:8px' }, 'Sammenhænge i dine egne kampe (med antal) - ikke årsager. Kan ikke måles: minimap/jungle-tracking, recall-timing og positionering i teamfights. ',
-      srcLink(c.sources, 'Kilder og metode')));
+    el('div', { class: 'muted', style: 'font-size:13px;margin-top:8px' }, 'Correlations in your own games (with counts) - not causes. Cannot be measured: minimap/jungle tracking, recall timing and positioning in teamfights. ',
+      srcLink(c.sources, 'Sources and method')));
 }
 
 // Champion select: én linje fokus + tilt-vagt + champion-erfaring.
 function climbPickCard(p) {
   if (!p) return null;
-  return el('div', { class: 'card' }, el('h2', {}, 'Klatre-tjek'),
+  return el('div', { class: 'card' }, el('h2', {}, 'Climb check'),
     guardBox(p.guard),
-    p.focus ? [el('div', { style: 'font-size:13px' }, el('b', {}, 'Fokus: '), p.focus.text), tipBox(p.focus.tip)] : null,
+    p.focus ? [el('div', { style: 'font-size:13px' }, el('b', {}, 'Focus: '), p.focus.text), tipBox(p.focus.tip)] : null,
     p.mastery ? el('div', { class: 'climb-tip', style: 'border-left-color:var(--gold)' }, p.mastery.text, ' ', srcLink(p.mastery.url)) : null);
 }
 
@@ -1367,46 +1371,46 @@ function gameplanCard(p, live) {
   if (!p) return null;
   const chip = (label, value) => value ? el('span', { class: 'pill' }, `${label}: `, el('b', {}, value)) : null;
   const few = fewGames(p.games);
-  const now = p.now ? [el('div', { class: 'plan-sub' }, 'Lige nu'), el('ul', { class: 'notes', style: 'margin-top:4px' }, p.now.map((l) => el('li', {}, l)))] : null;
-  const changes = p.log.length ? [el('div', { class: 'plan-sub' }, 'Ændringer'), el('ul', { class: 'notes plan-log', style: 'margin-top:4px' }, p.log.slice(0, 6).map((l) => el('li', {}, el('span', { class: 'muted' }, clock(l.t) + ' '), l.text)))] : null;
+  const now = p.now ? [el('div', { class: 'plan-sub' }, 'Right now'), el('ul', { class: 'notes', style: 'margin-top:4px' }, p.now.map((l) => el('li', {}, l)))] : null;
+  const changes = p.log.length ? [el('div', { class: 'plan-sub' }, 'Changes'), el('ul', { class: 'notes plan-log', style: 'margin-top:4px' }, p.log.slice(0, 6).map((l) => el('li', {}, el('span', { class: 'muted' }, clock(l.t) + ' '), l.text)))] : null;
   const balance = live && p.balance ? el('div', { class: 'balance ' + p.balance.side },
-    el('b', {}, p.balance.label), el('span', { class: 'why' }, p.balance.why.length ? p.balance.why.join(' · ') : 'lige i level og items')) : null;
+    el('b', {}, p.balance.label), el('span', { class: 'why' }, p.balance.why.length ? p.balance.why.join(' · ') : 'even in level and items')) : null;
   const won = p.duels.filter((d) => d.won).length;
-  const duels = live && p.duels.length ? [el('div', { class: 'plan-sub' }, `Dueller mod ${p.opponent.name}: ${won}-${p.duels.length - won}`),
+  const duels = live && p.duels.length ? [el('div', { class: 'plan-sub' }, `Duels vs ${p.opponent.name}: ${won}-${p.duels.length - won}`),
     el('div', { class: 'duels' }, p.duels.map((d) => el('div', { class: 'duel ' + (d.won ? 'won' : 'lost'), title: d.context },
-      `${clock(d.t)} ${d.won ? 'Dræbte' : 'Døde'}${d.solo ? '' : ' (hjælp)'} · ${d.context}`)))] : null;
+      `${clock(d.t)} ${d.won ? 'Killed' : 'Died'}${d.solo ? '' : ' (assisted)'} · ${d.context}`)))] : null;
   // Faser: i champion select hele planen, i kampen den fase du er i (resten kan foldes ud).
   const phaseEl = (ph) => el('div', { class: 'phase' + (ph.key === p.phaseNow ? ' now' : '') },
-    el('div', { class: 'plan-sub' }, (ph.key === p.phaseNow ? 'Nu: ' : '') + ph.title),
+    el('div', { class: 'plan-sub' }, (ph.key === p.phaseNow ? 'Now: ' : '') + ph.title),
     el('ul', { class: 'notes' }, ph.lines.map((l) => el('li', {}, l))));
   const current = p.phases.find((ph) => ph.key === p.phaseNow);
   const others = p.phases.filter((ph) => ph !== current);
   const phases = !p.phases.length ? null : live
-    ? [current ? phaseEl(current) : null, others.length ? el('details', { class: 'phase' }, el('summary', { class: 'muted', style: 'font-size:13px;cursor:pointer' }, 'Hele planen'), others.map(phaseEl)) : null]
+    ? [current ? phaseEl(current) : null, others.length ? el('details', { class: 'phase' }, el('summary', { class: 'muted', style: 'font-size:13px;cursor:pointer' }, 'Full plan'), others.map(phaseEl)) : null]
     : p.phases.map(phaseEl);
   const r = p.record;
   const record = r ? el('div', { class: 'muted', style: 'font-size:13px;margin:-4px 0 8px' },
-    `Dine kampe mod ${p.opponent.name}: ${r.games}` + (r.wins + r.losses ? ` (${r.wins} sejre, ${r.losses} nederlag)` : '') +
-    (r.duelsWon + r.duelsLost ? ` · dueller ${r.duelsWon}-${r.duelsLost}` : '')) : null;
+    `Your games vs ${p.opponent.name}: ${r.games}` + (r.wins + r.losses ? ` (${r.wins} wins, ${r.losses} losses)` : '') +
+    (r.duelsWon + r.duelsLost ? ` · duels ${r.duelsWon}-${r.duelsLost}` : '')) : null;
   return el('div', { class: 'card plan' },
     el('div', { class: 'plan-head' },
-      img(p.me.icon, p.me.name, 'plan-ic'), el('span', { class: 'muted' }, 'mod'), img(p.opponent.icon, p.opponent.name, 'plan-ic'),
-      el('h2', { style: 'margin:0' }, `Gameplan mod ${p.opponent.name}`),
+      img(p.me.icon, p.me.name, 'plan-ic'), el('span', { class: 'muted' }, 'vs'), img(p.opponent.icon, p.opponent.name, 'plan-ic'),
+      el('h2', { style: 'margin:0' }, `Gameplan vs ${p.opponent.name}`),
       p.winRate != null ? el('span', { class: 'wr ' + (few ? 'few' : wrClass(p.winRate)), style: 'margin-left:auto;font-size:18px' }, pct(p.winRate)) : null),
-    p.games ? el('div', { class: 'muted', style: 'font-size:13px;margin:-4px 0 8px' }, `Win rate for ${p.me.name} mod ${p.opponent.name} i ${num(p.games)} kampe (OP.GG)` + (few ? ' - få kampe, usikkert tal' : '')) : null,
+    p.games ? el('div', { class: 'muted', style: 'font-size:13px;margin:-4px 0 8px' }, `Win rate for ${p.me.name} vs ${p.opponent.name} in ${num(p.games)} games (OP.GG)` + (few ? ' - few games, uncertain number' : '')) : null,
     record, balance,
     live ? now : null, live ? duels : null, live ? phases : null, live ? changes : null,
     el('div', { class: 'shards', style: 'margin:' + (live ? '10px' : '0') + ' 0 10px' },
       // OP.GG's "lane advantage" for junglere handler om starten af kampen, ikke en lane.
-      chip(p.position === 'JUNGLE' ? 'Tidligt i kampen' : 'Lane', p.laneAdvantage === 'jævn' ? 'jævn' : p.laneAdvantage && `fordel ${p.laneAdvantage}`),
-      chip('Flest solo kills', p.soloKill === 'jævn' ? 'jævnt' : p.soloKill)),
-    !live && p.tip ? el('blockquote', { class: 'tip' }, p.tip, el('div', { class: 'muted', style: 'font-size:13px;margin-top:4px' }, 'Tip fra OP.GG')) : null,
+      chip(p.position === 'JUNGLE' ? 'Early game' : 'Lane', ['jævn', 'even'].includes(p.laneAdvantage) ? 'even' : p.laneAdvantage && `favors ${p.laneAdvantage}`),
+      chip('Most solo kills', ['jævn', 'even'].includes(p.soloKill) ? 'even' : p.soloKill)),
+    !live && p.tip ? el('blockquote', { class: 'tip' }, p.tip, el('div', { class: 'muted', style: 'font-size:13px;margin-top:4px' }, 'Tip from OP.GG')) : null,
     !live && p.scaling ? el('div', { style: 'margin:8px 0' }, p.scaling) : null,
-    p.oppCore.length ? el('div', { class: 'plan-build' }, el('span', { class: 'muted' }, `${p.opponent.name} bygger typisk`), p.oppCore.map((it) => img(it.icon, it.name))) : null,
-    p.myCore.length ? el('div', { class: 'plan-build' }, el('span', { class: 'muted' }, 'Dit core build'), p.myCore.map((it) => img(it.icon, it.name))) : null,
+    p.oppCore.length ? el('div', { class: 'plan-build' }, el('span', { class: 'muted' }, `${p.opponent.name} usually builds`), p.oppCore.map((it) => img(it.icon, it.name))) : null,
+    p.myCore.length ? el('div', { class: 'plan-build' }, el('span', { class: 'muted' }, 'Your core build'), p.myCore.map((it) => img(it.icon, it.name))) : null,
     live ? null : phases,
     live ? null : now, live ? null : changes,
-    el('div', { class: 'muted', style: 'font-size:13px;margin-top:8px' }, 'Fakta og valg - du bestemmer selv hvornår du går ind.'));
+    el('div', { class: 'muted', style: 'font-size:13px;margin-top:8px' }, 'Facts and options - you decide when to go in.'));
 }
 
 const fmtDur = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
@@ -1418,35 +1422,35 @@ function historyCards(s) {
   return [
     winconHistoryCard(h.wincon),
     estimateHistoryCard(h.estimate),
-    el('div', { class: 'card' }, el('h2', {}, 'Seneste kamp'),
+    el('div', { class: 'card' }, el('h2', {}, 'Last game'),
       el('div', { class: 'crow', style: 'margin-bottom:12px' }, img(g.icon, g.champion),
         el('div', { class: 't' }, el('div', { class: 'n' }, `${g.champion} ${g.position ? '· ' + g.position : ''}`),
-          el('div', { class: 'r' }, `${g.kills}/${g.deaths}/${g.assists} · ${String(g.csPerMin).replace('.', ',')} CS/min · ${fmtDur(g.duration)}` + (g.matchup?.champion ? ` · mod ${g.matchup.champion}` : ''))),
-        el('div', { class: 'wr ' + (g.result === 'Sejr' ? 'good' : g.result === 'Nederlag' ? 'bad' : '') }, g.result || '')),
+          el('div', { class: 'r' }, `${g.kills}/${g.deaths}/${g.assists} · ${String(g.csPerMin)} CS/min · ${fmtDur(g.duration)}` + (g.matchup?.champion ? ` · vs ${g.matchup.champion}` : ''))),
+        el('div', { class: 'wr ' + (isWin(g.result) ? 'good' : isLoss(g.result) ? 'bad' : '') }, resultText(g.result) || '')),
       g.buys.length ? [
         el('div', { class: 'muted', style: 'font-size:13px;margin-bottom:6px' },
-          `Dine køb (grøn = var blandt forslagene, blå = tilpasset modstanderne)` + (g.followed != null ? ` · ${pct(g.followed)} fulgte forslagene` : '')),
+          `Your buys (green = among the suggestions, blue = adapted to the enemies)` + (g.followed != null ? ` · ${pct(g.followed)} followed the suggestions` : '')),
         el('div', { class: 'buys' }, g.buys.map((b) => el('div', { class: 'buy' + (b.adapted ? ' adp' : b.suggested ? ' sug' : '') }, img(b.icon, b.name), clock(b.t))))]
-        : el('div', { class: 'muted' }, 'Ingen færdige items købt.'),
-      g.goldDiff ? el('div', { class: 'muted', style: 'font-size:13px;margin-top:8px' }, `Item-guld ved slut: ${g.goldDiff > 0 ? '+' : ''}${num(g.goldDiff)} til dit hold`) : null,
+        : el('div', { class: 'muted' }, 'No completed items bought.'),
+      g.goldDiff ? el('div', { class: 'muted', style: 'font-size:13px;margin-top:8px' }, `Item gold at end: ${g.goldDiff > 0 ? '+' : ''}${num(g.goldDiff)} for your team`) : null,
       g.duels && g.duels.length ? [
-        el('div', { class: 'plan-sub' }, `Dueller mod ${g.matchup.champion}: ${g.duels.filter((d) => d.won).length}-${g.duels.filter((d) => !d.won).length}`),
+        el('div', { class: 'plan-sub' }, `Duels vs ${g.matchup.champion}: ${g.duels.filter((d) => d.won).length}-${g.duels.filter((d) => !d.won).length}`),
         el('div', { class: 'duels' }, g.duels.map((d) => el('div', { class: 'duel ' + (d.won ? 'won' : 'lost') },
-          `${clock(d.t)} ${d.won ? 'Dræbte' : 'Døde'}${d.solo ? '' : ' (hjælp)'} · ${d.context}`)))] : null,
-      g.lessons && g.lessons.length ? [el('div', { class: 'plan-sub' }, 'Læring'), el('ul', { class: 'notes', style: 'margin-top:4px' }, g.lessons.map((l) => el('li', {}, l)))] : null,
-      g.deathLog && g.deathLog.length ? [el('div', { class: 'plan-sub' }, `Dine dødsfald (${g.deathLog.length})`),
+          `${clock(d.t)} ${d.won ? 'Killed' : 'Died'}${d.solo ? '' : ' (assisted)'} · ${d.context}`)))] : null,
+      g.lessons && g.lessons.length ? [el('div', { class: 'plan-sub' }, 'Lessons'), el('ul', { class: 'notes', style: 'margin-top:4px' }, g.lessons.map((l) => el('li', {}, l)))] : null,
+      g.deathLog && g.deathLog.length ? [el('div', { class: 'plan-sub' }, `Your deaths (${g.deathLog.length})`),
         el('div', { class: 'duels' }, g.deathLog.map((d) => el('div', { class: 'duel lost', title: d.context || '' },
           `${clock(d.t)} ${d.killer}${d.helpers ? ` +${d.helpers}` : ''}` + (d.context ? ` · ${d.context}` : ''))))] : null,
-      g.balanceEnd && g.matchup ? el('div', { class: 'muted', style: 'font-size:13px;margin-top:4px' }, `Styrkeforhold mod ${g.matchup.champion} ved slut: ${g.balanceEnd}`) : null),
-    el('div', { class: 'card' }, el('h2', {}, 'Dine champions'),
+      g.balanceEnd && g.matchup ? el('div', { class: 'muted', style: 'font-size:13px;margin-top:4px' }, `Strength vs ${g.matchup.champion} at end: ${g.balanceEnd}`) : null),
+    el('div', { class: 'card' }, el('h2', {}, 'Your champions'),
       el('div', { class: 'tablewrap' }, el('table', { class: 'hist' },
-        el('tr', {}, ['Champion', 'Kampe', 'Sejre', 'KDA', 'Fulgte forslag'].map((x) => el('th', {}, x))),
+        el('tr', {}, ['Champion', 'Games', 'Wins', 'KDA', 'Followed tips'].map((x) => el('th', {}, x))),
         h.champions.map((c) => el('tr', {},
           el('td', {}, img(c.icon, c.champion), c.champion), el('td', {}, c.games),
-          el('td', {}, c.winRate != null ? pct(c.winRate) : '-'), el('td', {}, c.kda.toFixed(1).replace('.', ',')),
+          el('td', {}, c.winRate != null ? pct(c.winRate) : '-'), el('td', {}, c.kda.toFixed(1)),
           el('td', {}, c.followed != null ? pct(c.followed) : '-'))))),
-      el('div', { class: 'muted', style: 'font-size:13px;margin-top:8px' }, `Seneste ${h.recent.length} kampe: ` +
-        h.recent.map((r) => `${r.champion} ${r.kda}${r.result ? ' (' + r.result + ')' : ''}`).join(' · '))),
+      el('div', { class: 'muted', style: 'font-size:13px;margin-top:8px' }, `Last ${h.recent.length} games: ` +
+        h.recent.map((r) => `${r.champion} ${r.kda}${r.result ? ' (' + resultText(r.result) + ')' : ''}`).join(' · '))),
   ];
 }
 
@@ -1459,18 +1463,18 @@ function runesCard(s) {
     el('button', {
       class: 'tab' + (i === s.runeIndex ? ' active' : ''),
       onclick: () => post('/api/rune', { index: i }),
-      title: r.matchup ? `Win rate kun i kampe mod ${r.matchup} - kan ikke sammenlignes direkte med de andre` : null,
+      title: r.matchup ? `Win rate only in games vs ${r.matchup} - not directly comparable with the others` : null,
     },
       img(r.primaryRunes[0].icon, r.primaryRunes[0].name),
       img(r.secondary.icon, r.secondary.name, 'sub'),
-      el('span', {}, r.primaryRunes[0].name, ' ', r.mine ? el('small', {}, 'din side') : el('small', {}, pct(r.winRate) + ' · ' + num(r.games)),
-        r.mine ? el('small', { class: 'diff' }, 'Mine runer') : r.matchup ? el('small', { class: 'diff' }, 'Mod ' + r.matchup) : diffOf(i) ? el('small', { class: 'diff' }, 'med ' + diffOf(i)) : null))));
-  if (!opt) return el('div', { class: 'card' }, el('h2', {}, 'Runer'), el('div', { class: 'muted' }, 'Ingen rune-data.'));
+      el('span', {}, r.primaryRunes[0].name, ' ', r.mine ? el('small', {}, 'your page') : el('small', {}, pct(r.winRate) + ' · ' + num(r.games)),
+        r.mine ? el('small', { class: 'diff' }, 'My runes') : r.matchup ? el('small', { class: 'diff' }, 'Vs ' + r.matchup) : diffOf(i) ? el('small', { class: 'diff' }, 'with ' + diffOf(i)) : null))));
+  if (!opt) return el('div', { class: 'card' }, el('h2', {}, 'Runes'), el('div', { class: 'muted' }, 'No rune data.'));
   const runeEl = (r, key) => el('div', { class: 'rune' + (key ? ' keystone' : '') }, img(r.icon, r.name), r.name);
   return el('div', { class: 'card' },
-    el('div', { class: 'plan-head' }, el('h2', { style: 'margin:0' }, 'Runer'),
+    el('div', { class: 'plan-head' }, el('h2', { style: 'margin:0' }, 'Runes'),
       el('button', { style: 'margin-left:auto;font-size:13px;padding:4px 10px', onclick: () => openRuneEditor(s.championId) },
-        opt.mine ? 'Ret min side' : `Lav min egen ${s.champion.name}-side`)),
+        opt.mine ? 'Edit my page' : `Make my own ${s.champion.name} page`)),
     tabs,
     el('div', { class: 'tree' }, img(opt.primary.icon, opt.primary.name, 'style'), opt.primaryRunes.map((r, i) => runeEl(r, i === 0))),
     el('div', { class: 'tree' }, img(opt.secondary.icon, opt.secondary.name, 'style'), opt.secondaryRunes.map((r) => runeEl(r))),
@@ -1481,27 +1485,27 @@ function runesCard(s) {
 function estimateCard(e) {
   if (!e) return null;
   const p = e.live != null ? e.live : e.draft;
-  const ppTxt = (x) => `${x > 0 ? '+' : ''}${String(x).replace('.', ',')} pp`;
+  const ppTxt = (x) => `${x > 0 ? '+' : ''}${String(x)} pp`;
   const c = e.calibration;
   const maxPp = Math.max(1, ...e.parts.map((x) => Math.abs(x.pp)));
   return el('div', { class: 'card estimate' },
-    el('div', { class: 'plan-head' }, el('h2', { style: 'margin:0' }, 'Vinder-estimat'),
-      el('span', { class: 'est-p ' + (p > 0.52 ? 'good' : p < 0.48 ? 'bad' : '') , style: 'margin-left:auto' }, `Jeres chance ca. ${Math.round(p * 100)} %`)),
+    el('div', { class: 'plan-head' }, el('h2', { style: 'margin:0' }, 'Win estimate'),
+      el('span', { class: 'est-p ' + (p > 0.52 ? 'good' : p < 0.48 ? 'bad' : '') , style: 'margin-left:auto' }, `Your team's chance ~${Math.round(p * 100)}%`)),
     el('div', { class: 'est-bar' }, el('div', { class: 'a', style: `width:${p * 100}%` }), el('div', { class: 'b', style: `width:${(1 - p) * 100}%` })),
-    e.live != null ? el('div', { class: 'muted', style: 'font-size:13px;margin-top:4px' }, `Draft alene: ${Math.round(e.draft * 100)} % · med spillernes form på championerne: ${Math.round(e.live * 100)} %` + (e.players.total && e.players.done < e.players.total ? ` (henter ${e.players.total - e.players.done} spillere...)` : '')) : null,
+    e.live != null ? el('div', { class: 'muted', style: 'font-size:13px;margin-top:4px' }, `Draft alone: ${Math.round(e.draft * 100)}% · with players' form on their champions: ${Math.round(e.live * 100)}%` + (e.players.total && e.players.done < e.players.total ? ` (loading ${e.players.total - e.players.done} players...)` : '')) : null,
     el('div', { class: 'pulls' }, e.parts.map((x) => el('div', { class: 'pull' },
       el('div', { class: 'l' }, x.label, el('b', { class: x.pp > 0 ? 'good' : x.pp < 0 ? 'bad' : '' }, ppTxt(x.pp))),
       el('div', { class: 'b' }, el('i', { class: x.pp > 0 ? 'plus' : 'minus', style: `width:${Math.abs(x.pp) / maxPp * 50}%` })),
       el('div', { class: 'muted', style: 'font-size:13px' }, x.detail)))),
     c ? el('div', { class: 'muted', style: 'font-size:13px;margin-top:8px' },
-      c.games < c.show ? `Træfsikkerhed måles i dine kampe: ${c.games} af ${c.show} kampe indtil nu.` : `${c.verdict} ${c.lines[c.lines.length - 1]}`) : null,
-    source('Draften flytter typisk kun få procentpoint - et estimat, ikke en grund til at dodge. Kilder: OP.GG (champion- og matchup-win rates, spillernes sæson) + dine egne kampe.'));
+      c.games < c.show ? `Accuracy is measured in your games: ${c.games} of ${c.show} games so far.` : `${c.verdict} ${c.lines[c.lines.length - 1]}`) : null,
+    source("The draft usually only moves a few percentage points - an estimate, not a reason to dodge. Sources: OP.GG (champion and matchup win rates, players' season) + your own games."));
 }
 
 function estimateHistoryCard(c) {
   if (!c) return null;
-  return el('div', { class: 'card' }, el('h2', {}, 'Vinder-estimatets træfsikkerhed'),
-    c.games < c.show ? el('div', { class: 'muted', style: 'font-size:13px' }, `Vises efter ${c.show} kampe med estimat (${c.games} indtil nu).`)
+  return el('div', { class: 'card' }, el('h2', {}, 'Win estimate accuracy'),
+    c.games < c.show ? el('div', { class: 'muted', style: 'font-size:13px' }, `Shown after ${c.show} games with an estimate (${c.games} so far).`)
       : [el('ul', { class: 'notes' }, c.lines.map((l) => el('li', {}, l))), el('div', { style: 'font-size:13px;margin-top:6px' }, c.verdict)]);
 }
 
@@ -1511,17 +1515,17 @@ function objectivesCard(o) {
   return el('div', { class: 'card objectives' },
     el('h2', {}, 'Objectives'),
     el('div', { class: 'obj-list' }, o.list.map((x) => el('div', { class: 'obj' + (x.up ? ' up' : x.soon ? ' soon' : '') },
-      el('b', {}, x.name), el('span', {}, x.text), el('small', { class: 'muted' }, x.side === 'bot' ? 'bot-siden' : 'top-siden')))),
+      el('b', {}, x.name), el('span', {}, x.text), el('small', { class: 'muted' }, x.side === 'bot' ? 'bot side' : 'top side')))),
     o.lines.length ? el('ul', { class: 'notes', style: 'margin-top:10px' }, o.lines.map((l) => el('li', {}, l))) : null,
-    source('Timere: League Wiki (patch 26.1) + kill-feedet. Elder efter en drage-sjæl beregnes ikke.'));
+    source('Timers: League Wiki (patch 26.1) + the kill feed. Elder after a dragon soul is not calculated.'));
 }
 
 function winconHistoryCard(w) {
   if (!w) return null;
-  return el('div', { class: 'card' }, el('h2', {}, 'Deres wincon og dine kampe'),
+  return el('div', { class: 'card' }, el('h2', {}, 'Their wincon and your games'),
     w.lines.length ? el('ul', { class: 'notes' }, w.lines.map((l) => el('li', {}, l)))
-      : el('div', { class: 'muted', style: 'font-size:13px' }, `Kommer efter ${w.minGames} kampe med wincon-data (${w.games} indtil nu).`),
-    el('div', { class: 'muted', style: 'font-size:13px;margin-top:6px' }, 'Kun sammenhænge i dine egne kampe - ikke bevis for årsag.'));
+      : el('div', { class: 'muted', style: 'font-size:13px' }, `Appears after ${w.minGames} games with wincon data (${w.games} so far).`),
+    el('div', { class: 'muted', style: 'font-size:13px;margin-top:6px' }, 'Only correlations in your own games - not proof of cause.'));
 }
 
 // ---------- Wincons: hvem bærer hvert hold ----------
@@ -1531,7 +1535,7 @@ function winconRow(label, e, cls) {
     el('div', { class: 'wc-label' }, label),
     img(e.icon, e.name, 'wc-ic'),
     el('div', { class: 't' },
-      el('div', { class: 'n' }, e.name, e.me ? el('span', { class: 'pill', style: 'margin-left:6px' }, 'dig') : null,
+      el('div', { class: 'n' }, e.name, e.me ? el('span', { class: 'pill', style: 'margin-left:6px' }, 'you') : null,
         e.state ? el('span', { class: 'wc-state ' + e.state.state }, `${e.state.label} · ${e.state.kda}`) : null),
       el('div', { class: 'r' }, e.reasons.join(' · '))));
 }
@@ -1541,14 +1545,14 @@ function winconsCard(w) {
   const partial = w.enemy.count < 5 || w.ally.count < 5;
   return el('div', { class: 'card wincons' },
     el('h2', {}, 'Wincons'),
-    winconRow('Deres wincon', w.enemy.wincon, 'enemy'),
-    winconRow('Farligst tidligt', w.enemy.early, 'enemy'),
-    winconRow('Jeres wincon', w.ally.wincon, 'ally'),
+    winconRow('Their wincon', w.enemy.wincon, 'enemy'),
+    winconRow('Most dangerous early', w.enemy.early, 'enemy'),
+    winconRow('Your wincon', w.ally.wincon, 'ally'),
     w.advice.length ? el('ul', { class: 'notes', style: 'margin-top:10px' }, w.advice.map((l) => el('li', {}, l))) : null,
-    partial && !w.live ? el('div', { class: 'muted', style: 'font-size:13px;margin-top:6px' }, `Ikke alle har valgt endnu (jer ${w.ally.count}/5, dem ${w.enemy.count}/5) - opdateres når de låser.`) : null,
+    partial && !w.live ? el('div', { class: 'muted', style: 'font-size:13px;margin-top:6px' }, `Not everyone has picked yet (you ${w.ally.count}/5, them ${w.enemy.count}/5) - updates when they lock in.`) : null,
     source(
-      'Regel: carry-klasse (marksman > mage/assassin > fighter > tank > support) + hvor meget championens win rate stiger fra kampe under 25 min til 40+ min (OP.GG). ' +
-      (w.live ? 'Status: items, kills og level mod holdets gennemsnit (TAB).' : 'Et udgangspunkt, ikke en spådom.')));
+      "Rule: carry class (marksman > mage/assassin > fighter > tank > support) + how much the champion's win rate rises from games under 25 min to 40+ min (OP.GG). " +
+      (w.live ? 'Status: items, kills and level vs the team average (TAB).' : 'A starting point, not a prediction.')));
 }
 
 // ---------- Mine runer: rediger din egen rune-side pr. champion ----------
@@ -1565,7 +1569,7 @@ async function openRuneEditor(championId) {
   try {
     const t = await loadRuneTrees();
     const c = t.champions.find((x) => x.id === championId);
-    runeEdit = { championId, name: c ? c.name : String(championId), icon: c && c.icon, page: null, msg: 'Henter startside...', busy: true };
+    runeEdit = { championId, name: c ? c.name : String(championId), icon: c && c.icon, page: null, msg: 'Loading starting page...', busy: true };
     render(lastState);
     const res = await fetch('/api/rune-start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ championId }) });
     const j = await res.json();
@@ -1574,10 +1578,10 @@ async function openRuneEditor(championId) {
     runeEdit.page = j.page || { primary_page_id: first.id, primary_rune_ids: [null, null, null, null], secondary_page_id: t.trees[1].id, secondary_rune_ids: [], stat_mod_ids: [null, null, null] };
     runeEdit.source = j.source;
     runeEdit.saved = j.source === 'mine';
-    runeEdit.msg = j.error || (j.source === 'mine' ? 'Din gemte side.' : j.source === 'opgg' ? 'Startet fra OP.GG\'s side - ret den til og gem.' : 'Vælg dine runer.');
+    runeEdit.msg = j.error || (j.source === 'mine' ? 'Your saved page.' : j.source === 'opgg' ? 'Started from OP.GG\'s page - adjust it and save.' : 'Choose your runes.');
     runeEdit.busy = false;
   } catch (e) {
-    if (runeEdit) { runeEdit.msg = 'Kunne ikke åbne editoren: ' + e.message; runeEdit.busy = false; }
+    if (runeEdit) { runeEdit.msg = 'Could not open the editor: ' + e.message; runeEdit.busy = false; }
   }
   render(lastState);
 }
@@ -1587,16 +1591,16 @@ function runePageComplete(p) {
 }
 
 async function saveRuneEdit(body) {
-  runeEdit.busy = true; runeEdit.msg = 'Gemmer...'; render(lastState);
+  runeEdit.busy = true; runeEdit.msg = 'Saving...'; render(lastState);
   const res = await fetch('/api/my-runes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ championId: runeEdit.championId, ...body }) });
   const j = await res.json().catch(() => ({}));
   runeEdit.busy = false;
-  if (!res.ok) { runeEdit.msg = j.error || 'Noget gik galt'; render(lastState); return; }
+  if (!res.ok) { runeEdit.msg = j.error || 'Something went wrong'; render(lastState); return; }
   if (body.page === null && !body.fromClient) { runeEdit = null; render(lastState); return; }
   runeEdit.page = j.page;
   runeEdit.saved = true;
   runeEdit.source = 'mine';
-  runeEdit.msg = j.applied ? 'Gemt og sat i klienten nu.' : `Gemt - sættes automatisk næste gang du spiller ${runeEdit.name}.`;
+  runeEdit.msg = j.applied ? 'Saved and set in the client now.' : `Saved - set automatically next time you play ${runeEdit.name}.`;
   render(lastState);
 }
 
@@ -1605,8 +1609,8 @@ function runeEditorCard() {
   if (!E) return null;
   const t = runeTrees;
   const p = E.page;
-  const head = el('div', { class: 'plan-head' }, img(E.icon, E.name, 'plan-ic'), el('h2', { style: 'margin:0' }, `Mine runer: ${E.name}`),
-    el('button', { style: 'margin-left:auto', onclick: () => { runeEdit = null; render(lastState); } }, 'Luk'));
+  const head = el('div', { class: 'plan-head' }, img(E.icon, E.name, 'plan-ic'), el('h2', { style: 'margin:0' }, `My runes: ${E.name}`),
+    el('button', { style: 'margin-left:auto', onclick: () => { runeEdit = null; render(lastState); } }, 'Close'));
   if (!t || !p) return el('div', { class: 'card runeedit' }, head, el('div', { class: 'muted' }, E.msg || ''));
   const tree = (id) => t.trees.find((x) => x.id === id);
   const set = (fn) => () => { fn(); E.msg = null; render(lastState); };
@@ -1632,11 +1636,11 @@ function runeEditorCard() {
   };
   const ready = runePageComplete(p);
   return el('div', { class: 'card runeedit' }, head,
-    el('div', { class: 'edit-cols' }, el('div', {}, el('div', { class: 'plan-sub' }, 'Hovedgren'),
+    el('div', { class: 'edit-cols' }, el('div', {}, el('div', { class: 'plan-sub' }, 'Primary tree'),
     treeBtns(p.primary_page_id, null, setPrimary),
     prim.slots.map((slot, i) => el('div', { class: 'rrow' + (i === 0 ? ' keys' : '') },
       slot.map((r) => pick(r, p.primary_rune_ids[i] === r.id, set(() => { p.primary_rune_ids[i] = r.id; }))))),
-    ), el('div', {}, el('div', { class: 'plan-sub' }, 'Anden gren (vælg 2 fra forskellige rækker)'),
+    ), el('div', {}, el('div', { class: 'plan-sub' }, 'Secondary tree (pick 2 from different rows)'),
     treeBtns(p.secondary_page_id, p.primary_page_id, setSecondary),
     sec.slots.slice(1).map((slot) => el('div', { class: 'rrow' },
       slot.map((r) => pick(r, p.secondary_rune_ids.includes(r.id), set(() => toggleSecondary(r.id)))))),
@@ -1645,10 +1649,10 @@ function runeEditorCard() {
       el('button', { class: 'pill rshard' + (p.stat_mod_ids[i] === r.id ? ' on' : ''), onclick: set(() => { p.stat_mod_ids[i] = r.id; }) }, r.name)))))),
     E.msg ? el('div', { class: 'muted', style: 'font-size:13px;margin:10px 0 0' }, E.msg) : null,
     el('div', { class: 'row', style: 'gap:8px;margin-top:12px;flex-wrap:wrap' },
-      el('button', { class: 'primary', disabled: !ready || E.busy, onclick: () => saveRuneEdit({ page: p }) }, ready ? `Gem som min ${E.name}-side` : 'Vælg alle runer først'),
-      el('button', { disabled: E.busy, title: 'Ret auto-siden i League-klienten og gem den herfra', onclick: () => saveRuneEdit({ fromClient: true }) }, 'Gem siden fra klienten i stedet'),
-      E.saved ? el('button', { disabled: E.busy, onclick: () => { if (confirm(`Slet din ${E.name}-side? Så bruges OP.GG's igen.`)) saveRuneEdit({ page: null }); } }, 'Slet min side') : null),
-    el('div', { class: 'muted', style: 'font-size:13px;margin-top:8px' }, 'Din side sættes automatisk, når du låser championen (før OP.GG\'s). OP.GG\'s sider ligger stadig som faner.'));
+      el('button', { class: 'primary', disabled: !ready || E.busy, onclick: () => saveRuneEdit({ page: p }) }, ready ? `Save as my ${E.name} page` : 'Pick all runes first'),
+      el('button', { disabled: E.busy, title: 'Edit the auto page in the League client and save it from here', onclick: () => saveRuneEdit({ fromClient: true }) }, 'Save the page from the client instead'),
+      E.saved ? el('button', { disabled: E.busy, onclick: () => { if (confirm(`Delete your ${E.name} page? Then OP.GG's is used again.`)) saveRuneEdit({ page: null }); } }, 'Delete my page') : null),
+    el('div', { class: 'muted', style: 'font-size:13px;margin-top:8px' }, 'Your page is set automatically when you lock the champion (before OP.GG\'s). OP.GG\'s pages are still available as tabs.'));
 }
 
 function myRunesCard(s) {
@@ -1656,15 +1660,15 @@ function myRunesCard(s) {
   const champs = runeTrees ? runeTrees.champions : [];
   const q = runeSearch.trim().toLowerCase();
   const hits = q ? champs.filter((c) => c.name.toLowerCase().includes(q)).slice(0, 8) : [];
-  return el('div', { class: 'card' }, el('h2', {}, 'Mine runer'),
+  return el('div', { class: 'card' }, el('h2', {}, 'My runes'),
     list.length ? el('div', { class: 'clist' }, list.map((r) => el('div', { class: 'crow' },
       img(r.champion.icon, r.champion.name),
       el('div', { class: 't' }, el('div', { class: 'n' }, r.champion.name),
         el('div', { class: 'r' }, img(r.keystone.icon, r.keystone.name, 'mini'), ' ', r.keystone.name, ' + ', r.secondary.name, ' · ', r.runes.join(', '))),
-      el('button', { onclick: () => openRuneEditor(r.championId) }, 'Ret'))))
-      : el('div', { class: 'muted', style: 'font-size:13px' }, 'Ingen endnu. Find en champion og lav din egen side - den sættes automatisk i stedet for OP.GG\'s.'),
+      el('button', { onclick: () => openRuneEditor(r.championId) }, 'Edit'))))
+      : el('div', { class: 'muted', style: 'font-size:13px' }, 'None yet. Find a champion and make your own page - it is set automatically instead of OP.GG\'s.'),
     el('div', { class: 'row', style: 'gap:8px;margin-top:10px;flex-wrap:wrap' },
-      el('input', { class: 'rsearch', placeholder: 'Champion (fx LeBlanc)', value: runeSearch,
+      el('input', { class: 'rsearch', placeholder: 'Champion (e.g. LeBlanc)', value: runeSearch,
         onfocus: () => { if (!runeTrees) loadRuneTrees().then(() => render(lastState)).catch(() => {}); },
         oninput: (e) => { runeSearch = e.target.value; render(lastState); } })),
     hits.length ? el('div', { class: 'rhits' }, hits.map((c) => el('button', { onclick: () => { runeSearch = ''; openRuneEditor(c.id); } }, img(c.icon, c.name), c.name))) : null);
@@ -1683,34 +1687,34 @@ function spellsCard(s) {
 function itemsCard(s) {
   return el('div', { class: 'card' },
     el('h2', {}, 'Items'),
-    el('div', { class: 'blocks' }, s.blocks.map((b) => el('div', { class: 'block' + (b.title === 'Mod deres hold' ? ' counter' : '') },
+    el('div', { class: 'blocks' }, s.blocks.map((b) => el('div', { class: 'block' + (/^(Mod deres hold|(Vs\.?|Against) (their|the enemy) team)$/i.test(b.title) ? ' counter' : '') },
       el('div', { class: 'title' }, b.title),
       el('div', { class: 'items' }, b.items.map((it, i) => [i && /^Core/.test(b.title) ? el('span', { class: 'step', 'aria-hidden': 'true' }, '›') : null,
         el('div', { class: 'item' }, img(it.icon, it.name), it.count > 1 ? el('span', { class: 'count' }, it.count) : null)])),
       el('div', { class: 'names' }, b.items.map((it) => it.name).join(' · '))))),
-    el('div', { class: 'muted', style: 'font-size:13px' }, 'Ligger også som item set i butikken i spillet.'));
+    el('div', { class: 'muted', style: 'font-size:13px' }, 'Also available as an item set in the in-game shop.'));
 }
 
 function enemyCard(s) {
   if (!s.enemy || !s.enemy.champions.length) {
-    return el('div', { class: 'card' }, el('h2', {}, 'Modstanderholdet'),
-      el('div', { class: 'muted' }, 'Ikke synligt endnu. Items tilpasses automatisk, når de vælger.'));
+    return el('div', { class: 'card' }, el('h2', {}, 'Enemy team'),
+      el('div', { class: 'muted' }, 'Not visible yet. Items adapt automatically when they pick.'));
   }
   const total = s.enemy.adShare + s.enemy.apShare || 1;
   const oppId = s.matchup && s.matchup.id;
   return el('div', { class: 'card' },
-    el('h2', {}, 'Modstanderholdet'),
+    el('h2', {}, 'Enemy team'),
     el('div', { class: 'enemies' }, s.enemy.champions.map((c) =>
-      el('button', { class: 'enemy-pick' + (c.id === oppId ? ' active' : ''), title: `${c.name} - klik: min lane-modstander`, onclick: () => post('/api/opponent', { championId: c.id }) }, img(c.icon, c.name)))),
+      el('button', { class: 'enemy-pick' + (c.id === oppId ? ' active' : ''), title: `${c.name} - click: my lane opponent`, onclick: () => post('/api/opponent', { championId: c.id }) }, img(c.icon, c.name)))),
     el('div', { class: 'muted', style: 'font-size:13px;margin-bottom:6px' },
-      oppId ? `Lane-modstander: ${s.matchup.name}${s.matchup.manual ? ' (valgt af dig) ' : ' (gættet) '}` : 'Klik på din lane-modstander for matchup-runer. ',
-      s.matchup && s.matchup.manual ? el('a', { href: '#', onclick: (e) => { e.preventDefault(); post('/api/opponent', { championId: null }); } }, 'automatisk') : null),
+      oppId ? `Lane opponent: ${s.matchup.name}${s.matchup.manual ? ' (picked by you) ' : ' (guessed) '}` : 'Click your lane opponent for matchup runes. ',
+      s.matchup && s.matchup.manual ? el('a', { href: '#', onclick: (e) => { e.preventDefault(); post('/api/opponent', { championId: null }); } }, 'automatic') : null),
     s.enemy.adShare != null ? [
       el('div', { class: 'bar' },
         el('div', { class: 'ad', style: `width:${(s.enemy.adShare / total) * 100}%` }),
         el('div', { class: 'ap', style: `width:${(s.enemy.apShare / total) * 100}%` })),
       el('div', { class: 'muted', style: 'font-size:13px' }, `AD ${pct(s.enemy.adShare)} · AP ${pct(s.enemy.apShare)}`)] : null,
-    s.notes.length ? el('ul', { class: 'notes' }, s.notes.map((n) => el('li', {}, n))) : el('div', { class: 'muted', style: 'margin-top:8px' }, 'Intet særligt at tilpasse.'));
+    s.notes.length ? el('ul', { class: 'notes' }, s.notes.map((n) => el('li', {}, n))) : el('div', { class: 'muted', style: 'margin-top:8px' }, 'Nothing special to adapt.'));
 }
 
 const gold = (x) => num(Math.round(x)) + ' g';
@@ -1719,47 +1723,47 @@ const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStar
 function adviceCard(L) {
   const inv = L.inventory || {};
   const empty = inv.full
-    ? 'Ingen grund til at bytte noget ud lige nu.'
-    : 'Ingen forslag endnu - mangler build-data for championen.';
+    ? 'No reason to swap anything right now.'
+    : 'No suggestions yet - missing build data for the champion.';
   return el('div', { class: 'card' },
     el('div', { class: 'plan-head', style: 'margin-bottom:4px' },
-      el('h2', { style: 'margin:0' }, inv.full ? 'Fuldt build' : 'Overvej at købe'),
-      inv.slotsUsed != null ? el('span', { class: 'pill', style: 'margin-left:auto' }, `Pladser: ${inv.slotsUsed}/6 · færdige items: ${inv.completed}`) : null),
+      el('h2', { style: 'margin:0' }, inv.full ? 'Full build' : 'Consider buying'),
+      inv.slotsUsed != null ? el('span', { class: 'pill', style: 'margin-left:auto' }, `Slots: ${inv.slotsUsed}/6 · completed items: ${inv.completed}`) : null),
     el('div', { class: 'muted', style: 'font-size:13px;margin:0 0 12px' }, inv.full
-      ? 'Du har 6 færdige items. Herunder: elixir og mulige bytninger - du bestemmer.'
-      : 'Forslag ud fra dit build og hvad modstanderne bygger - du bestemmer.'),
+      ? 'You have 6 completed items. Below: elixir and possible swaps - your call.'
+      : 'Suggestions based on your build and what the enemies build - your call.'),
     inv.elixir ? el('div', { class: 'pick', style: 'margin-bottom:10px' },
       el('div', { class: 'top', style: 'margin:0' }, img(inv.elixir.icon, inv.elixir.name),
         el('div', {}, el('div', { class: 'name' }, inv.elixir.name),
-          el('span', { class: 'badge ' + (inv.elixir.canAfford ? 'ok' : 'no') }, inv.elixir.canAfford ? `Råd nu · ${gold(inv.elixir.cost)}` : `${gold(inv.elixir.cost)} · mangler ${gold(inv.elixir.cost - L.gold)}`),
-          el('div', { class: 'muted', style: 'font-size:13px;margin-top:4px' }, 'Fylder ingen plads - giver stats i 3 min.')))) : null,
+          el('span', { class: 'badge ' + (inv.elixir.canAfford ? 'ok' : 'no') }, inv.elixir.canAfford ? `Buy now · ${gold(inv.elixir.cost)}` : `${gold(inv.elixir.cost)} · need ${gold(inv.elixir.cost - L.gold)}`),
+          el('div', { class: 'muted', style: 'font-size:13px;margin-top:4px' }, 'Takes no slot - gives stats for 3 min.')))) : null,
     inv.starter ? el('div', { class: 'pick progress', style: 'margin-bottom:10px' },
-      el('div', { class: 'name', style: 'margin-bottom:6px' }, 'Startitems' + (inv.starter.vs ? ` mod ${inv.starter.vs}` : ''),
+      el('div', { class: 'name', style: 'margin-bottom:6px' }, 'Starting items' + (inv.starter.vs ? ` vs ${inv.starter.vs}` : ''),
         el('span', { class: 'badge ' + (inv.starter.canAfford ? 'ok' : 'no'), style: 'margin-left:8px' },
-          inv.starter.canAfford ? `Råd nu · ${gold(inv.starter.cost)}` : `${gold(inv.starter.cost)} · mangler ${gold(inv.starter.cost - L.gold)}`)),
+          inv.starter.canAfford ? `Buy now · ${gold(inv.starter.cost)}` : `${gold(inv.starter.cost)} · need ${gold(inv.starter.cost - L.gold)}`)),
       el('div', { class: 'items' }, inv.starter.items.map((it) =>
         el('div', { class: 'item' }, img(it.icon, it.name), it.count > 1 ? el('span', { class: 'count' }, it.count) : null))),
       el('div', { class: 'names' }, inv.starter.items.map((it) => `${it.count > 1 ? `${it.count}x ` : ''}${it.name}`).join(' · ')
-        + (inv.starter.share ? ` - ${pct(inv.starter.share)} starter sådan` : ''))) : null,
+        + (inv.starter.share ? ` - ${pct(inv.starter.share)} start this way` : ''))) : null,
     inv.bootsTip ? el('div', { class: 'muted', style: 'font-size:13px;margin:0 0 8px;display:flex;align-items:center;gap:6px' },
       img(inv.bootsTip.icon, inv.bootsTip.name, 'tip-ic'),
-      `Ingen færdige støvler efter ${inv.bootsTip.minutes} min - ${inv.bootsTip.name} (${inv.bootsTip.canAfford ? 'råd nu' : `mangler ${gold(inv.bootsTip.cost - L.gold)}`}).`) : null,
+      `No completed boots after ${inv.bootsTip.minutes} min - ${inv.bootsTip.name} (${inv.bootsTip.canAfford ? 'buy now' : `need ${gold(inv.bootsTip.cost - L.gold)}`}).`) : null,
     inv.wardTip ? el('div', { class: 'muted', style: 'font-size:13px;margin:0 0 10px;display:flex;align-items:center;gap:6px' },
       img(inv.wardTip.icon, inv.wardTip.name, 'tip-ic'),
-      `Du har ingen Control Ward (${inv.wardTip.cost} g) og har plads til en.`) : null,
+      `You have no Control Ward (${inv.wardTip.cost} g) and room for one.`) : null,
     L.advice.length ? el('div', { class: 'advice' }, L.advice.map((a, n) => {
       const extra = (a.sell && a.sell.value) || (a.swap && a.swap.value) || 0;
       return el('div', { class: 'pick' + (n === 0 ? ' lead' : '') + (a.canAfford ? ' ready' : a.inProgress ? ' progress' : a.adapted ? ' adapted' : '') },
         el('div', { class: 'top' }, img(a.icon, a.name),
-          el('div', {}, el('div', { class: 'name' }, a.name, a.inProgress ? el('span', { class: 'progtag' }, 'I GANG') : null),
-            a.canAfford ? el('span', { class: 'badge ok' }, `Råd nu · ${gold(a.cost)}`) : el('span', { class: 'badge no' }, `${gold(a.cost)} · mangler ${gold(a.cost - L.gold - extra)}`),
+          el('div', {}, el('div', { class: 'name' }, a.name, a.inProgress ? el('span', { class: 'progtag' }, 'BUILDING') : null),
+            a.canAfford ? el('span', { class: 'badge ok' }, `Buy now · ${gold(a.cost)}`) : el('span', { class: 'badge no' }, `${gold(a.cost)} · need ${gold(a.cost - L.gold - extra)}`),
             n === 0 ? fill(saved(a, L.gold)) : null)),
         n ? fill(saved(a, L.gold)) : null,
         el('ul', {}, a.reasons.map((r) => el('li', {}, r))),
-        a.swap ? el('div', { class: 'part' }, 'Byt ud:', img(a.swap.icon, a.swap.name), `${a.swap.name} (+${gold(a.swap.value)})`) : null,
-        a.sell ? el('div', { class: 'part' }, 'Sælg:', img(a.sell.icon, a.sell.name), `${a.sell.name} (+${gold(a.sell.value)})`) : null,
+        a.swap ? el('div', { class: 'part' }, 'Swap:', img(a.swap.icon, a.swap.name), `${a.swap.name} (+${gold(a.swap.value)})`) : null,
+        a.sell ? el('div', { class: 'part' }, 'Sell:', img(a.sell.icon, a.sell.name), `${a.sell.name} (+${gold(a.sell.value)})`) : null,
         // Ved kampstart er startitems det relevante køb - ingen konkurrerende "råd nu til delen".
-        a.part && !inv.starter ? el('div', { class: 'part' }, 'Råd nu til delen', img(a.part.icon, a.part.name), `${a.part.name} (${gold(a.part.cost)})`) : null);
+        a.part && !inv.starter ? el('div', { class: 'part' }, 'Buy component now', img(a.part.icon, a.part.name), `${a.part.name} (${gold(a.part.cost)})`) : null);
     }))
       : el('div', { class: 'muted' }, empty));
 }
@@ -1767,14 +1771,14 @@ function adviceCard(L) {
 // Styrkeforhold i hver lane; for junglere et gank-overblik (grøn = din holdkammerat er foran).
 function lanesCard(lanes) {
   if (!lanes) return null;
-  const who = (p) => el('span', { class: 'lane-p' + (p.dead ? ' dead' : '') }, img(p.icon, p.name), `${p.name} ${p.level}`, p.dead ? el('span', { class: 'deadtag' }, 'DØD') : null);
+  const who = (p) => el('span', { class: 'lane-p' + (p.dead ? ' dead' : '') }, img(p.icon, p.name), `${p.name} ${p.level}`, p.dead ? el('span', { class: 'deadtag' }, 'DEAD') : null);
   return el('div', { class: 'card' },
-    el('h2', {}, lanes.jungle ? 'Gank-overblik' : 'Lanes lige nu'),
+    el('h2', {}, lanes.jungle ? 'Gank overview' : 'Lanes right now'),
     el('div', { class: 'tablewrap' }, el('table', { class: 'lanes' }, lanes.rows.map((r) => el('tr', { class: r.me ? 'me' : '' },
-      el('td', { class: 'muted' }, r.lane), el('td', {}, who(r.ally)), el('td', { class: 'muted' }, 'mod'), el('td', {}, who(r.enemy)),
+      el('td', { class: 'muted' }, r.lane), el('td', {}, who(r.ally)), el('td', { class: 'muted' }, 'vs'), el('td', {}, who(r.enemy)),
       el('td', {}, el('b', { class: r.side === 'me' ? 'good' : r.side === 'opp' ? 'bad' : '' }, r.label),
         r.why.length ? el('div', { class: 'muted', style: 'font-size:13px' }, r.why.join(' · ')) : null))))),
-    source('Level, ult, færdige items og item-guld fra TAB.'));
+    source('Level, ult, completed items and item gold from TAB.'));
 }
 
 function enemyLiveCard(L) {
@@ -1782,23 +1786,23 @@ function enemyLiveCard(L) {
   const line = (label, list) => list.length ? el('li', {}, el('b', {}, label + ': '), list.join(', ')) : null;
   // Kun fakta fra TAB (items). Oracle Lens/Control Ward vises kun for champions med camouflage/usynlighed.
   const v = L.vision;
-  const lines = [lastState && lastState.enemyAlerts ? line('Fed', e.fed) : null, line('Bygger armor', e.armorStackers), line('Bygger magic resist', e.mrStackers), line('Healing', e.healers),
+  const lines = [lastState && lastState.enemyAlerts ? line('Fed', e.fed) : null, line('Building armor', e.armorStackers), line('Building magic resist', e.mrStackers), line('Healing', e.healers),
     v ? line('Oracle Lens', v.lens) : null, v ? line('Control Ward', v.ward) : null].filter(Boolean);
   return el('div', { class: 'card' },
-    el('h2', {}, 'Modstanderne'),
+    el('h2', {}, 'Enemies'),
     el('div', { class: 'bar' },
       el('div', { class: 'ad', style: `width:${e.adShare * 100}%` }),
       el('div', { class: 'ap', style: `width:${e.apShare * 100}%` })),
-    el('div', { class: 'muted', style: 'font-size:13px' }, `Trussel: AD ${pct(e.adShare)} · AP ${pct(e.apShare)} (vægtet efter items og kills)`),
-    lines.length ? el('ul', { class: 'notes' }, lines) : el('div', { class: 'muted', style: 'margin-top:8px' }, 'Ingen særlige trusler endnu.'));
+    el('div', { class: 'muted', style: 'font-size:13px' }, `Threat: AD ${pct(e.adShare)} · AP ${pct(e.apShare)} (weighted by items and kills)`),
+    lines.length ? el('ul', { class: 'notes' }, lines) : el('div', { class: 'muted', style: 'margin-top:8px' }, 'No special threats yet.'));
 }
 
 function teamBlock(t, label, cls, diff) {
   return el('div', { class: 'team ' + cls },
     el('div', { class: 'team-head' },
       el('b', {}, label),
-      [`${t.kills} kills`, `item-guld ${gold(t.itemGold)}` + (diff ? ` (${diff > 0 ? '+' : ''}${num(diff)})` : ''),
-        `drager ${t.dragons}`, `baron ${t.barons}`, `herald ${t.heralds}`, `tårne ${t.turrets}`].map((x) => el('span', {}, x))),
+      [`${t.kills} kills`, `item gold ${gold(t.itemGold)}` + (diff ? ` (${diff > 0 ? '+' : ''}${num(diff)})` : ''),
+        `dragons ${t.dragons}`, `baron ${t.barons}`, `herald ${t.heralds}`, `turrets ${t.turrets}`].map((x) => el('span', {}, x))),
     t.players.map((p) => el('div', { class: 'prow' + (p.me ? ' me' : '') + (p.isDead ? ' dead' : '') },
       img(p.champion.icon, p.champion.name),
       el('div', { class: 'pn' }, p.champion.name, lastState && lastState.enemyAlerts && p.fed ? el('span', { class: 'fedtag' }, 'FED') : null,
@@ -1813,7 +1817,7 @@ function skillLine(L, compact) {
   const k = L.skill;
   if (!k) return null;
   if (k.next) {
-    return el('div', { class: 'skillup' + (compact ? ' compact' : '') }, compact ? 'Lvl op' : 'Næste level:',
+    return el('div', { class: 'skillup' + (compact ? ' compact' : '') }, compact ? 'Lvl up' : 'Next level:',
       el('span', { class: 'key' + (k.next === 'R' ? ' r' : '') }, k.next), compact ? null : el('span', { class: 'muted' }, k.names[k.next]));
   }
   return compact || !k.max.length ? null : el('div', { class: 'muted', style: 'font-size:13px;margin-top:4px' }, `Max ${k.max.join(' > ')}`);
@@ -1826,8 +1830,8 @@ function renderLive(s) {
     el('header', { class: 'hero low' + (L.matchup ? ' vs' : '') }, art(L.me.champion.icon), L.matchup ? art(L.matchup.icon, 'opp') : null,
       el('div', { class: 'who' }, el('h1', {}, L.me.champion.name),
         el('div', { class: 'meta' }, el('span', { class: 'live-badge' }, 'Live'), L.gameMode || ''), obsLine(s), skillLine(L)),
-      el('div', { class: 'right' }, L.matchup ? el('div', { class: 'oppname' }, el('small', {}, 'mod'), L.matchup.name) : null, el('div', { class: 'figs' },
-        fig(gold(L.gold), 'dit guld', 'money'), fig(clock(L.gameTime), 'kamptid'),
+      el('div', { class: 'right' }, L.matchup ? el('div', { class: 'oppname' }, el('small', {}, 'vs'), L.matchup.name) : null, el('div', { class: 'figs' },
+        fig(gold(L.gold), 'your gold', 'money'), fig(clock(L.gameTime), 'game time'),
         fig(`${L.me.kills}/${L.me.deaths}/${L.me.assists}`, 'KDA'), matchupLine(L.matchup)))),
     coachNowCard(s),
     clashCard(L),
@@ -1840,7 +1844,7 @@ function renderLive(s) {
         L.gameTime < 300 ? jungleCard(s.jungle, L.side) : null, // de første 5 min
         enemyLiveCard(L), estimateCard(s.estimate), scoutCard(L.scout), phoneCard(s))),
     el('div', { class: 'card' }, el('h2', {}, 'Scoreboard'),
-      el('div', { class: 'teams' }, teamBlock(L.allies, 'Dit hold', 'ally', diff), teamBlock(L.enemies, 'Modstandere', 'enemy', -diff))),
+      el('div', { class: 'teams' }, teamBlock(L.allies, 'Your team', 'ally', diff), teamBlock(L.enemies, 'Enemies', 'enemy', -diff))),
     playersCard(L.players),
     logCard(s));
 }
@@ -1877,11 +1881,11 @@ function phoneCard(s) {
   const qr = qrCache[main.url];
   // Foldet sammen i champion select og kamp, hvor pladsen skal bruges til spillet.
   const body = el('div', { class: 'phone' }, qr,
-      el('div', {}, el('div', { class: 'muted', style: 'font-size:13px;margin-bottom:6px' }, 'Scan koden. Telefonen skal være på samme wifi eller Tailscale.'),
+      el('div', {}, el('div', { class: 'muted', style: 'font-size:13px;margin-bottom:6px' }, 'Scan the code. Your phone must be on the same Wi-Fi or Tailscale.'),
         s.remote.urls.map((u) => el('div', {}, el('span', { class: 'muted' }, u.label + ': '), el('a', { href: u.url }, u.url)))));
   return el('div', { class: 'card' }, s.live || s.champion || s.draft
-    ? el('details', {}, el('summary', {}, 'Åbn på telefonen'), el('div', { style: 'margin-top:12px' }, body))
-    : [el('h2', {}, 'Åbn på telefonen'), body]);
+    ? el('details', {}, el('summary', {}, 'Open on your phone'), el('div', { style: 'margin-top:12px' }, body))
+    : [el('h2', {}, 'Open on your phone'), body]);
 }
 
 function matchupLine(m) {
@@ -1889,8 +1893,8 @@ function matchupLine(m) {
   const few = fewGames(m.games);
   return el('div', { class: 'fig' },
     el('b', { class: m.winRate == null || few ? 'muted' : wrClass(m.winRate) }, m.winRate == null ? '-' : pct(m.winRate)),
-    el('span', {}, img(m.icon, m.name), `mod ${m.name}`),
-    el('span', {}, m.winRate == null ? 'ingen matchup-data' : `${num(m.games)} kampe${few ? ' (få kampe)' : ''}`));
+    el('span', {}, img(m.icon, m.name), `vs ${m.name}`),
+    el('span', {}, m.winRate == null ? 'no matchup data' : `${num(m.games)} games${few ? ' (few games)' : ''}`));
 }
 
 function render(s) {
@@ -1915,13 +1919,13 @@ function render(s) {
 }
 
 const DRAFT_STATUS = {
-  loading: 'Henter ban- og counterpick-forslag...',
-  error: 'Kunne ikke hente ban- og counterpick-forslag (se loggen).',
-  unsupported: 'Ingen ban- og counterpick-forslag i denne kø (kun når du har en fast rolle).',
+  loading: 'Loading ban and counterpick suggestions...',
+  error: 'Could not load ban and counterpick suggestions (see the log).',
+  unsupported: 'No ban or counterpick suggestions in this queue (only when you have a fixed role).',
 };
 
 // Startskærmens faner. Efter en kamp åbnes kampgennemgangen af sig selv (se onState).
-const TABS = [['home', 'Overblik'], ['review', 'Kampgennemgang'], ['coach', 'Coach'], ['runes', 'Mine runer'], ['history', 'Historik']];
+const TABS = [['home', 'Overview'], ['review', 'Game review'], ['coach', 'Coach'], ['runes', 'My runes'], ['history', 'History']];
 let tab = 'home';
 const setTab = (id) => { tab = id; render(lastState); };
 const nothing = (title, text) => el('div', { class: 'card' }, el('h2', {}, title), el('div', { class: 'muted' }, text));
@@ -1935,35 +1939,35 @@ function renderHome(s) {
   const ranks = p ? p.ranks.filter((r) => r.rank) : [];
   put(
     el('header', { class: 'hero' + (tab === 'home' ? '' : ' low') }, art(top ? top.champion.icon : g && g.icon),
-      el('div', { class: 'who' }, el('h1', {}, s.draftStatus ? 'Champion select' : p ? p.name.split('#')[0] : 'Klar til næste kamp'),
+      el('div', { class: 'who' }, el('h1', {}, s.draftStatus ? 'Champion select' : p ? p.name.split('#')[0] : 'Ready for the next game'),
         el('div', { class: 'meta', style: 'max-width:56ch' }, s.draftStatus ? DRAFT_STATUS[s.draftStatus] || ''
-          : 'I champion select får du ban- og counterpick-forslag. Når du låser, sætter jeg runer, summoners og items.'), obsLine(s)),
+          : 'In champion select you get ban and counterpick suggestions. When you lock in, I set runes, summoners and items.'), obsLine(s)),
       el('div', { class: 'figs' },
         ranks.slice(0, 1).map((r) => fig(r.rank, `${r.queue}${r.lp != null ? ` · ${r.lp} LP` : ''}`)),
-        g ? [fig(g.result || '-', `seneste kamp · ${g.champion}`, g.result === 'Sejr' ? 'good' : g.result === 'Nederlag' ? 'bad' : ''),
-          fig(`${g.kills}/${g.deaths}/${g.assists}`, 'KDA'), fig(String(g.csPerMin).replace('.', ','), 'CS/min')] : null)),
+        g ? [fig(resultText(g.result) || '-', `last game · ${g.champion}`, isWin(g.result) ? 'good' : isLoss(g.result) ? 'bad' : ''),
+          fig(`${g.kills}/${g.deaths}/${g.assists}`, 'KDA'), fig(String(g.csPerMin), 'CS/min')] : null)),
     s.draftStatus ? enemyJungleCard(s.enemyJungle) : null,
     guardBox(s.climbGuard),
-    el('nav', { class: 'nav', 'aria-label': 'Sider' }, TABS.map(([id, name]) =>
+    el('nav', { class: 'nav', 'aria-label': 'Pages' }, TABS.map(([id, name]) =>
       el('button', { 'aria-current': tab === id ? 'page' : null, onclick: () => { if (id !== 'runes') runeEdit = null; setTab(id); } }, name))));
   if (tab === 'home') {
     const recent = s.history ? s.history.recent : [];
-    const known = recent.filter((x) => x.result === 'Sejr' || x.result === 'Nederlag');
-    put(recent.length > 1 ? [el('h2', {}, 'Din form', known.length ? el('span', { class: 'muted', style: 'font-weight:400' }, ` · ${known.filter((x) => x.result === 'Sejr').length} sejre i de seneste ${known.length} kampe`) : null), gameCards(recent, s)] : null,
+    const known = recent.filter((x) => isWin(x.result) || isLoss(x.result));
+    put(recent.length > 1 ? [el('h2', {}, 'Your form', known.length ? el('span', { class: 'muted', style: 'font-weight:400' }, ` · ${known.filter((x) => isWin(x.result)).length} wins in the last ${known.length} games`) : null), gameCards(recent, s)] : null,
     el('div', { class: 'cols two' },
-      el('div', {}, profileCard(p), last || nothing('Seneste kamp', 'Efter din første kamp med programmet står den her.')),
+      el('div', {}, profileCard(p), last || nothing('Last game', 'Your first game with the app will show up here.')),
       el('div', {}, poolCard(s.pool), phoneCard(s))));
   } else if (tab === 'review') {
-    put(reviewCard(s) || nothing('Kampgennemgang', 'Spil en kamp med programmet åbent, så kommer gennemgangen her.'));
+    put(reviewCard(s) || nothing('Game review', 'Play a game with the app open and the review shows up here.'));
   } else if (tab === 'coach') {
     const cards = [coachCard(s.coach, s), climbCard(s.climb), patternsCard(s.patterns)];
     put(cards.some(Boolean) ? el('div', { class: 'cols two' }, el('div', {}, cards[0], cards[2]), el('div', {}, cards[1]))
-      : nothing('Coach', 'Spil nogle kampe med programmet åbent, så kan coachen måle dine råd.'));
+      : nothing('Coach', 'Play some games with the app open so the coach can measure your tips.'));
   } else if (tab === 'runes') {
     put(runeEditorCard(), myRunesCard(s));
   } else {
     put(champs ? el('div', { class: 'cols two' }, el('div', {}, champs), el('div', {}, wincon, estimate))
-      : nothing('Historik', 'Dine kampe med programmet samles her.'));
+      : nothing('History', 'Your games with the app are collected here.'));
   }
   put(logCard(s));
 }
@@ -1971,9 +1975,9 @@ function renderHome(s) {
 function replayTestCard(s) {
   const r = s.aiLive?.replayTest;
   if (!r) return null;
-  return el('div', { class: 'card coach-now' }, el('h2', {}, 'AI-test på replay'),
-    !r.started ? el('div', { class: 'muted' }, 'Start et af dine egne replays i League (Profil > Kamphistorik > replay). Rådene kommer her og læses højt.')
-      : el('div', { class: 'muted small' }, `${r.calls} kald · $${r.usd.toFixed(3)} indtil nu`),
+  return el('div', { class: 'card coach-now' }, el('h2', {}, 'AI test on replay'),
+    !r.started ? el('div', { class: 'muted' }, 'Start one of your own replays in League (Profile > Match History > replay). Tips appear here and are read aloud.')
+      : el('div', { class: 'muted small' }, `${r.calls} calls · $${r.usd.toFixed(3)} so far`),
     r.tips.map((x, i) => el('div', { class: 'coach-call' + (i ? ' minor' : '') + ' ai' }, el('span', { class: 'ai-tag' }, x.t + ' '), x.say,
       x.why ? el('div', { class: 'muted small' }, x.why) : null)));
 }
@@ -1987,11 +1991,11 @@ function renderInto(s) {
     el('header', { class: 'hero' + (s.matchup ? ' vs' : '') }, art(s.champion.icon), s.matchup ? art(s.matchup.icon, 'opp') : null,
       el('div', { class: 'who' }, el('h1', {}, s.champion.name), el('div', { class: 'meta' }, `${s.position} · patch ${s.patch || '?'} · ${s.gameMode}`),
         s.patchNote ? el('div', { class: 'meta', style: 'color:var(--gold)' }, s.patchNote) : null,
-        s.position !== 'ARAM' ? el('div', { class: 'roles', role: 'group', 'aria-label': 'Rolle' },
+        s.position !== 'ARAM' ? el('div', { class: 'roles', role: 'group', 'aria-label': 'Role' },
           el('button', { class: role ? '' : 'active', onclick: () => post('/api/role', { position: null }) }, 'Auto'),
           s.positions.map((p) => el('button', { class: role === p ? 'active' : '', onclick: () => post('/api/role', { position: p }) }, p))) : null),
-      el('div', { class: 'right' }, s.matchup ? el('div', { class: 'oppname' }, el('small', {}, 'mod'), s.matchup.name) : null, el('div', { class: 'figs' },
-        s.winRate != null ? el('div', { class: 'fig' }, el('b', { class: wrClass(s.winRate) }, pct(s.winRate)), el('span', {}, 'win rate'), el('span', {}, `${num(s.games)} kampe · ${s.statsScope}`)) : null,
+      el('div', { class: 'right' }, s.matchup ? el('div', { class: 'oppname' }, el('small', {}, 'vs'), s.matchup.name) : null, el('div', { class: 'figs' },
+        s.winRate != null ? el('div', { class: 'fig' }, el('b', { class: wrClass(s.winRate) }, pct(s.winRate)), el('span', {}, 'win rate'), el('span', {}, `${num(s.games)} games · ${s.statsScope}`)) : null,
         matchupLine(s.matchup)))),
     poolPickLine(s.poolPick),
     runeEditorCard(),
@@ -2053,13 +2057,13 @@ function ovSize() { settings.ovScale = settings.ovScale % 3 + 1; saveSettings();
 function ovBar(left) {
   const full = settings.ovMode === 'full';
   return el('div', { class: 'ov-bar' }, left, el('span', { class: 'sp' }),
-    el('button', { class: 'ov-btn', onclick: ovSize, title: 'Skift størrelse (lille, normal, stor)' }, 'Aa'),
-    el('button', { class: 'ov-btn', onclick: ovToggle, title: full ? 'Fold ind til én række' : 'Fold ud: alle forslag' }, full ? '▴' : '▾'));
+    el('button', { class: 'ov-btn', onclick: ovSize, title: 'Change size (small, normal, large)' }, 'Aa'),
+    el('button', { class: 'ov-btn', onclick: ovToggle, title: full ? 'Collapse to one row' : 'Expand: all suggestions' }, full ? '▴' : '▾'));
 }
 
 async function openOverlay() {
   if (!('documentPictureInPicture' in window)) {
-    alert(`Overlay kræver Google Chrome eller Microsoft Edge (version 116 eller nyere). Åbn ${location.origin} i en af dem.`);
+    alert(`Overlay requires Google Chrome or Microsoft Edge (version 116 or newer). Open ${location.origin} in one of them.`);
     return;
   }
   if (pip) { pip.focus(); return; }
@@ -2084,14 +2088,14 @@ function overlayContent(s) {
       // Kompakt: kun det næste køb (det første forslag) - eller starter-items i starten.
       const a = L.advice[0];
       const st = L.inventory && L.inventory.starter;
-      const lack = (x) => `mangler ${gold(x.cost - L.gold - ((x.sell && x.sell.value) || (x.swap && x.swap.value) || 0))}`;
+      const lack = (x) => `need ${gold(x.cost - L.gold - ((x.sell && x.sell.value) || (x.swap && x.swap.value) || 0))}`;
       return [bar,
         s.coachCalls && s.coachCalls.length ? el('div', { class: 'ov-coach' }, s.coachCalls[0].text) : null,
         a ? el('div', { class: 'ov-mini' + (a.canAfford ? ' afford' : '') + ((flashUntil.get(a.id) || 0) > Date.now() ? ' flash' : ''), 'data-id': a.id }, img(a.icon, a.name),
-          el('div', { class: 't' }, el('div', { class: 'n' }, a.name), fill(saved(a, L.gold)), el('div', { class: 'c' + (a.canAfford ? ' ok' : '') }, a.canAfford ? 'RÅD NU' : lack(a))))
+          el('div', { class: 't' }, el('div', { class: 'n' }, a.name), fill(saved(a, L.gold)), el('div', { class: 'c' + (a.canAfford ? ' ok' : '') }, a.canAfford ? 'BUY NOW' : lack(a))))
           : st ? el('div', { class: 'ov-mini' }, st.items.slice(0, 1).map((it) => img(it.icon, it.name)),
-            el('div', { class: 't' }, el('div', { class: 'n' }, 'Start: ' + st.items.map((it) => it.name).join(', ')), el('div', { class: 'c' + (st.canAfford ? ' ok' : '') }, st.canAfford ? 'RÅD NU' : gold(st.cost))))
-            : el('div', { class: 'ov-foot' }, L.inventory && L.inventory.full ? 'Fuldt build' : 'Ingen køb lige nu')];
+            el('div', { class: 't' }, el('div', { class: 'n' }, 'Start: ' + st.items.map((it) => it.name).join(', ')), el('div', { class: 'c' + (st.canAfford ? ' ok' : '') }, st.canAfford ? 'BUY NOW' : gold(st.cost))))
+            : el('div', { class: 'ov-foot' }, L.inventory && L.inventory.full ? 'Full build' : 'Nothing to buy right now')];
     }
     return [
       bar,
@@ -2099,22 +2103,22 @@ function overlayContent(s) {
       L.inventory && L.inventory.starter ? el('div', { class: 'ov-row progress' },
         L.inventory.starter.items.map((it) => img(it.icon, it.name)),
         el('div', { class: 't' }, el('div', { class: 'n' }, 'Start'), el('div', { class: 'r' }, L.inventory.starter.items.map((it) => `${it.count > 1 ? `${it.count}x ` : ''}${it.name}`).join(', '))),
-        el('div', { class: 'c' + (L.inventory.starter.canAfford ? ' ok' : '') }, L.inventory.starter.canAfford ? 'RÅD NU' : gold(L.inventory.starter.cost))) : null,
+        el('div', { class: 'c' + (L.inventory.starter.canAfford ? ' ok' : '') }, L.inventory.starter.canAfford ? 'BUY NOW' : gold(L.inventory.starter.cost))) : null,
       L.inventory && L.inventory.full ? el('div', { class: 'ov-foot', style: 'margin:0 0 6px' },
-        'Fuldt build' + (L.inventory.elixir ? ` · ${L.inventory.elixir.name}${L.inventory.elixir.canAfford ? ' (råd nu)' : ''}` : '')) : null,
+        'Full build' + (L.inventory.elixir ? ` · ${L.inventory.elixir.name}${L.inventory.elixir.canAfford ? ' (buy now)' : ''}` : '')) : null,
       L.advice.slice(0, 4).map((a) => el('div', { class: 'ov-row' + (a.inProgress ? ' progress' : '') + (a.canAfford ? ' afford' : '') + ((flashUntil.get(a.id) || 0) > Date.now() ? ' flash' : ''), 'data-id': a.id },
         img(a.icon, a.name),
-        el('div', { class: 't' }, el('div', { class: 'n-row' }, el('span', { class: 'n' }, a.name), a.inProgress ? el('span', { class: 'progtag' }, 'I GANG') : null),
+        el('div', { class: 't' }, el('div', { class: 'n-row' }, el('span', { class: 'n' }, a.name), a.inProgress ? el('span', { class: 'progtag' }, 'BUILDING') : null),
           // Kun begrundelser om dit eget build - aldrig modstandernes KDA/items (ingen power spike-notifikationer).
           a.overlayReason ? el('div', { class: 'r' }, a.overlayReason) : null, fill(saved(a, L.gold))),
         // Som i hovedvinduet: salgs-/bytteværdien tæller med i det du har.
-        el('div', { class: 'c' + (a.canAfford ? ' ok' : '') }, a.canAfford ? 'RÅD NU' : `mangler ${gold(a.cost - L.gold - ((a.sell && a.sell.value) || (a.swap && a.swap.value) || 0))}`))),
+        el('div', { class: 'c' + (a.canAfford ? ' ok' : '') }, a.canAfford ? 'BUY NOW' : `need ${gold(a.cost - L.gold - ((a.sell && a.sell.value) || (a.swap && a.swap.value) || 0))}`))),
       // Modstander-notifikationer kun med enemyAlerts (Overwolfs Riot-regler forbyder dem).
       s.enemyAlerts && L.enemy.fed.length ? el('div', { class: 'ov-foot' }, 'Fed: ' + L.enemy.fed.join(', ')) : null,
       s.enemyAlerts && s.plan && s.plan.balance ? el('div', { class: 'ov-foot ' + (s.plan.balance.side === 'me' ? 'good' : s.plan.balance.side === 'opp' ? 'bad' : '') },
         `${s.plan.balance.label}` + (s.plan.balance.why.length ? ` (${s.plan.balance.why.slice(0, 2).join(', ')})` : '')) : null,
       s.enemyAlerts && s.plan && s.plan.log.length ? el('div', { class: 'ov-foot' }, `${clock(s.plan.log[0].t)} ${s.plan.log[0].text}`) : null,
-      L.matchup && L.matchup.winRate != null ? el('div', { class: 'ov-foot' }, `Mod ${L.matchup.name}: ${pct(L.matchup.winRate)} WR` + (fewGames(L.matchup.games) ? ' (få kampe)' : '')) : null,
+      L.matchup && L.matchup.winRate != null ? el('div', { class: 'ov-foot' }, `Vs ${L.matchup.name}: ${pct(L.matchup.winRate)} WR` + (fewGames(L.matchup.games) ? ' (few games)' : '')) : null,
       // Spejder (OP.GG) og fjendens junglers første clear de første minutter.
       L.gameTime < 300 ? (L.scout || []).map((x) => el('div', { class: 'ov-foot' }, x.text + (x.rank ? ` · ${x.rank}` : ''))) : null,
       L.gameTime < 240 && s.enemyJungle ? s.enemyJungle.sides.filter((sd) => sd.text).map((sd) => el('div', { class: 'ov-foot' }, sd.text)) : null,
@@ -2127,10 +2131,10 @@ function overlayContent(s) {
       ovBar([el('b', {}, `${s.champion.name} ${s.position}`), el('span', { class: 'clock' }, s.winRate != null ? pct(s.winRate) : '')]),
       r ? el('div', { class: 'ov-row' }, img(r.primaryRunes[0].icon, r.primaryRunes[0].name), el('div', { class: 't' }, el('div', { class: 'n' }, r.primaryRunes[0].name), el('div', { class: 'r' }, r.secondary.name))) : null,
       core ? el('div', { class: 'ov-row' }, core.items.map((it) => img(it.icon, it.name)), el('div', { class: 'r' }, 'Core')) : null,
-      s.matchup && s.matchup.winRate != null ? el('div', { class: 'ov-foot' }, `Mod ${s.matchup.name}: ${pct(s.matchup.winRate)} WR`) : null,
+      s.matchup && s.matchup.winRate != null ? el('div', { class: 'ov-foot' }, `Vs ${s.matchup.name}: ${pct(s.matchup.winRate)} WR`) : null,
     ];
   }
-  return [ovBar(el('span', { class: 'clock' }, 'LoL Rune Helper')), el('div', { class: 'muted', style: 'font-size:13px' }, s ? s.status : 'Starter...')];
+  return [ovBar(el('span', { class: 'clock' }, 'LoL Rune Helper')), el('div', { class: 'muted', style: 'font-size:13px' }, s ? s.status : 'Starting...')];
 }
 
 function renderOverlay(s, offline) {
@@ -2161,72 +2165,72 @@ function trackAffordable(s) {
 // Link til din OP.GG - på alle skærme, også fra telefonen. Åbner i en ny fane.
 function opggLink(s) {
   if (!s.me || !s.me.url) return null;
-  return el('a', { class: 'opgg', href: s.me.url, target: '_blank', rel: 'noopener', title: `Åbn ${s.me.name} på OP.GG` }, 'Din OP.GG', el('span', { class: 'rid' }, s.me.name));
+  return el('a', { class: 'opgg', href: s.me.url, target: '_blank', rel: 'noopener', title: `Open ${s.me.name} on OP.GG` }, 'Your OP.GG', el('span', { class: 'rid' }, s.me.name));
 }
 
 // Din profil øverst på startskærmen. Hvert tal står med sin kilde (klienten eller OP.GG).
 function profileCard(p) {
   if (!p) return null;
-  const wrTxt = (w, g) => `${Math.round(w / g * 100)} % WR`;
+  const wrTxt = (w, g) => `${Math.round(w / g * 100)}% WR`;
   const rankEl = (r) => el('div', { class: 'prof-rank' }, el('div', { class: 'q' }, r.queue),
-    el('div', { class: 't' }, r.rank ? `${r.rank}${r.lp != null ? ` · ${r.lp} LP` : ''}` : 'Ingen rank'),
-    el('div', { class: 's' }, r.games ? `${r.wins} sejre, ${r.losses} nederlag · ${wrTxt(r.wins, r.games)} denne sæson` : 'Ingen kampe denne sæson'),
-    el('div', { class: 'prof-src' }, `Kilde: ${r.source}`));
+    el('div', { class: 't' }, r.rank ? `${r.rank}${r.lp != null ? ` · ${r.lp} LP` : ''}` : 'No rank'),
+    el('div', { class: 's' }, r.games ? `${r.wins} wins, ${r.losses} losses · ${wrTxt(r.wins, r.games)} this season` : 'No games this season'),
+    el('div', { class: 'prof-src' }, `Source: ${r.source}`));
   return el('div', { class: 'card' },
-    el('h2', {}, 'Din profil ', p.url ? el('a', { href: p.url, target: '_blank', rel: 'noopener', style: 'font-size:13px;font-weight:400;text-transform:none;letter-spacing:0' }, `${p.name} på OP.GG`) : el('span', { class: 'muted', style: 'font-size:13px;font-weight:400;text-transform:none;letter-spacing:0' }, p.name)),
-    p.ranks.length ? el('div', { class: 'prof-ranks' }, p.ranks.map(rankEl)) : el('div', { class: 'muted', style: 'font-size:13px' }, 'Klienten sendte ingen rank.'),
-    p.recent ? el('div', { style: 'font-size:13px' }, `Seneste ${p.recent.games} kampe: ${p.recent.wins} sejre, ${p.recent.games - p.recent.wins} nederlag`,
-      el('span', { class: 'prof-src' }, ` · kilde: ${p.recent.source}`)) : null,
-    p.champs && p.champs.list.length ? [el('div', { class: 'plan-sub' }, `Mest spillede (${p.champs.scope})`),
+    el('h2', {}, 'Your profile ', p.url ? el('a', { href: p.url, target: '_blank', rel: 'noopener', style: 'font-size:13px;font-weight:400;text-transform:none;letter-spacing:0' }, `${p.name} on OP.GG`) : el('span', { class: 'muted', style: 'font-size:13px;font-weight:400;text-transform:none;letter-spacing:0' }, p.name)),
+    p.ranks.length ? el('div', { class: 'prof-ranks' }, p.ranks.map(rankEl)) : el('div', { class: 'muted', style: 'font-size:13px' }, 'The client sent no rank.'),
+    p.recent ? el('div', { style: 'font-size:13px' }, `Last ${p.recent.games} games: ${p.recent.wins} wins, ${p.recent.games - p.recent.wins} losses`,
+      el('span', { class: 'prof-src' }, ` · source: ${p.recent.source}`)) : null,
+    p.champs && p.champs.list.length ? [el('div', { class: 'plan-sub' }, `Most played (${p.champs.scope})`),
       el('div', { class: 'prof-champs' }, p.champs.list.map((c) => el('span', {}, img(c.champion.icon, c.champion.name), el('b', {}, c.champion.name),
-        `${num(c.games)} kampe · ${wrTxt(c.wins, c.games)}`))),
-      el('div', { class: 'prof-src' }, `Kilde: ${p.champs.source}`)] : null,
-    p.opgg === 'loading' ? el('div', { class: 'prof-src' }, 'Henter fra OP.GG...') : null,
-    p.opgg === 'none' ? el('div', { class: 'prof-src' }, 'OP.GG svarede ikke - kun klientens tal.') : null);
+        `${num(c.games)} games · ${wrTxt(c.wins, c.games)}`))),
+      el('div', { class: 'prof-src' }, `Source: ${p.champs.source}`)] : null,
+    p.opgg === 'loading' ? el('div', { class: 'prof-src' }, 'Loading from OP.GG...') : null,
+    p.opgg === 'none' ? el('div', { class: 'prof-src' }, "OP.GG didn't respond - client numbers only.") : null);
 }
 
-const LIVE_COACH_WARN = 'Live-coachen giver direkte råd under kampen, fx "3 fjender er døde - tag Baron nu" og "Lavt liv - gå tilbage".\n\n' +
-  'Riots regler for tredjepartsprogrammer forbyder programmer, der træffer beslutninger for spilleren under kampen ("dictate player decisions"). ' +
-  'Det er din egen risiko - i værste fald kan Riot straffe kontoen.\n\nSlå live-coach til?';
-const AI_LIVE_WARN = (max) => 'AI live-coachen sender kampens tilstand (kun champions og tal - ingen spillernavne) til Claude hvert minut og ved store hændelser, ' +
-  'og læser ét råd højt, som en Challenger-spiller ville give det. Er intet sket siden sidste råd, spørger den ikke.\n\nDet koster penge på din Anthropic-konto: med Opus 5.5 målt ca. 0,5 cent pr. råd i en test på en rigtig kamp (ca. 25 cent for en kamp på 30 min) - Sonnet 5.5 og Haiku 5.5 er billigere, men gav dårligere råd i testen. Det præcise beløb står i kortet, ' +
-  `og den stopper af sig selv ved $${max} pr. kamp.\n\nSlå AI live-coach til?`;
+const LIVE_COACH_WARN = 'The live coach gives direct tips during the game, e.g. "3 enemies are dead - take Baron now" and "Low health - recall".\n\n' +
+  "Riot's rules for third-party apps forbid apps that make decisions for the player during the game (\"dictate player decisions\"). " +
+  'It is at your own risk - in the worst case Riot can penalize the account.\n\nTurn on live coach?';
+const AI_LIVE_WARN = (max) => 'The AI live coach sends the game state (only champions and numbers - no player names) to Claude every minute and on big events, ' +
+  'and reads one tip aloud, the way a Challenger player would give it. If nothing has happened since the last tip, it does not ask.\n\nIt costs money on your Anthropic account: with Opus 5.5 measured at approx. 0.5 cents per tip in a test on a real game (approx. 25 cents for a 30 min game) - Sonnet 5.5 and Haiku 5.5 are cheaper but gave worse tips in the test. The exact amount is shown in the card, ' +
+  `and it stops by itself at $${max} per game.\n\nTurn on AI live coach?`;
 function aiLiveLine(s) {
   const a = s.aiLive;
   if (!a) return null;
-  if (!a.key) return el('div', { class: 'muted small' }, 'AI live-coach: indsæt en API-nøgle under AI-coach i kampgennemgangen for at slå den til.');
+  if (!a.key) return el('div', { class: 'muted small' }, 'AI live coach: add an API key under AI coach in the game review to turn it on.');
   return el('div', { class: 'ai-live' },
     el('button', { onclick: () => { if (!a.on && !confirm(AI_LIVE_WARN(a.max))) return; post('/api/ai-live', { enabled: !a.on }); } },
-      a.on ? 'AI live-coach: til' : 'AI live-coach: fra'),
-    a.models ? el('select', { class: 'ai-model', title: 'Model til AI live-coachen', onchange: (e) => post('/api/ai-live', { model: e.target.value }) },
+      a.on ? 'AI live coach: on' : 'AI live coach: off'),
+    a.models ? el('select', { class: 'ai-model', title: 'Model for the AI live coach', onchange: (e) => post('/api/ai-live', { model: e.target.value }) },
       a.models.map((m) => el('option', { value: m.id, ...(m.id === a.model ? { selected: '' } : {}) }, `${m.name} (${m.note})`))) : null,
-    a.on ? el('span', { class: 'muted small' }, ` ${a.calls} kald · $${a.usd.toFixed(3)} i denne kamp${a.calls ? ` · ${(a.usd / a.calls * 100).toFixed(1)} cent/kald` : ''} (grænse $${a.max})`) : null,
-    a.capped ? el('span', { class: 'muted small' }, ' · grænsen er nået - kun de faste regler resten af kampen') : null,
-    a.error ? el('div', { class: 'muted small' }, `AI live-coach fejlede: ${a.error}`) : null);
+    a.on ? el('span', { class: 'muted small' }, ` ${a.calls} calls · $${a.usd.toFixed(3)} this game${a.calls ? ` · ${(a.usd / a.calls * 100).toFixed(1)} cents/call` : ''} (limit $${a.max})`) : null,
+    a.capped ? el('span', { class: 'muted small' }, ' · limit reached - only the fixed rules for the rest of the game') : null,
+    a.error ? el('div', { class: 'muted small' }, `AI live coach failed: ${a.error}`) : null);
 }
 function coachNowCard(s) {
   const c = s.coachCalls;
   if (!c) return null;
-  return el('div', { class: 'card coach-now' }, el('h2', {}, 'Coach lige nu'),
+  return el('div', { class: 'card coach-now' }, el('h2', {}, 'Coach right now'),
     c.length ? c.map((x, i) => el('div', { class: 'coach-call' + (i ? ' minor' : '') + (x.key === 'ai' ? ' ai' : '') },
       x.key === 'ai' ? el('span', { class: 'ai-tag' }, 'AI ') : null, x.text,
       x.why ? el('div', { class: 'muted small' }, x.why) : null))
-      : el('div', { class: 'muted' }, 'Intet at gøre anderledes lige nu - spil videre.'),
+      : el('div', { class: 'muted' }, 'Nothing to change right now - keep playing.'),
     aiLiveLine(s));
 }
 function toolbar(s, local) {
   const sw = (name, on, text, onclick) => el('button', { class: 'switch', role: 'switch', 'aria-checked': String(Boolean(on)), onclick }, el('b', {}, name), el('i', {}), el('small', {}, text));
   return el('div', { class: 'topbar' },
     el('span', { class: 'brand' }, 'LoL Rune Helper'), statusLine(s), opggLink(s),
-    !local ? null : el('details', { class: 'menu' }, el('summary', {}, 'Indstillinger'), el('div', { class: 'menu-body' },
-      sw('Stemme', s.voice, 'Siger "Råd til ...", "Level op: Q", "Level 6" og færdige core-items højt. Virker også i ægte fuldskærm.', () => post('/api/voice', { enabled: !s.voice })),
-      sw('Bip', settings.sound, 'Bip i browseren når du har råd til et forslag.', () => { settings.sound = !settings.sound; saveSettings(); if (settings.sound) unlockAudio(); render(lastState); }),
-      sw('Optag kampe', s.recordGames, 'Optager hele kampen med OBS og viser den i kampgennemgangen. Kræver OBS 28+ med WebSocket slået til.', () => post('/api/record', { enabled: !s.recordGames })),
-      sw('OBS-klip', s.obsClips, 'Gemmer et klip af dine dødsfald med OBS\' replay buffer. Kræver OBS 28+ med WebSocket (se LÆS MIG).', () => post('/api/obs', { enabled: !s.obsClips })),
-      sw('Live-coach', s.liveCoach, 'Direkte råd under kampen, fx "3 fjender er døde - tag Baron nu". Mod Riots regler - din egen risiko.', () => { if (!s.liveCoach && !confirm(LIVE_COACH_WARN)) return; post('/api/live-coach', { enabled: !s.liveCoach }); }),
-      s.aiLive?.key ? sw('AI-test på replay', s.aiLive.replayTest?.on, 'Start et af dine egne replays i League, så giver AI live-coachen råd til dig, som var det kampen. Koster som en kamp (ca. 0,5 cent pr. råd).', () => post('/api/ai-live', { replayTest: !s.aiLive.replayTest?.on })) : null,
-      s.autostart != null ? sw('Autostart', s.autostart, 'Starter i baggrunden når du logger ind, uden at åbne browseren.', () => post('/api/autostart', { enabled: !s.autostart })) : null)),
-    !local ? null : el('button', { onclick: openOverlay, title: 'Lille vindue der altid ligger øverst - kræver Borderless i League' }, pip ? 'Overlay åben' : 'Åbn overlay'));
+    !local ? null : el('details', { class: 'menu' }, el('summary', {}, 'Settings'), el('div', { class: 'menu-body' },
+      sw('Voice', s.voice, 'Says affordable items, skill level-ups, "Level 6" and completed core items aloud. Also works in true fullscreen.', () => post('/api/voice', { enabled: !s.voice })),
+      sw('Beep', settings.sound, 'Beeps in the browser when you can afford a suggestion.', () => { settings.sound = !settings.sound; saveSettings(); if (settings.sound) unlockAudio(); render(lastState); }),
+      sw('Record games', s.recordGames, 'Records the whole game with OBS and shows it in the game review. Requires OBS 28+ with WebSocket enabled.', () => post('/api/record', { enabled: !s.recordGames })),
+      sw('OBS clips', s.obsClips, 'Saves a clip of your deaths with OBS\' replay buffer. Requires OBS 28+ with WebSocket (see the readme).', () => post('/api/obs', { enabled: !s.obsClips })),
+      sw('Live coach', s.liveCoach, 'Direct tips during the game, e.g. "3 enemies are dead - take Baron now". Against Riot\'s rules - your own risk.', () => { if (!s.liveCoach && !confirm(LIVE_COACH_WARN)) return; post('/api/live-coach', { enabled: !s.liveCoach }); }),
+      s.aiLive?.key ? sw('AI test on replay', s.aiLive.replayTest?.on, 'Start one of your own replays in League and the AI live coach gives you tips as if it were a real game. Costs the same as a game (approx. 0.5 cents per tip).', () => post('/api/ai-live', { replayTest: !s.aiLive.replayTest?.on })) : null,
+      s.autostart != null ? sw('Autostart', s.autostart, 'Starts in the background when you log in, without opening the browser.', () => post('/api/autostart', { enabled: !s.autostart })) : null)),
+    !local ? null : el('button', { onclick: openOverlay, title: 'Small always-on-top window - requires Borderless in League' }, pip ? 'Overlay open' : 'Open overlay'));
 }
 // Luk menuen ved klik udenfor eller Escape.
 const closeMenu = (e) => { const m = document.querySelector('.menu[open]'); if (m && (e.key === 'Escape' || (e.type === 'click' && !m.contains(e.target)))) m.open = false; };
@@ -2267,9 +2271,9 @@ function connect() {
     failures++;
     // Et enkelt hak (fx en opdatering der genstarter) er ikke det samme som at programmet er lukket.
     const closed = failures >= 3;
-    const title = closed ? 'Programmet er lukket' : 'Forbindelse tabt - genforbinder...';
+    const title = closed ? 'The app is closed' : 'Connection lost - reconnecting...';
     $app.replaceChildren(el('div', { class: 'card empty' }, el('div', { class: 'big' }, title),
-      el('div', { class: 'muted' }, closed ? 'Start LoL Rune Helper igen - siden genforbinder selv.' : 'Tallene er ikke opdateret lige nu.')));
+      el('div', { class: 'muted' }, closed ? 'Start LoL Rune Helper again - the page reconnects by itself.' : 'The numbers are not up to date right now.')));
     // Overlayet må ikke stå med gammelt guld og "RÅD NU".
     renderOverlay(null, title);
     lastJson = '';

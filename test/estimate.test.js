@@ -49,7 +49,7 @@ a = even([1, 2, 3, 4, 5]);
 a[2] = M(3, 'MID', 0.5, 100000, [{ champion_id: 8, play: 100000, win: 55000 }]);
 r = est(a, even([6, 7, 8, 9, 10]));
 const lane = r.parts.find((x) => x.kind === 'lane');
-assert.strictEqual(lane.label, 'MID: jeres C3 mod deres C8');
+assert.strictEqual(lane.label, 'MID: your C3 vs their C8');
 assert(r.p > 0.549 && r.p < 0.55, String(r.p));
 // Matchup med få kampe: lille vægt (50 kampe -> 50/550)
 a[2] = M(3, 'MID', 0.5, 100000, [{ champion_id: 8, play: 50, win: 40 }]);
@@ -65,7 +65,7 @@ r = est(even([1, 2, 3, 4, 5]), even([6, 7, 8, 9, 10]), 3, 'MID', hist(4, 0));
 assert(!r.parts.some((x) => x.kind === 'me'), 'under 5 kampe: ingen form');
 r = est(even([1, 2, 3, 4, 5]), even([6, 7, 8, 9, 10]), 3, 'MID', hist(10, 2));
 const me = r.parts.find((x) => x.kind === 'me');
-assert.strictEqual(me.detail, '2 sejre af 10 kampe (dine kampe)');
+assert.strictEqual(me.detail, '2 wins of 10 games (your games)');
 assert(r.p < 0.5 && r.p > 0.3, String(r.p));
 assert(!est(even([1, 2, 3, 4, 5]), even([6, 7, 8, 9, 10]), 3, 'MID', hist(10, 2, 3, 'TOP')).parts.some((x) => x.kind === 'me'), 'anden rolle tæller ikke');
 
@@ -91,16 +91,16 @@ assert.deepStrictEqual(plain(run('estimateCalibration(__games)')).lines, []);
 ctx.__games = [...Array.from({ length: 6 }, () => g(0.6, true)), ...Array.from({ length: 4 }, () => g(0.6, false)), g(0.4, false), g(0.4, false), g(0.5, true)];
 let cal = plain(run('estimateCalibration(__games)'));
 assert.strictEqual(cal.games, 13);
-assert.strictEqual(cal.lines[0], 'Favorit (over 52 %): 6 sejre af 10 (estimat i snit 60,0%)');
-assert.strictEqual(cal.lines[1], 'Jævnt (48-52 %): 1 sejre af 1 (estimat i snit 50,0%)');
-assert.strictEqual(cal.lines[2], 'Underdog (under 48 %): 0 sejre af 2 (estimat i snit 40,0%)');
-assert(/For få kampe til en dom endnu \(13 af 30\)/.test(cal.verdict));
+assert.strictEqual(cal.lines[0], 'Favorite (over 52%): 6 wins of 10 (average estimate 60.0%)');
+assert.strictEqual(cal.lines[1], 'Even (48-52%): 1 wins of 1 (average estimate 50.0%)');
+assert.strictEqual(cal.lines[2], 'Underdog (under 48%): 0 wins of 2 (average estimate 40.0%)');
+assert(/Too few games for a verdict yet \(13 of 30\)/.test(cal.verdict));
 // 30 kampe hvor et sikkert estimat altid tager fejl: "brug det ikke"
 ctx.__games = Array.from({ length: 30 }, (_, i) => g(0.6, i % 3 === 0));
-assert(/IKKE ramt bedre/.test(plain(run('estimateCalibration(__games)')).verdict));
+assert(/NOT beaten/.test(plain(run('estimateCalibration(__games)')).verdict));
 ctx.__games = Array.from({ length: 30 }, (_, i) => g(i % 2 ? 0.6 : 0.4, i % 2 === 1));
-assert(/ramt bedre end 50\/50/.test(plain(run('estimateCalibration(__games)')).verdict));
+assert(/has beaten 50\/50/.test(plain(run('estimateCalibration(__games)')).verdict));
 // Live-estimatet bruges når det findes
 ctx.__games = Array.from({ length: 10 }, () => ({ result: 'Sejr', winEstimate: { draft: 0.4, live: 0.7 } }));
-assert(/estimat i snit 70,0%/.test(plain(run('estimateCalibration(__games)')).lines[0]));
+assert(/average estimate 70\.0%/.test(plain(run('estimateCalibration(__games)')).lines[0]));
 console.log('estimate: alle tests bestået');

@@ -46,28 +46,28 @@ const me = (o2 = {}) => ({ key: 'Mig#EUN', name: 'Mig', champ: run('dd.champions
 const opp = (o2 = {}) => ({ key: 'Zed#1', name: 'Zed', champ: run('dd.champions[238]'), team: 'CHAOS', position: 'MIDDLE', level: 6, kills: 0, deaths: 3, assists: 0, itemGold: 2000, itemIds: [], ...o2 });
 ctx.__L = { gameTime: 230, me: me(), matchup: { player: opp() }, objectives: timers([], 230, S0) };
 let v = plain(run('objectiveView(__L)'));
-assert.strictEqual(v.list[0].name, 'Drage');
-assert.strictEqual(v.list[0].text, 'om 1:10');
+assert.strictEqual(v.list[0].name, 'Dragon');
+assert.strictEqual(v.list[0].text, 'in 1:10');
 assert(v.list[0].soon);
-assert(v.lines.some((l) => /Drage om 1:10: køb nu/.test(l)), v.lines.join(' | '));
-assert(!v.lines.some((l) => /foran/.test(l)), 'før 6 min: ingen føringsråd');
+assert(v.lines.some((l) => /Dragon in 1:10: buy now/.test(l)), v.lines.join(' | '));
+assert(!v.lines.some((l) => /ahead/.test(l)), 'før 6 min: ingen føringsråd');
 // Foran ved 8:00 (drage dræbt 6:10 -> ny 11:10, mere end 2 min væk): pres tårnet
 ctx.__L = { gameTime: 480, me: me(), matchup: { player: opp() }, objectives: timers([{ EventName: 'DragonKill', EventTime: 370 }], 480, S0) };
 v = plain(run('objectiveView(__L)'));
-assert(v.lines.some((l) => /^Du er foran Zed \(.*\)\. Pres tårnet/.test(l)), v.lines.join(' | '));
+assert(v.lines.some((l) => /^You're ahead of Zed \(.*\)\. Pressure the turret/.test(l)), v.lines.join(' | '));
 // Foran og dragen om 1:30: gå til dragen
 ctx.__L = { gameTime: 580, me: me(), matchup: { player: opp() }, objectives: timers([{ EventName: 'DragonKill', EventTime: 370 }], 580, S0) };
 v = plain(run('objectiveView(__L)'));
-assert(v.lines.some((l) => /Drage om 1:30: skub din wave og gå til dragen/.test(l)), v.lines.join(' | '));
+assert(v.lines.some((l) => /Dragon in 1:30: push your wave and go to Dragon/.test(l)), v.lines.join(' | '));
 // Jungle foran
 ctx.__L = { gameTime: 480, me: me({ position: 'JUNGLE' }), matchup: { player: opp({ position: 'JUNGLE' }) }, objectives: timers([{ EventName: 'DragonKill', EventTime: 370 }], 480, S0) };
-assert(plain(run('objectiveView(__L)')).lines.some((l) => /Tag fjendens camps/.test(l)));
+assert(plain(run('objectiveView(__L)')).lines.some((l) => /Take enemy camps/.test(l)));
 // Bagud: ingen føringsråd
 ctx.__L = { gameTime: 480, me: me({ itemGold: 1500, kills: 0, deaths: 3, level: 6 }), matchup: { player: opp({ itemGold: 4000, kills: 3, deaths: 0, level: 8 }) }, objectives: timers([], 480, S0) };
-assert(!plain(run('objectiveView(__L)')).lines.some((l) => /foran/.test(l)));
+assert(!plain(run('objectiveView(__L)')).lines.some((l) => /ahead/.test(l)));
 // Død når dragen spawner
 ctx.__L = { gameTime: 270, me: me({ isDead: true, respawn: 45 }), matchup: null, objectives: timers([], 270, S0) };
-assert(plain(run('objectiveView(__L)')).lines.some((l) => /Du er død, når dragen spawner \(45 sek\.\)/.test(l)));
+assert(plain(run('objectiveView(__L)')).lines.some((l) => /You'll be dead when Dragon spawns \(45 sec\)/.test(l)));
 // Slået fra
 run('app.cfg = { ...DEFAULT_CONFIG, objectiveCoach: false }');
 assert.strictEqual(run('objectiveView(__L)'), null);
@@ -80,12 +80,12 @@ for (const t of [208, 212, 214]) {
   ctx.__L = { gameTime: t, me: me(), objectives: timers([], t, S0) };
   run('announceObjectives(__L, __say)');
 }
-assert.deepStrictEqual(said, ['Drage om halvandet minut - køb nu og vær klar']);
+assert.deepStrictEqual(said, ['Dragon in a minute and a half - buy now and get ready']);
 for (const t of [270, 272]) {
   ctx.__L = { gameTime: t, me: me({ isDead: true, respawn: 40 }), objectives: timers([], t, S0) };
   run('announceObjectives(__L, __say)');
 }
-assert.deepStrictEqual(said.slice(1), ['Dragen spawner før du er i live - ping holdet væk']);
+assert.deepStrictEqual(said.slice(1), ["The Dragon spawns before you're alive - ping your team away"]);
 // Afvist af stemmens 8-sek.-grænse -> prøves igen
 const said2 = [];
 let allow = false;
@@ -96,7 +96,7 @@ run('announceObjectives(__L, __say2)');
 allow = true;
 ctx.__L = { gameTime: 1117, me: me(), objectives: timers([], 1117, S0) };
 run('announceObjectives(__L, __say2)');
-assert.deepStrictEqual(said2, ['Baron om halvandet minut - køb nu og vær klar']);
+assert.deepStrictEqual(said2, ['Baron in a minute and a half - buy now and get ready']);
 
 // 4) Wincon i kampgennemgangen: kills på jer + højeste status, læring og tal på tværs af kampe
 ctx.__W = { ally: { wincon: { id: '222', name: 'Jinx' } }, enemy: { wincon: { id: '10', name: 'Kayle' } } };
@@ -115,14 +115,14 @@ const g = plain(run('__g'));
 assert.deepStrictEqual(g.wincon.enemy.kills.map((k) => k.victim), ['dig', 'Jinx', 'dig']);
 assert.strictEqual(g.wincon.enemy.peak, 'fed');
 assert.strictEqual(g.wincon.ally.peak, 'behind');
-assert.strictEqual(run('winconLesson(__g.wincon)'), 'Deres wincon Kayle: 5/0/0 ved slut, højst FED - 3 kills på jer (dig 2, Jinx 1)');
+assert.strictEqual(run('winconLesson(__g.wincon)'), 'Their wincon Kayle: 5/0/0 at the end, peak FED - 3 kills on your team (you 2, Jinx 1)');
 // Status de første 5 min: kun kills tæller (level 2 mod 1 er ikke "foran")
 assert.strictEqual(plain(run(`winconStatus({ kills: 0, deaths: 0, assists: 0, itemGold: 500, level: 3 }, [{ kills: 0, deaths: 0, assists: 0, itemGold: 450, level: 1 }], 120)`)).state, 'even');
 // På tværs af kampe (fra 6 kampe med data)
 const games = (n, peak, result) => Array.from({ length: n }, () => ({ result, wincon: { enemy: { peak, kills: [{ victim: 'dig' }, { victim: 'Jinx' }] } } }));
 ctx.__games = [...games(3, 'fed', 'Nederlag'), ...games(1, 'ahead', 'Sejr'), ...games(2, 'behind', 'Sejr')];
 let st = plain(run('winconStats(__games)'));
-assert.deepStrictEqual(st.lines, ['Når deres wincon kom foran eller blev fed: 1 sejre af 4 kampe.', 'Når deres wincon blev holdt nede: 2 sejre af 2 kampe.', 'Af deres wincons 12 kills på jer var 6 på dig.']);
+assert.deepStrictEqual(st.lines, ['When their wincon got ahead or fed: 1 wins of 4 games.', 'When their wincon was kept down: 2 wins of 2 games.', "Of their wincon's 12 kills on your team, 6 were on you."]);
 ctx.__games = games(5, 'fed', 'Sejr');
 st = plain(run('winconStats(__games)'));
 assert.deepStrictEqual(st.lines, []);

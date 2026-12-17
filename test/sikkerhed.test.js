@@ -52,7 +52,7 @@ const getState = (port) => fetch(`http://127.0.0.1:${port}/state`).then((r) => r
     const first = await Promise.race([a.exited.then(() => a), b.exited.then(() => b), wait(60000).then(() => null)]);
     assert(first, `en af de to kopier skal lukke af sig selv:\n${a.out}\n---\n${b.out}`);
     assert.strictEqual(first.code, 0, first.out);
-    assert(first.out.includes('kører allerede'), first.out);
+    assert(first.out.includes('is already running'), first.out);
     const main = first === a ? b : a;
     let s = null;
     for (let i = 0; i < 60 && !(s = await getState(port)); i++) await wait(500);
@@ -60,12 +60,12 @@ const getState = (port) => fetch(`http://127.0.0.1:${port}/state`).then((r) => r
     assert.strictEqual(main.code, undefined, 'hovedkopien kører stadig');
 
     // 2) Ødelagt config.json: stemme-knappen må ikke overskrive filen
-    assert(main.out.includes('Kunne ikke læse config.json'), main.out);
+    assert(main.out.includes('Could not read config.json'), main.out);
     const r = await fetch(`http://127.0.0.1:${port}/api/voice`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"enabled":false}' }).then((x) => x.json());
     assert.strictEqual(r.enabled, false);
     assert.strictEqual(fs.readFileSync(configFile, 'utf8'), broken, 'config.json er urørt');
     await wait(300);
-    assert(main.out.includes('Indstillingen blev ikke gemt'), main.out);
+    assert(main.out.includes('Setting not saved'), main.out);
 
     // 3) Telefon-adgang uden remoteLan: kun Tailscale. Wifi-adressen afvises, selv med rigtig Host.
     const lan = Object.values(os.networkInterfaces()).flat().find((x) => x.family === 'IPv4' && !x.internal && !isTailscale(x.address));
@@ -88,7 +88,7 @@ const getState = (port) => fetch(`http://127.0.0.1:${port}/state`).then((r) => r
       await wait(300);
       s = await getState(port);
       assert.strictEqual(s.updateCheck.ok, false);
-      assert(/Opdatering mislykkedes: Kører fra kildekode/.test(s.updateCheck.error), s.updateCheck.error);
+      assert(/Update failed: Running from source code/.test(s.updateCheck.error), s.updateCheck.error);
     }
 
     // 5) Låsefil med pid + port; en efterladt lås fra et dødt pid blokerer ikke næste start

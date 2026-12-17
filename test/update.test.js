@@ -99,14 +99,14 @@ const fakeExe = (script) => Buffer.concat([Buffer.from(`#!/bin/sh\n${script}\n`)
     const manual = await post('/api/check-update').then((r) => r.json());
     assert.deepStrictEqual(manual, { ok: true, update: '9.9.9' });
     assert.strictEqual(s.update.canApply, true);
-    assert(out.includes('Ny version 9.9.9'), out);
+    assert(out.includes('New version 9.9.9'), out);
 
     // A) Download fejler (404): fejlen kan ses i vinduet, intet er ændret
     asset = { ...asset, status: 404 };
     await post('/api/update');
     s = await failed(10000);
     assert(/404/.test(s?.update?.error), `404 vises: ${s?.update?.error}`);
-    assert(/Opdatering mislykkedes/.test(s.updateCheck.error) && s.updateCheck.ok === false, 'fejl i opdateringslinjen');
+    assert(/Update failed/.test(s.updateCheck.error) && s.updateCheck.ok === false, 'fejl i opdateringslinjen');
     assert.strictEqual(s.pid, oldPid, 'samme proces kører videre');
     unchanged('404');
 
@@ -115,7 +115,7 @@ const fakeExe = (script) => Buffer.concat([Buffer.from(`#!/bin/sh\n${script}\n`)
     s = await refresh();
     await post('/api/update');
     s = await failed(20000);
-    assert(/kontrolsum/.test(s?.update?.error), `forkert digest afvises: ${s?.update?.error}`);
+    assert(/checksum/.test(s?.update?.error), `forkert digest afvises: ${s?.update?.error}`);
     assert.strictEqual(s.pid, oldPid);
     unchanged('digest');
 
@@ -132,7 +132,7 @@ const fakeExe = (script) => Buffer.concat([Buffer.from(`#!/bin/sh\n${script}\n`)
       const dbl = await post('/api/update');
       assert.strictEqual(dbl.status, 409, 'dobbeltklik afvises');
       s = await failed(30000);
-      assert(/startede ikke korrekt/.test(s?.update?.error), `tilbagerulning: ${s?.update?.error}\n${out}`);
+      assert(/did not start correctly/.test(s?.update?.error), `tilbagerulning: ${s?.update?.error}\n${out}`);
       assert.strictEqual(s.pid, oldPid, 'den gamle version kører videre og svarer igen');
       assert.strictEqual(downloads - before, 1, 'kun hentet én gang trods dobbeltklik');
       unchanged('crash');
@@ -143,7 +143,7 @@ const fakeExe = (script) => Buffer.concat([Buffer.from(`#!/bin/sh\n${script}\n`)
       s = await refresh();
       await post('/api/update');
       s = await failed(60000);
-      assert(/startede ikke korrekt/.test(s?.update?.error), `hænger: ${s?.update?.error}`);
+      assert(/did not start correctly/.test(s?.update?.error), `hænger: ${s?.update?.error}`);
       assert.strictEqual(s.pid, oldPid);
       unchanged('hang');
     }

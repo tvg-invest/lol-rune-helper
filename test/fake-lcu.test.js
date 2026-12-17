@@ -500,14 +500,14 @@ async function clipTest(cmd, args, baseEnv, tmp) {
     const p = { child, out: '' };
     child.stdout.on('data', (d) => (p.out += d));
     child.stderr.on('data', (d) => (p.out += d));
-    p.base = () => /Vindue: (http:\/\/127\.0\.0\.1:\d+)/.exec(p.out)[1];
+    p.base = () => /Window: (http:\/\/127\.0\.0\.1:\d+)/.exec(p.out)[1];
     p.st = async () => (await fetch(p.base() + '/state')).json();
     return p;
   };
   const connBefore = obsLog.connections;
   let p = start();
   try {
-    await waitFor(() => /Data Dragon .* hentet/.test(p.out), 30000, 'klip-kopien starter');
+    await waitFor(() => /Data Dragon .* loaded/.test(p.out), 30000, 'klip-kopien starter');
     let s;
     for (let i = 0; i < 30 && !((s = await p.st()).reviews?.length === 6); i++) await wait(200);
     const rv = (iso) => s.reviews.find((r) => r.date === iso);
@@ -561,18 +561,18 @@ async function clipTest(cmd, args, baseEnv, tmp) {
     s = await p.st();
     assert.deepStrictEqual(names(rv(new Date(F0 + 1460e3).toISOString())), f.map((x) => path.basename(x)), 'F: klip fra OBS-mappen');
     assert.strictEqual(hist().clipDir, obsDir, 'OBS-mappen huskes');
-    assert(/Klip fundet til LeBlanc .*: 10 af 10 koblet til et dødsfald \(samme antal klip og dødsfald - parret i tidsorden\)/.test(p.out), 'loggen siger hvordan');
+    assert(/Clips found for LeBlanc .*: 10 of 10 linked to a death \(same number of clips and deaths - paired in time order\)/.test(p.out), 'loggen siger hvordan');
 
     // Genstart: intet kobles to gange, og alt står der stadig.
     h = hist();
     p.child.kill();
     await wait(500);
     p = start();
-    await waitFor(() => /Data Dragon .* hentet/.test(p.out), 30000, 'klip-kopien starter igen');
+    await waitFor(() => /Data Dragon .* loaded/.test(p.out), 30000, 'klip-kopien starter igen');
     for (let i = 0; i < 30 && !((s = await p.st()).reviews?.length === 6); i++) await wait(200);
     assert.deepStrictEqual(hist().games.map((g) => (g.clipLog || []).length), h.games.map((g) => (g.clipLog || []).length), 'intet koblet to gange efter genstart');
     assert.deepStrictEqual(names(rv(OC.games[0].date)), OC.games[0].live.map(([, n]) => n), 'A efter genstart');
-    assert(!/Klip fundet/.test(p.out), 'intet nyt at finde efter genstart');
+    assert(!/Clips found/.test(p.out), 'intet nyt at finde efter genstart');
     console.log(`Klip: A ${OC.games[0].live.length}/${OC.games[0].deaths.length}, B ${OC.games[1].live.length}/${OC.games[1].deaths.length}, C 3+1, D 0+1, E genstart, F via OBS - OK`);
   } catch (e) {
     console.log(p.out);
@@ -638,12 +638,12 @@ async function replayTest(cmd, args, baseEnv, tmp) {
   let out = '';
   child.stdout.on('data', (d) => (out += d));
   child.stderr.on('data', (d) => (out += d));
-  const base = () => /Vindue: (http:\/\/127\.0\.0\.1:\d+)/.exec(out)[1];
+  const base = () => /Window: (http:\/\/127\.0\.0\.1:\d+)/.exec(out)[1];
   const st = async () => (await fetch(base() + '/state')).json();
   const api = async (p, b) => { const r = await fetch(base() + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); return { status: r.status, body: await r.json() }; };
   const until = async (fn, ms, what) => { let s; const end = Date.now() + ms; while (Date.now() < end) { s = await st(); if (fn(s)) return s; await wait(200); } throw new Error(`Timeout: ${what}: ${JSON.stringify(s?.replay)}`); };
   try {
-    await waitFor(() => /Vindue: http/.test(out), 30000, 'replay-kopien starter');
+    await waitFor(() => /Window: http/.test(out), 30000, 'replay-kopien starter');
     // Klientens replay-indstillinger + gennemgange i v5 (med patch) hentes i lobbyen.
     let s = await until((x) => x.replay?.clientPatch === '16.22' && x.reviews?.length >= 3 && x.reviews.every((r) => r.review), 30000, 'replay-tilstand og gennemgange');
     assert.strictEqual(cfgNow(), cfgOrig, 'game.cfg er ikke rørt uden opt-in');
@@ -656,7 +656,7 @@ async function replayTest(cmd, args, baseEnv, tmp) {
     const rv = (id) => s.reviews.find((r) => r.gameId === id);
     assert.strictEqual(rv(8001).replay.ok, true);
     assert.strictEqual(rv(8002).replay.ok, false);
-    assert(/patch 16\.21 - klienten er på 16\.22/.test(rv(8002).replay.reason), rv(8002).replay.reason);
+    assert(/patch 16\.21 - the client is on 16\.22/.test(rv(8002).replay.reason), rv(8002).replay.reason);
     // OBS-klip ved dødsfaldene i gennemgangen (live-tid 305,4 og 800,7 mod timelinens 305 og 800); klippet ved 25:00 har intet dødsfald.
     assert.deepStrictEqual(rv(8001).review.deaths.map((d) => [d.t, d.clip && d.clip.name]), [[305, 'Replay 1.mp4'], [800, 'Replay 2.mp4'], [1320, null]], 'klip ved dødsfald');
     assert.deepStrictEqual(rv(8001).clips.map((c) => c.name), ['Replay 3.mp4'], 'kun klip uden dødsfald står for sig');
@@ -682,8 +682,8 @@ async function replayTest(cmd, args, baseEnv, tmp) {
     rp.phase = 'ChampSelect';
     state.myIntent = 7;
     s = await until((x) => x.poolPick?.championId === 7, 15000, 'pulje-linje for LeBlanc');
-    assert.strictEqual(s.poolPick.text, 'LeBlanc: din bedste MID-champion (9 af 15)');
-    assert(/få kampe \(under 20\) · 300\.000 mastery-point/.test(s.poolPick.extra), s.poolPick.extra);
+    assert.strictEqual(s.poolPick.text, 'LeBlanc: your best MID champion (9 of 15)');
+    assert(/few games \(under 20\) · 300,000 mastery points/.test(s.poolPick.extra), s.poolPick.extra);
     assert.strictEqual(s.replay.block, 'Ikke under champion select.');
     const busy = await api('/api/replay', { gameId: 8001, t: 305 });
     assert.strictEqual(busy.status, 409, 'replay afvises i champion select');
@@ -693,10 +693,10 @@ async function replayTest(cmd, args, baseEnv, tmp) {
     assert.strictEqual(cfgNow(), cfgOrig, 'game.cfg uændret');
     state.myIntent = 103;
     s = await until((x) => x.poolPick?.championId === 103, 15000, 'pulje-linje for Ahri');
-    assert.strictEqual(s.poolPick.text, 'Ahri: 1 af 1 i MID - nr. 2 af dine 3 MID-champions (bedste: LeBlanc 9 af 15)');
+    assert.strictEqual(s.poolPick.text, 'Ahri: 1 of 1 in MID - #2 of your 3 MID champions (best: LeBlanc 9 of 15)');
     state.myIntent = 61;
     s = await until((x) => x.poolPick?.championId === 61, 15000, 'pulje-linje for Orianna');
-    assert.strictEqual(s.poolPick.text, 'Ny champion for dig: 0 kampe i rollen MID');
+    assert.strictEqual(s.poolPick.text, 'New champion for you: 0 games as MID');
     state.myIntent = 0;
     rp.phase = 'Lobby';
     s = await until((x) => !x.poolPick && x.replay?.block === null, 15000, 'tilbage i lobbyen');
@@ -707,7 +707,7 @@ async function replayTest(cmd, args, baseEnv, tmp) {
     assert.strictEqual(r.status, 200, JSON.stringify(r.body));
     s = await until((x) => x.replay.job?.done || x.replay.job?.error, 15000, 'replay uden spring');
     assert.strictEqual(s.replay.job.error, null, s.replay.job.error);
-    assert(/Spol selv til 4:55 \(10 sek\. før 5:05\)/.test(s.replay.job.step), s.replay.job.step);
+    assert(/Skip to 4:55 yourself \(10 sec before 5:05\)/.test(s.replay.job.step), s.replay.job.step);
     assert.deepStrictEqual(rp.downloads, [{ id: 8001, body: { componentType: 'replay-button_match-history' } }], 'download med componentType');
     assert.deepStrictEqual(rp.watches, [{ id: 8001, body: { componentType: 'replay-button_match-history' } }], 'watch med componentType');
     assert.strictEqual(rp.playbackPosts.length, 0, 'uden opt-in: intet hop');
@@ -721,7 +721,7 @@ async function replayTest(cmd, args, baseEnv, tmp) {
     // Mens spillet/replayet kører, kan replay-spring ikke slås til.
     const running = await api('/api/replay-jump', { enabled: true });
     assert.strictEqual(running.status, 409);
-    assert(/Luk spillet/.test(running.body.error), running.body.error);
+    assert(/Close the game/.test(running.body.error), running.body.error);
     assert.strictEqual(cfgNow(), cfgOrig);
     // Replayet lukkes.
     rp.apiUp = false; rp.conf.isPlayingReplay = false;
@@ -730,11 +730,11 @@ async function replayTest(cmd, args, baseEnv, tmp) {
     r = await api('/api/replay', { gameId: 8003, t: 100 });
     assert.strictEqual(r.status, 200);
     s = await until((x) => x.replay.job?.gameId === 8003 && (x.replay.job.done || x.replay.job.error), 15000, 'udløbet replay');
-    assert.strictEqual(s.replay.job.error, 'Riot har ikke replayet længere (udløbet).');
+    assert.strictEqual(s.replay.job.error, 'Riot no longer has the replay (expired).');
     // Gammel patch afvises før noget kald.
     r = await api('/api/replay', { gameId: 8002, t: 100 });
     assert.strictEqual(r.status, 409);
-    assert(/Replays kan kun ses på samme patch/.test(r.body.error));
+    assert(/Replays can only be watched on the same patch/.test(r.body.error));
     assert.strictEqual(rp.downloads.filter((d) => d.id === 8002).length, 0);
     // Ukendt kamp (ikke i din historik) afvises.
     assert.strictEqual((await api('/api/replay', { gameId: 999, t: 1 })).status, 409);
@@ -755,7 +755,7 @@ async function replayTest(cmd, args, baseEnv, tmp) {
     assert.strictEqual(r.status, 200, JSON.stringify(r.body));
     s = await until((x) => x.replay.job?.t === 800 && (x.replay.job.done || x.replay.job.error), 20000, 'replay med spring');
     assert.strictEqual(s.replay.job.error, null, s.replay.job.error);
-    assert.strictEqual(s.replay.job.step, 'Replayet står på 13:10 - 10 sek. før 13:20. Kameraet følger Ahri.');
+    assert.strictEqual(s.replay.job.step, 'The replay is at 13:10 - 10 sec before 13:20. The camera follows Ahri.');
     assert.strictEqual(s.replay.job.camera, 'locked');
     assert.strictEqual(rp.downloads.length, dl, 'allerede hentet: ingen ny download');
     assert.deepStrictEqual(rp.playbackPosts, [{ time: 790, paused: false }], 'POST /replay/playback {time, paused}');
@@ -772,7 +772,7 @@ async function replayTest(cmd, args, baseEnv, tmp) {
     r = await api('/api/replay', { gameId: 8001, t: 1320 });
     assert.strictEqual(r.status, 200, JSON.stringify(r.body));
     s = await until((x) => x.replay.job?.t === 1320 && (x.replay.job.done || x.replay.job.error), 20000, 'hop i kørende replay');
-    assert.strictEqual(s.replay.job.step, 'Replayet står på 21:50 - 10 sek. før 22:00. Kameraet følger Ahri.');
+    assert.strictEqual(s.replay.job.step, 'The replay is at 21:50 - 10 sec before 22:00. The camera follows Ahri.');
     assert.strictEqual(rp.watches.length, w, 'ingen ny watch');
     assert.strictEqual(rp.playbackPosts.at(-1).time, 1310);
     // Kørende replay genbrugt: springet rydder valget, og kameraet låses igen bagefter.
@@ -786,8 +786,8 @@ async function replayTest(cmd, args, baseEnv, tmp) {
     s = await until((x) => x.replay.job?.t === 1500 && (x.replay.job.done || x.replay.job.error), 30000, 'kamera kan ikke låses');
     assert.strictEqual(s.replay.job.error, null, s.replay.job.error);
     assert.strictEqual(s.replay.job.camera, 'failed');
-    assert.strictEqual(s.replay.job.step, 'Replayet står på 24:50 - 10 sek. før 25:00. Kameraet kunne ikke låses - klik på din champion i replayet.');
-    assert(/Replay: kameraet kunne ikke låses \(prøvede Ahri, Mig#EUW, Mig/.test(out), 'årsagen logges');
+    assert.strictEqual(s.replay.job.step, 'The replay is at 24:50 - 10 sec before 25:00. Could not lock the camera - click your champion in the replay.');
+    assert(/Replay: the camera could not be locked \(tried Ahri, Mig#EUW, Mig/.test(out), 'årsagen logges');
     rp.renderBroken = false;
     rp.apiUp = false; rp.conf.isPlayingReplay = false;
 
@@ -799,7 +799,7 @@ async function replayTest(cmd, args, baseEnv, tmp) {
     assert.strictEqual(conf.replayJump, false);
     assert(!('replayApiBefore' in conf));
     assert.deepStrictEqual(rp.other, [], `ingen ukendte replay-endpoints: ${rp.other}`);
-    assert(!/Fejl/.test(out), `ingen fejl i replay-kopien: ${out}`);
+    assert(!/\bError\b/.test(out), `ingen fejl i replay-kopien: ${out}`);
     console.log('Replay:', rp.downloads.length, 'download,', rp.watches.length, 'watch, hop:', JSON.stringify(rp.playbackPosts), 'kamera:', rp.renderPosts.length, 'render-kald');
     console.log('Champion-pulje (MID):', mid.champions.map((c) => `${c.name} ${c.wins}/${c.games}`).join(', '));
   } catch (e) {
@@ -864,8 +864,8 @@ async function patternsTest(cmd, args, baseEnv, tmp) {
   child.stdout.on('data', (d) => (out += d));
   child.stderr.on('data', (d) => (out += d));
   try {
-    await waitFor(() => out.includes('venter på champion select'), 30000, 'mønster-kopien starter');
-    const base = /Vindue: (http:\/\/127\.0\.0\.1:\d+)/.exec(out)[1];
+    await waitFor(() => out.includes('waiting for champion select'), 30000, 'mønster-kopien starter');
+    const base = /Window: (http:\/\/127\.0\.0\.1:\d+)/.exec(out)[1];
     const st = async () => (await fetch(base + '/state')).json();
     const p = (await st()).patterns;
     assert(p && p.groups.length === 1, `mønstre: ${JSON.stringify(p)}`);
@@ -875,18 +875,18 @@ async function patternsTest(cmd, args, baseEnv, tmp) {
     assert.strictEqual(g.games, 12);
     assert.strictEqual(g.reviewed, 12, 'kampe med gennemgang');
     const has = (line) => assert(g.lines.includes(line), `mangler "${line}" i ${JSON.stringify(g.lines, null, 1)}`);
-    assert(g.lines.some((l) => l.startsWith('Første færdige item (din median 12:45): før: 6 af 6 sejre - senere: 1 af 6 (oftest ')), JSON.stringify(g.lines));
-    has('Dødsfald før 14 min: ingen: 4 af 6 sejre - mindst ét: 3 af 6');
-    has('Dødsfald før 14 min (6 i 12 kampe): 0 til lane-modstanderen, 6 til fjendens jungler, 0 til andre');
-    has('Hvor: 6 af 6 i en lane, 0 i jungle/flod - 0 på fjendens halvdel af kortet');
-    has('Alle 18 dødsfald (12 kampe): 6 mod én, 0 mod to, 12 mod tre eller flere');
-    has('Før dit første færdige item: 6 dødsfald (0,4 pr. 10 min) - efter: 12 (0,6 pr. 10 min), 12 kampe');
-    has('Guld mod lane-modstanderen ved 10 min: foran: 7 af 7 sejre - bagud: 0 af 5 (median +300 g)');
-    has('CS ved 10 min (din median 56): over: 1 af 6 sejre - median eller under: 6 af 6');
-    has('Holdets guld ved 10 min: foran: 7 af 7 sejre - bagud: 0 af 5');
-    has('I 5 nederlag faldt holdets guld mest (pr. minut): tidligt (0-14 min) 0, midt (14-25 min) 0, sent (25+ min) 5');
-    has('Tabte føringer: 3 af 5 nederlag hvor holdet var mere end 4.000 g foran (din median for største føring)');
-    assert(!g.lines.some((l) => l.startsWith('Dueller') || l.startsWith('Holdets guld ved 20')), 'ingen linje uden data på begge sider');
+    assert(g.lines.some((l) => l.startsWith('First completed item (your median 12:45): before: 6 of 6 won - later: 1 of 6 (most often ')), JSON.stringify(g.lines));
+    has('Deaths before 14 min: none: 4 of 6 won - at least one: 3 of 6');
+    has('Deaths before 14 min (6 in 12 games): 0 to your lane opponent, 6 to the enemy jungler, 0 to others');
+    has('Where: 6 of 6 in a lane, 0 in jungle/river - 0 on the enemy half of the map');
+    has('All 18 deaths (12 games): 6 vs one, 0 vs two, 12 vs three or more');
+    has('Before your first completed item: 6 deaths (0.4 per 10 min) - after: 12 (0.6 per 10 min), 12 games');
+    has('Gold vs your lane opponent at 10 min: ahead: 7 of 7 won - behind: 0 of 5 (median +300 g)');
+    has('CS at 10 min (your median 56): above: 1 of 6 won - median or below: 6 of 6');
+    has('Team gold at 10 min: ahead: 7 of 7 won - behind: 0 of 5');
+    has("In 5 losses your team's gold dropped most (per minute): early (0-14 min) 0, mid (14-25 min) 0, late (25+ min) 5");
+    has('Thrown leads: 3 of 5 losses where your team was more than 4,000 g ahead (your median biggest lead)');
+    assert(!g.lines.some((l) => l.startsWith('Duels') || l.startsWith('Team gold at 20')), 'ingen linje uden data på begge sider');
     assert(p.pending.some((x) => x.champion.name === 'Evelynn' && x.games === 1), `grupper med for få kampe vises med antal: ${JSON.stringify(p.pending)}`);
     console.log('Mønstre:', g.lines.join(' | '));
 
@@ -912,20 +912,20 @@ async function patternsTest(cmd, args, baseEnv, tmp) {
     let climb;
     for (let i = 0; i < 40 && !((climb = (await st()).climb)?.tilt); i++) await wait(500);
     assert(climb?.tilt, `klatre-tjek med tilt: ${JSON.stringify(climb)}`);
-    assert.strictEqual(climb.scope, 'dine MID-kampe');
+    assert.strictEqual(climb.scope, 'your MID games');
     assert.strictEqual(climb.tilt.games, 12, 'kun Summoner\'s Rift-kampe fra klientens liste');
     assert.deepStrictEqual(climb.tilt.after.map((r) => [r.games, r.wins]), [[7, 3], [4, 2], [1, 1], [0, 0]]);
     // Ingen "koster"-linje her: med Syndra-kampen er medianen for dødsfald før 14 min 1, så ingen kampe ligger over den.
-    assert(Array.isArray(climb.costs) && climb.costs.every((c) => /\d+ af \d+ sejre/.test(c.text) && c.tip?.url), JSON.stringify(climb.costs));
+    assert(Array.isArray(climb.costs) && climb.costs.every((c) => /\d+ of \d+ won/.test(c.text) && c.tip?.url), JSON.stringify(climb.costs));
     // Sidste kamp (Syndra, v3): 1 dødsfald før 14 min mod din median 0,5 i de andre MID-kampe.
     assert.strictEqual(climb.last?.champion, 'Syndra');
-    assert.deepStrictEqual(climb.last.leaks.map((l) => [l.text, l.wins]), [['Dødsfald før 14 min: 1 - din median er 0,5.', 'I dine MID-kampe: flere end medianen 3 af 6 sejre - ellers 4 af 6.']]);
-    assert(climb.last.leaks[0].tip?.url && climb.last.refs.includes('1 dødsfald - MID i snit i sejre / nederlag: Gold 5,0 / 7,8'), JSON.stringify(climb.last));
+    assert.deepStrictEqual(climb.last.leaks.map((l) => [l.text, l.wins]), [['Deaths before 14 min: 1 - your median is 0.5.', 'In your MID games: more than the median 3 of 6 won - otherwise 4 of 6.']]);
+    assert(climb.last.leaks[0].tip?.url && climb.last.refs.includes('1 death - MID average in wins / losses: Gold 5.0 / 7.8'), JSON.stringify(climb.last));
     const syRv = (await st()).reviews.find((x) => x.champion === 'Syndra');
     assert.strictEqual(syRv.review.climb?.leaks.length, 1, 'samme tjek i kampgennemgangen');
-    assert(/^Foran i lanen ved 10 min i 8 af 13 kampe - vandt 8 af de 8\./.test(climb.lead), climb.lead);
+    assert(/^Ahead in lane at 10 min in 8 of 13 games - won 8 of those 8\./.test(climb.lead), climb.lead);
     const guard = (await st()).climbGuard;
-    assert(guard && /^2 tab i træk\./.test(guard.text), `tilt-vagten efter 2 tab i træk: ${JSON.stringify(guard)}`);
+    assert(guard && /^2 losses in a row\./.test(guard.text), `tilt-vagten efter 2 tab i træk: ${JSON.stringify(guard)}`);
     const saved = JSON.parse(fs.readFileSync(env.LOL_HELPER_HISTORY, 'utf8'));
     assert.strictEqual(saved.recent.length, 12, 'klientens kamphistorik gemt kompakt i history.json');
     assert.deepStrictEqual(Object.keys(saved.recent[0]).sort(), ['champ', 'dur', 'gv', 'id', 'queue', 'start', 'win']);
@@ -956,11 +956,11 @@ async function patternsTest(cmd, args, baseEnv, tmp) {
     assert(pick && pick.games === 12 && pick.lines.length === 2, `mønstre i champion select: ${JSON.stringify(pick)}`);
     const cp = (await st()).climbPick;
     // Intet fokus-hul her (ingen af hullerne skiller sejre fra nederlag i de 13 MID-kampe - se ovenfor), men tilt-vagten.
-    assert(cp && cp.focus === null && /^2 tab i træk/.test(cp.guard?.text), `klatre-tjek i champion select: ${JSON.stringify(cp)}`);
+    assert(cp && cp.focus === null && /^2 losses in a row/.test(cp.guard?.text), `klatre-tjek i champion select: ${JSON.stringify(cp)}`);
     assert.strictEqual(cp.mastery, null, 'LeBlanc har 300.000 mastery - ingen erfarings-linje');
     console.log('Klatre-tjek i champion select:', cp.guard.text);
     console.log('Mønstre i champion select:', pick.lines.join(' | '));
-    assert(!/Fejl/.test(out), `ingen fejl i mønster-kopien: ${out}`);
+    assert(!/\bError\b/.test(out), `ingen fejl i mønster-kopien: ${out}`);
   } catch (e) {
     console.log(out);
     throw e;
@@ -1063,8 +1063,8 @@ async function coachTest(cmd, args, baseEnv, tmp) {
   child.stdout.on('data', (d) => (out += d));
   child.stderr.on('data', (d) => (out += d));
   try {
-    await waitFor(() => out.includes('venter på champion select'), 30000, 'coach-kopien starter');
-    const base = /Vindue: (http:\/\/127\.0\.0\.1:\d+)/.exec(out)[1];
+    await waitFor(() => out.includes('waiting for champion select'), 30000, 'coach-kopien starter');
+    const base = /Window: (http:\/\/127\.0\.0\.1:\d+)/.exec(out)[1];
     const st = async () => (await fetch(base + '/state')).json();
     // v3-gennemgangene hentes igen af sig selv i lobbyen (v4 har coachens tal).
     let coach;
@@ -1076,34 +1076,34 @@ async function coachTest(cmd, args, baseEnv, tmp) {
     assert(saved.filter((g) => g.gameId >= 7000).every((g) => g.review.v === 6), 'alle 23 kampe hentet igen i v6');
     const m = coach.main;
     assert.strictEqual(m.role, 'MID');
-    assert.strictEqual(m.scope, 'dine LeBlanc MID-kampe', 'championen har 10+ kampe i rollen');
+    assert.strictEqual(m.scope, 'your LeBlanc MID games', 'championen har 10+ kampe i rollen');
     assert.strictEqual(m.games, 12);
     const keys = m.advice.map((a) => a.key);
     assert(keys.length >= 3 && keys.length <= 5, `3-5 råd: ${keys}`);
     for (const k of ['dragon', 'objDeath', 'sideAlone', 'outnumbered', 'roam', 'convert']) assert(keys.includes(k) || keys.length === 5, `råd ${k} mangler: ${keys}`);
-    assert(m.advice.every((a) => /\d+ (af|i) \d+/.test(a.evidence) && a.next && /^https:\/\//.test(a.url) && a.source), `tal + næste kamp + kilde: ${JSON.stringify(m.advice, null, 1)}`);
+    assert(m.advice.every((a) => /\d+ (of|in) \d+/.test(a.evidence) && a.next && /^https:\/\//.test(a.url) && a.source), `tal + næste kamp + kilde: ${JSON.stringify(m.advice, null, 1)}`);
     const dragon = m.advice.find((a) => a.key === 'dragon');
     if (dragon) {
-      assert.strictEqual(dragon.title, 'Vær ved dragen');
-      assert.strictEqual(dragon.evidence, 'Du var ved 0 af 12 drager i dine nederlag mod 12 af 12 i dine sejre.');
-      assert(/^Skub mid-bølgen/.test(dragon.next), 'MID-rådet om dragen');
+      assert.strictEqual(dragon.title, 'Be at Dragon');
+      assert.strictEqual(dragon.evidence, 'You were at 0 of 12 Dragons in your losses vs 12 of 12 in your wins.');
+      assert(/^Shove the mid wave/.test(dragon.next), 'MID-rådet om dragen');
     }
     const od = m.advice.find((a) => a.key === 'objDeath');
-    if (od) assert.strictEqual(od.evidence, 'Dødsfald der gav fjenden et stort monster: 6 i 6 nederlag (1 pr. kamp) mod 0 i 6 sejre (0 pr. kamp).');
+    if (od) assert.strictEqual(od.evidence, 'Deaths that gave the enemy an epic monster: 6 in 6 losses (1 per game) vs 0 in 6 wins (0 per game).');
     const alone = m.advice.find((a) => a.key === 'sideAlone');
-    if (alone) assert.strictEqual(alone.evidence, 'Dødsfald alene i en sidelane efter 20 min: 6 i 6 nederlag (1 pr. kamp) mod 0 i 6 sejre (0 pr. kamp).');
+    if (alone) assert.strictEqual(alone.evidence, 'Deaths alone in a side lane after 20 min: 6 in 6 losses (1 per game) vs 0 in 6 wins (0 per game).');
     // Klip ved rådene: hvert råd får klippene af netop de dødsfald det handler om.
     const clipsOf = (key) => m.advice.find((a) => a.key === key)?.media.clips.map((c) => [c.t, c.clip.name, c.gameId]);
     if (od) assert.deepStrictEqual(clipsOf('objDeath'), [[305, 'Replay c1.mp4', 7001]], 'dø før objective -> klippet fra 5:05');
     if (keys.includes('outnumbered')) assert.deepStrictEqual(clipsOf('outnumbered'), [[800, 'Replay c2.mp4', 7001]], '1 mod 2 -> klippet fra 13:20');
     if (alone) assert.deepStrictEqual(clipsOf('sideAlone'), [[1320, 'Replay c3.mp4', 7001]], 'alene i sidelane -> klippet fra 22:00');
-    if (od) assert(/fjenden tog drage 5:10, mens du var død/.test(m.advice.find((a) => a.key === 'objDeath').media.clips[0].what));
+    if (od) assert(/enemy took dragon 5:10 while you were dead/.test(m.advice.find((a) => a.key === 'objDeath').media.clips[0].what));
     // Ingen klip til dragen (du var ikke død) - men replay-knapper til de drager du ikke var ved.
     if (dragon) {
       const md = m.advice.find((a) => a.key === 'dragon').media;
       assert.strictEqual(md.clips.length, 0);
       assert(md.replay && md.replay.gameId === 7001 && md.replay.moments.length === 2, `replay ved dragen: ${JSON.stringify(md)}`);
-      assert.deepStrictEqual(md.replay.moments.map((x) => [x.t, x.what]), [[310, 'Drage 5:10 uden dig - fjenden tog den'], [620, 'Drage 10:20 uden dig - fjenden tog den']]);
+      assert.deepStrictEqual(md.replay.moments.map((x) => [x.t, x.what]), [[310, 'Dragon 5:10 without you - the enemy took it'], [620, 'Dragon 10:20 without you - the enemy took it']]);
     }
     assert(!keys.includes('gank'), 'ganks er kun et jungle-råd');
     // Jungle: ganks (lykkede = ingen død inden for 30 sek.) - og ikke roams.
@@ -1121,7 +1121,7 @@ async function coachTest(cmd, args, baseEnv, tmp) {
     const lossRv = rv.find((x) => x.date === games[1].date);
     const ga = lossRv.review.coach?.advice || [];
     assert(ga.length === 3, `3 ting fra kampen: ${JSON.stringify(lossRv.review.coach)}`);
-    assert(ga.every((a) => /^I denne kamp/.test(a.game) && a.next && a.url), JSON.stringify(ga));
+    assert(ga.every((a) => /^This game/.test(a.game) && a.next && a.url), JSON.stringify(ga));
     // Kampgennemgangen: klip ved dødsfaldene og ved rådene fra netop denne kamp.
     assert.deepStrictEqual(lossRv.review.deaths.map((d) => d.clip && d.clip.name), ['Replay c1.mp4', 'Replay c2.mp4', 'Replay c3.mp4']);
     assert.deepStrictEqual(lossRv.clips, [], 'alle klip hører til et dødsfald');
@@ -1144,7 +1144,7 @@ async function coachTest(cmd, args, baseEnv, tmp) {
     state.phase2 = 'ChampSelect';
     let pick = null;
     for (let i = 0; i < 60 && !(pick = (await st()).coachPick); i++) await wait(500);
-    assert(pick && pick.title === m.advice[0].title && pick.next && pick.url && pick.scope === 'dine LeBlanc MID-kampe', `coach i champion select: ${JSON.stringify(pick)}`);
+    assert(pick && pick.title === m.advice[0].title && pick.next && pick.url && pick.scope === 'your LeBlanc MID games', `coach i champion select: ${JSON.stringify(pick)}`);
     console.log('Coach i champion select:', `${pick.title}: ${pick.next}`);
     // Tving rollen TOP: kun 3 kampe med coachens tal -> "Spil 7 kampe mere".
     await fetch(base + '/api/role', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ position: 'TOP' }) });
@@ -1152,7 +1152,7 @@ async function coachTest(cmd, args, baseEnv, tmp) {
     for (let i = 0; i < 40 && !((topPick = (await st()).coachPick)?.need); i++) await wait(500);
     assert.deepStrictEqual(topPick, { need: 7, role: 'TOP' }, `for få TOP-kampe: ${JSON.stringify(topPick)}`);
     await fetch(base + '/api/role', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ position: null }) });
-    assert(!/Fejl/.test(out), `ingen fejl i coach-kopien: ${out}`);
+    assert(!/\bError\b/.test(out), `ingen fejl i coach-kopien: ${out}`);
   } catch (e) {
     console.log(out);
     throw e;
@@ -1215,8 +1215,8 @@ async function profileTest(cmd, args, baseEnv, tmp) {
   child.stdout.on('data', (d) => (out += d));
   child.stderr.on('data', (d) => (out += d));
   try {
-    await waitFor(() => out.includes('venter på champion select'), 30000, 'profil-kopien starter');
-    const base = /Vindue: (http:\/\/127\.0\.0\.1:\d+)/.exec(out)[1];
+    await waitFor(() => out.includes('waiting for champion select'), 30000, 'profil-kopien starter');
+    const base = /Window: (http:\/\/127\.0\.0\.1:\d+)/.exec(out)[1];
     const st = async () => (await fetch(base + '/state')).json();
     // Konto A: link + profil med OP.GG's mest spillede.
     let s;
@@ -1228,17 +1228,17 @@ async function profileTest(cmd, args, baseEnv, tmp) {
     assert(p, `profil: ${JSON.stringify(s.profile)}\n${out}`);
     assert.strictEqual(p.url, urlA);
     assert.deepStrictEqual(p.ranks, [
-      { queue: 'Solo/duo', rank: 'Bronze II', lp: 10, wins: 34, losses: 54, games: 88, wr: 34 / 88, source: 'klienten' },
-      { queue: 'Flex', rank: null, lp: null, wins: 0, losses: 0, games: 0, wr: null, source: 'klienten' },
+      { queue: 'Solo/duo', rank: 'Bronze II', lp: 10, wins: 34, losses: 54, games: 88, wr: 34 / 88, source: 'the client' },
+      { queue: 'Flex', rank: null, lp: null, wins: 0, losses: 0, games: 0, wr: null, source: 'the client' },
     ], `rank fra klienten: ${JSON.stringify(p.ranks)}`);
-    assert.deepStrictEqual(p.recent, { games: 3, wins: 2, source: 'klienten' }, 'ARAM tæller ikke i formen');
-    assert.strictEqual(p.champs.scope, 'ranked denne sæson');
-    assert(/^OP\.GG, opdateret /.test(p.champs.source), p.champs.source);
+    assert.deepStrictEqual(p.recent, { games: 3, wins: 2, source: 'the client' }, 'ARAM tæller ikke i formen');
+    assert.strictEqual(p.champs.scope, 'ranked this season');
+    assert(/^OP\.GG, updated /.test(p.champs.source), p.champs.source);
     assert.deepStrictEqual(p.champs.list.map((c) => [c.champion.name, c.games, c.wins]), [['LeBlanc', 52, 19], ['Evelynn', 11, 7], ['Teemo', 5, 3]], 'top 3 fra OP.GG');
     const sc = scoutCalls.slice(scoutBefore).find((a) => a.game_name === 'Tobias Æblegrød');
     assert(sc && sc.tag_line === 'ØØ1' && sc.region === 'EUNE', `OP.GG-opslaget: ${JSON.stringify(scoutCalls.slice(scoutBefore))}`);
     const page = await (await fetch(base + '/')).text();
-    assert(page.includes("'Din OP.GG'") && page.includes("target: '_blank'"), 'linket står i vinduet og åbner i ny fane');
+    assert(page.includes("'Your OP.GG'") && page.includes("target: '_blank'"), 'linket står i vinduet og åbner i ny fane');
     assert(/function toolbar\(s, local\) \{[\s\S]{0,400}?statusLine\(s\), opggLink\(s\),\n    !local \? null : el\('details', \{ class: 'menu' \}/.test(page), 'linket vises også fra telefonen (uden de lokale knapper)');
     console.log('Profil A:', s.me.name, '|', p.ranks.map((r) => `${r.queue} ${r.rank || 'ingen'} ${r.lp ?? ''} (${r.source})`).join(' · '), '|', p.champs.list.map((c) => `${c.champion.name} ${c.games}`).join(', '));
 
@@ -1259,17 +1259,17 @@ async function profileTest(cmd, args, baseEnv, tmp) {
     const pb = sb.profile;
     assert(pb && pb.opgg === 'none', `uden OP.GG: ${JSON.stringify(pb)}`);
     assert.deepStrictEqual(pb.ranks.map((r) => [r.queue, r.rank, r.lp, r.wins, r.losses, r.source]),
-      [['Solo/duo', null, null, 0, 0, 'klienten'], ['Flex', 'Silver IV', 75, 6, 4, 'klienten']]);
-    assert.strictEqual(pb.champs.source, 'klienten', 'mest spillede fra klienten når OP.GG ikke svarer');
-    assert.strictEqual(pb.champs.scope, "dine seneste 3 kampe på Summoner's Rift");
+      [['Solo/duo', null, null, 0, 0, 'the client'], ['Flex', 'Silver IV', 75, 6, 4, 'the client']]);
+    assert.strictEqual(pb.champs.source, 'the client', 'mest spillede fra klienten når OP.GG ikke svarer');
+    assert.strictEqual(pb.champs.scope, "your last 3 games on Summoner's Rift");
     assert.deepStrictEqual(pb.champs.list.map((c) => [c.champion.name, c.games, c.wins]), [['Lee Sin', 2, 1], ["Kha'Zix", 1, 1]]);
     assert(!JSON.stringify(pb).includes('LeBlanc'), 'intet fra konto A');
-    assert(/Ny konto logget ind: Ven/.test(out), 'kontoskiftet logges');
+    assert(/New account logged in: Ven/.test(out), 'kontoskiftet logges');
     console.log('Profil B (uden OP.GG):', sb.me.name, '|', pb.ranks.map((r) => `${r.queue} ${r.rank || 'ingen'} (${r.source})`).join(' · '));
     // Kun GET mod klienten.
     assert(profileState.calls.every((c) => c.startsWith('GET ')), 'kun GET');
     profileState.account = 'a';
-    assert(!/Fejl/.test(out), `ingen fejl i profil-kopien: ${out}`);
+    assert(!/\bError\b/.test(out), `ingen fejl i profil-kopien: ${out}`);
   } catch (e) {
     console.log(out);
     throw e;
@@ -1332,12 +1332,12 @@ server.listen(0, '127.0.0.1', async () => {
   child.stdout.on('data', (d) => (out += d));
   child.stderr.on('data', (d) => (out += d));
   const gui = async (method, p, body) => {
-    const base = /Vindue: (http:\/\/127\.0\.0\.1:\d+)/.exec(out)[1];
+    const base = /Window: (http:\/\/127\.0\.0\.1:\d+)/.exec(out)[1];
     const res = await fetch(base + p, { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
     return { status: res.status, body: p === '/' ? await res.text() : await res.json() };
   };
   try {
-    await waitFor(() => out.includes('venter på champion select'), 20000, 'forbindelse');
+    await waitFor(() => out.includes('waiting for champion select'), 20000, 'forbindelse');
     const page = await gui('GET', '/');
     assert(page.body.includes('LoL Rune Helper'), 'vinduet serveres');
     // Robusthed: Data Dragon gemt på disken (start uden internet bruger den)
@@ -1362,14 +1362,14 @@ server.listen(0, '127.0.0.1', async () => {
     const poolNames = d.pool.map((c) => c.name);
     assert(poolNames.includes('Ahri') && poolNames.includes('Syndra'), `pulje: ${poolNames}`);
     assert(!poolNames.includes('Lee Sin'), 'jungle-champion filtreret fra til MID');
-    assert(d.bans.length >= 1 && d.bans.every((b) => b.reason.includes(' vinder ')), `ban-forslag: ${JSON.stringify(d.bans)}`);
+    assert(d.bans.length >= 1 && d.bans.every((b) => / wins? /.test(b.reason)), `ban-forslag: ${JSON.stringify(d.bans)}`);
     console.log('Ban-forslag:', d.bans.map((b) => `${b.name}: ${b.reason}`).join(' | '));
     assert.strictEqual(d.bansFor, null, 'uden hover: bans mod puljen');
     // 0b) Du hover Ahri (erklæret pick) -> bans mod netop Ahri
     state.myIntent = 103;
     for (let i = 0; i < 60 && (d = (await gui('GET', '/state')).body.draft)?.bansFor?.name !== 'Ahri'; i++) await wait(500);
     assert.strictEqual(d.bansFor?.name, 'Ahri', `bans til hovered champion: ${JSON.stringify(d.bansFor)}`);
-    assert(d.bans.length >= 1 && d.bans.every((b) => b.reason.startsWith('Ahri vinder kun ') && b.name !== 'Ahri'), `bans mod Ahri: ${JSON.stringify(d.bans)}`);
+    assert(d.bans.length >= 1 && d.bans.every((b) => b.reason.startsWith('Ahri only wins ') && b.name !== 'Ahri'), `bans mod Ahri: ${JSON.stringify(d.bans)}`);
     console.log('Bans til Ahri:', d.bans.map((b) => `${b.name}: ${b.reason}`).join(' | '));
     state.myIntent = 0;
     for (let i = 0; i < 60 && (d = (await gui('GET', '/state')).body.draft)?.bansFor; i++) await wait(500);
@@ -1394,7 +1394,7 @@ server.listen(0, '127.0.0.1', async () => {
     }
     // 0-robust b) Ny ban-tur uden andre ændringer -> vinduet får besked med det samme (SSE), ikke først ved næste ændring
     {
-      const base = /Vindue: (http:\/\/127\.0\.0\.1:\d+)/.exec(out)[1];
+      const base = /Window: (http:\/\/127\.0\.0\.1:\d+)/.exec(out)[1];
       await wait(2000); // lad draften falde til ro
       const seen = sseUntil(base, (s) => s.draft?.myBanTurn === true, 6000);
       await wait(300);
@@ -1403,7 +1403,7 @@ server.listen(0, '127.0.0.1', async () => {
       state.secondBan = false;
     }
     if (process.env.HOLD_DRAFT) {
-      console.log('HOLD', /Vindue: (http:\/\/127\.0\.0\.1:\d+)/.exec(out)[1]);
+      console.log('HOLD', /Window: (http:\/\/127\.0\.0\.1:\d+)/.exec(out)[1]);
       await wait(Number(process.env.HOLD_DRAFT));
     }
     state.enemies = [];
@@ -1444,12 +1444,12 @@ server.listen(0, '127.0.0.1', async () => {
     let st3 = (await gui('GET', '/state')).body;
     assert.strictEqual(st3.matchup?.name, 'Zed', `lane-modstander gættet: ${JSON.stringify(st3.matchup)}`);
     assert(st3.matchup.winRate > 0.3 && st3.matchup.games > 100, 'matchup win rate fra OP.GG');
-    assert(st3.notes.some((n) => n.startsWith('Mod Zed:')), 'matchup-note');
+    assert(st3.notes.some((n) => n.startsWith('Vs Zed:')), 'matchup-note');
     if (st3.runeOptions[0].matchup) {
       assert.strictEqual(st3.runeOptions[0].matchup, 'Zed');
       // Den aktive side er matchup-siden: enten skiftet nu, eller den var allerede identisk.
       assert.strictEqual(st3.runeIndex, 0, 'matchup-siden er den aktive');
-      if (runePosts() === 3) assert(out.includes('Runer skiftet til matchuppet mod Zed'), 'log om matchup-runer');
+      if (runePosts() === 3) assert(out.includes('Runes switched to the matchup vs Zed'), 'log om matchup-runer');
       else assert.strictEqual(runePosts(), 2, 'samme side -> intet at skifte');
     } else {
       assert.strictEqual(runePosts(), 2, 'ingen matchup-rune -> runer røres ikke');
@@ -1461,18 +1461,18 @@ server.listen(0, '127.0.0.1', async () => {
     assert(mcpCalls.some((c) => c.my_champion === 'AHRI' && c.opponent_champion === 'ZED' && c.position === 'mid'), `MCP-kald: ${JSON.stringify(mcpCalls)}`);
     assert(plan.tip.startsWith('Testtip'), plan.tip);
     assert.strictEqual(plan.laneAdvantage, 'Zed');
-    assert.strictEqual(plan.soloKill, 'jævn');
-    assert.strictEqual(plan.playStyle, 'Defensiv');
+    assert.strictEqual(plan.soloKill, 'even');
+    assert.strictEqual(plan.playStyle, 'Defensive');
     assert(plan.winRate > 0.3 && plan.games > 100, 'matchup win rate i planen');
     assert(plan.myCore.length >= 2 && plan.oppCore.length >= 2, 'core builds for begge');
-    assert(plan.scaling && /skalerer/.test(plan.scaling), `skalering: ${plan.scaling}`);
+    assert(plan.scaling && /scale/.test(plan.scaling), `skalering: ${plan.scaling}`);
     assert.strictEqual(plan.now, null, 'ingen "lige nu" før kampen');
     // Matchup-plan i faser
     const phase = (k) => plan.phases.find((x) => x.key === k);
-    assert(phase('lane')?.lines.some((l) => l.startsWith('Zed har lane-fordel')), `laning-fase: ${JSON.stringify(plan.phases)}`);
-    assert(phase('lane').lines.some((l) => /^Start/.test(l)) && phase('lane').lines.some((l) => /^(Max|Mod Zed maxer)/.test(l)), 'start og skill-max i laning-fasen');
-    assert(phase('spike')?.lines.some((l) => l.startsWith('Dit første power spike: ')), 'første power spike');
-    assert(phase('late')?.lines.some((l) => /skalerer/.test(l)), 'skalering i lategame-fasen');
+    assert(phase('lane')?.lines.some((l) => l.startsWith('Zed has lane advantage')), `laning-fase: ${JSON.stringify(plan.phases)}`);
+    assert(phase('lane').lines.some((l) => /^Start/.test(l)) && phase('lane').lines.some((l) => /^(Max|Vs Zed most max)/.test(l)), 'start og skill-max i laning-fasen');
+    assert(phase('spike')?.lines.some((l) => l.startsWith('Your first power spike: ')), 'første power spike');
+    assert(phase('late')?.lines.some((l) => /scale/.test(l)), 'skalering i lategame-fasen');
     assert.strictEqual(plan.phaseNow, null, 'ingen aktuel fase før kampen');
     console.log('Faser:', plan.phases.map((x) => `${x.title}: ${x.lines.join(' / ')}`).join(' || '));
     console.log('Gameplan:', JSON.stringify({ lane: plan.laneAdvantage, solo: plan.soloKill, stil: plan.playStyle, skalering: plan.scaling, han: plan.oppCore.map((i) => i.name) }));
@@ -1484,14 +1484,14 @@ server.listen(0, '127.0.0.1', async () => {
     assert.strictEqual(ej.guessed, true);
     assert(jungleRequests.includes('/lol/champions/graves/jungle-paths/jungle'), `URL: ${jungleRequests}`);
     assert.deepStrictEqual(ej.sides.map((x) => x.side), ['RED'], 'kun fjendens side');
-    assert.strictEqual(ej.sides[0].text, 'Graves (rød side): starter på top-siden i 100% af kampene, første clear ender på bot-siden i 100%');
+    assert.strictEqual(ej.sides[0].text, 'Graves (red side): starts top side in 100% of games, first clear ends bot side in 100%');
     assert.strictEqual(ej.sides[0].games, 500);
     assert.deepStrictEqual(ej.sides[0].routes[0].camps, ['Red', 'Krugs', 'Raptors', 'Wolves', 'Blue', 'Gromp']);
     console.log('Fjendens jungler:', ej.sides[0].text);
 
     const titles = autoSet().blocks.map((b) => b.type);
-    assert(titles.includes('Mod deres hold'), `counter-blok mangler: ${titles}`);
-    const boots = autoSet().blocks.find((b) => b.type === 'Støvler');
+    assert(titles.includes('Vs the enemy team'), `counter-blok mangler: ${titles}`);
+    const boots = autoSet().blocks.find((b) => b.type === 'Boots');
     assert.strictEqual(boots.items[0].id, '3047', 'Plated Steelcaps mod AD-tungt hold');
 
     // 4) Vinduet: state + vælg rune-side nr. 2
@@ -1551,8 +1551,8 @@ server.listen(0, '127.0.0.1', async () => {
       assert([122, 238, 202, 104, 266].map(String).includes(st.wincons.enemy.wincon.id), 'deres wincon er en af deres champions');
       assert.strictEqual(st.wincons.ally.wincon.name, 'Ahri');
       assert.strictEqual(st.wincons.ally.wincon.me, true);
-      assert(st.wincons.advice.some((l) => /må ikke blive fed|er fed|ved at komme foran/.test(l)), st.wincons.advice.join(' | '));
-      assert(st.wincons.advice.some((l) => /Du er jeres wincon/.test(l)));
+      assert(st.wincons.advice.some((l) => /Don't let .* get fed|is fed|is getting ahead/.test(l)), st.wincons.advice.join(' | '));
+      assert(st.wincons.advice.some((l) => /You are your team's wincon/.test(l)));
       console.log('Wincons:', st.wincons.enemy.wincon.name, '-', st.wincons.enemy.wincon.reasons.join(' · '));
       // Slet: OP.GG's side igen
       const del = await gui('POST', '/api/my-runes', { championId: 103, page: null });
@@ -1588,13 +1588,13 @@ server.listen(0, '127.0.0.1', async () => {
     assert.strictEqual(runePosts(), postsBeforeManual, 'stadig ikke overskrevet');
 
     // 4c) Kun én kopi: en ny start på samme port lukker sig selv
-    const winPort = /Vindue: http:\/\/127\.0\.0\.1:(\d+)/.exec(out)[1];
+    const winPort = /Window: http:\/\/127\.0\.0\.1:(\d+)/.exec(out)[1];
     const second = spawn(cmd, [...args, '--autostart'], { env: { ...env, LOL_HELPER_PORT: winPort } });
     let out2 = '';
     second.stdout.on('data', (d) => (out2 += d));
     const code2 = await new Promise((resolve) => { const t = setTimeout(() => { second.kill(); resolve('timeout'); }, 10000); second.on('exit', (c) => { clearTimeout(t); resolve(c); }); });
     assert.strictEqual(code2, 0, `anden kopi skal lukke: ${code2} ${out2}`);
-    assert(out2.includes('kører allerede'), out2);
+    assert(out2.includes('is already running'), out2);
 
     // 4d) Autostart til/fra (macOS: LaunchAgent i den midlertidige hjemmemappe)
     if (process.platform === 'darwin') {
@@ -1610,7 +1610,7 @@ server.listen(0, '127.0.0.1', async () => {
 
     // Valgfrit: HOLD_SELECT=ms holder champion select åben, fx til node test/screenshot.js <url>.
     if (process.env.HOLD_SELECT) {
-      console.log('HOLD', /Vindue: (http:\/\/127\.0\.0\.1:\d+)/.exec(out)[1]);
+      console.log('HOLD', /Window: (http:\/\/127\.0\.0\.1:\d+)/.exec(out)[1]);
       await wait(Number(process.env.HOLD_SELECT));
     }
 
@@ -1680,11 +1680,11 @@ server.listen(0, '127.0.0.1', async () => {
     let sc = [];
     for (let i = 0; i < 40 && (sc = (await gui('GET', '/state')).body.live?.scout || []).length < 2; i++) await wait(500);
     const zedScout = sc.find((x) => x.champion.name === 'Zed');
-    assert.strictEqual(zedScout?.text, 'Zed: 340 ranked-kampe, 61% WR denne sæson (68% af spillerens ranked-kampe)', JSON.stringify(sc));
+    assert.strictEqual(zedScout?.text, "Zed: 340 ranked games, 61% WR this season (68% of the player's ranked games)", JSON.stringify(sc));
     assert.strictEqual(zedScout.rank, 'Gold 2');
     assert.strictEqual(zedScout.role, 'lane');
     const jgScout = sc.find((x) => x.champion.name === 'Graves');
-    assert.strictEqual(jgScout?.text, 'Ingen ranked-kampe på Graves denne sæson (170 ranked-kampe på andre champions)', JSON.stringify(sc));
+    assert.strictEqual(jgScout?.text, 'No ranked games on Graves this season (170 ranked games on other champions)', JSON.stringify(sc));
     assert.strictEqual(jgScout.rank, 'Master 120 LP');
     assert.strictEqual(jgScout.role, 'jungle');
     assert(scoutCalls.some((c) => c.game_name === 'Fedzed' && c.tag_line === 'EUW' && c.region === 'EUNE'), JSON.stringify(scoutCalls));
@@ -1703,12 +1703,12 @@ server.listen(0, '127.0.0.1', async () => {
     console.log('Spillere:', [...pl.ally, ...pl.enemy].map((p) => `${p.champion.name} ${p.rank || p.status}`).join(', '));
     assert(est && typeof est.draft === 'number' && est.draft > 0 && est.draft < 1, `estimat: ${JSON.stringify(est)}`);
     console.log('Vinder-estimat:', Math.round(est.draft * 100) + '%', est.live != null ? `(live ${Math.round(est.live * 100)}%)` : '');
-    await waitFor(() => said().includes('Zed: 340 kampe, 61 procent win rate'), 10000, 'spejder-stemme');
+    await waitFor(() => said().includes('Zed: 340 games, 61 percent win rate'), 10000, 'spejder-stemme');
     const ejLive = (await gui('GET', '/state')).body.enemyJungle;
     assert(ejLive && ejLive.guessed === false && ejLive.sides[0].side === 'RED' && ejLive.champion.name === 'Graves', `fjendens jungler live: ${JSON.stringify(ejLive)}`);
     console.log('Spejder:', sc.map((x) => `${x.text} · ${x.rank}`).join(' | '));
     if (process.env.HOLD_START) {
-      console.log('HOLD', /Vindue: (http:\/\/127\.0\.0\.1:\d+)/.exec(out)[1]);
+      console.log('HOLD', /Window: (http:\/\/127\.0\.0\.1:\d+)/.exec(out)[1]);
       await wait(Number(process.env.HOLD_START));
     }
     await wait(2500);
@@ -1735,20 +1735,20 @@ server.listen(0, '127.0.0.1', async () => {
     assert.strictEqual(Lspent.skill.unspent, 0);
     assert.strictEqual(Lspent.skill.next, null, 'intet forslag uden ubrugte points');
     // Ved kampstart siges kun startitems (ikke alt det andet der allerede gælder)
-    assert.strictEqual(said().split('\n').filter((l) => l && !l.startsWith('Start: ') && !l.startsWith('Zed: 340 kampe')).join('|'), '', `kun startitems (og spejderen) siges ved kampstart: ${said()}`);
+    assert.strictEqual(said().split('\n').filter((l) => l && !l.startsWith('Start: ') && !l.startsWith('Zed: 340 games')).join('|'), '', `kun startitems (og spejderen) siges ved kampstart: ${said()}`);
     live.data.activePlayer.abilities.W.abilityLevel = 2; // nyt level -> ubrugt point igen
     await wait(2500);
-    assert(said().includes('Level op: W'), `stemme ved level op: ${said()}`);
+    assert(said().includes('Level up: W'), `stemme ved level op: ${said()}`);
 
     // Stemme: råd til et forslag + en ny fed modstander (enemyAlerts)
     live.data.activePlayer.currentGold = 5000;
     await wait(2500);
-    assert(/Råd til /.test(said()), `stemme ved råd nu: ${said()}`);
+    assert(/Can afford |Recall and buy /.test(said()), `stemme ved råd nu: ${said()}`);
     live.data.activePlayer.currentGold = 1400;
     const darius = live.data.allPlayers.find((p) => p.championName === 'Darius');
     darius.scores.kills = 10;
     await wait(2500);
-    assert(said().includes('Darius er fed'), `stemme ved ny fed modstander: ${said()}`);
+    assert(said().includes('Darius is fed'), `stemme ved ny fed modstander: ${said()}`);
     darius.scores.kills = 2;
     // Stemme fra/til gemmes i config
     assert.strictEqual((await gui('POST', '/api/voice', { enabled: false })).body.enabled, false);
@@ -1761,21 +1761,21 @@ server.listen(0, '127.0.0.1', async () => {
     // Gameplan live: "lige nu" + Zed køber et nyt item -> ændringslog og stemme
     let lp = (await gui('GET', '/state')).body.plan;
     assert.strictEqual(lp?.opponent?.name, 'Zed', 'gameplan mod Zed under kampen');
-    assert(lp.now && lp.now[0].startsWith('Level: dig 11, Zed 13'), `lige nu: ${JSON.stringify(lp.now)}`);
-    assert(lp.now.some((l) => l.startsWith('Items: dig')) && lp.now.some((l) => l.startsWith('KDA: dig')), 'items og KDA');
+    assert(lp.now && lp.now[0].startsWith('Level: you 11, Zed 13'), `lige nu: ${JSON.stringify(lp.now)}`);
+    assert(lp.now.some((l) => l.startsWith('Items: you')) && lp.now.some((l) => l.startsWith('KDA: you')), 'items og KDA');
     const zed = live.data.allPlayers.find((p) => p.championName === 'Zed');
     zed.items.push({ itemID: 6694, count: 1, slot: 4 });
     await wait(2500);
     lp = (await gui('GET', '/state')).body.plan;
-    assert(lp.log[0]?.text === "Zed har købt Serylda's Grudge", `ændringslog: ${JSON.stringify(lp.log)}`);
-    assert(said().includes("Zed har købt Serylda's Grudge"), `stemme om modstanderens køb: ${said()}`);
+    assert(lp.log[0]?.text === "Zed bought Serylda's Grudge", `ændringslog: ${JSON.stringify(lp.log)}`);
+    assert(said().includes("Zed bought Serylda's Grudge"), `stemme om modstanderens køb: ${said()}`);
     zed.items.pop();
     console.log('Gameplan lige nu:', lp.now.join(' | '));
 
     // Styrkeforhold + fase (øjebliksbilledet med Serylda's): Zed er 2 level og 3 færdige items foran -> fordel Zed; 20 min -> midgame
     assert.strictEqual(lp.balance?.side, 'opp', `styrkeforhold: ${JSON.stringify(lp.balance)}`);
-    assert.strictEqual(lp.balance.label, 'Fordel Zed');
-    assert(lp.balance.why.includes('2 level bagud') && lp.balance.why.includes('3 færdige items bagud'), JSON.stringify(lp.balance.why));
+    assert.strictEqual(lp.balance.label, 'Advantage Zed');
+    assert(lp.balance.why.includes('2 levels behind') && lp.balance.why.includes('3 completed items behind'), JSON.stringify(lp.balance.why));
     assert.strictEqual(lp.phaseNow, 'mid', 'midgame efter 14 min');
     // Det skifter (2 tjek i træk) -> stemmen siger det
     const zedKeep = { items: zed.items, level: zed.level };
@@ -1784,8 +1784,8 @@ server.listen(0, '127.0.0.1', async () => {
     await wait(5000);
     lp = (await gui('GET', '/state')).body.plan;
     assert.strictEqual(lp.balance.side, 'me', JSON.stringify(lp.balance));
-    assert(said().includes('Fordel dig mod Zed: 10 level foran, du har ult'), `stemme om styrkeforhold: ${said()}`);
-    assert(lp.log.some((l) => l.text.startsWith('Fordel dig mod Zed')), 'styrkeforhold i ændringsloggen');
+    assert(said().includes('Advantage you vs Zed: 10 levels ahead, you have ult'), `stemme om styrkeforhold: ${said()}`);
+    assert(lp.log.some((l) => l.text.startsWith('Advantage you vs Zed')), 'styrkeforhold i ændringsloggen');
     Object.assign(zed, zedKeep);
 
     // Dueller fra kill-feedet: du dør til Zed (solo), du dræber Zed (med hjælp); gamle kills ignoreres
@@ -1797,9 +1797,9 @@ server.listen(0, '127.0.0.1', async () => {
     await wait(2500);
     lp = (await gui('GET', '/state')).body.plan;
     assert.deepStrictEqual(lp.duels.map((d) => [d.t, d.won, d.solo]), [[1230, false, true], [1233, true, false]], `dueller: ${JSON.stringify(lp.duels)}`);
-    assert(/^level 11 mod 13, [\d.]+ g bagud i items$/.test(lp.duels[0].context), lp.duels[0].context);
-    assert(lp.log.some((l) => l.text.startsWith('Du døde til Zed - level 11 mod 13')), `duel i loggen: ${JSON.stringify(lp.log)}`);
-    assert(lp.log.some((l) => l.text.startsWith('Du dræbte Zed (med hjælp)')), 'kill i loggen');
+    assert(/^level 11 vs 13, [\d,]+ g behind in items$/.test(lp.duels[0].context), lp.duels[0].context);
+    assert(lp.log.some((l) => l.text.startsWith('You died to Zed - level 11 vs 13')), `duel i loggen: ${JSON.stringify(lp.log)}`);
+    assert(lp.log.some((l) => l.text.startsWith('You killed Zed (with help)')), 'kill i loggen');
 
     // OBS-klip (obsClips, standard fra): ingen forbindelse og ingen beskeder - heller ikke ved dit dødsfald (1230)
     await wait(3500);
@@ -1811,13 +1811,13 @@ server.listen(0, '127.0.0.1', async () => {
     await waitFor(() => obsLog.requests.includes('StartReplayBuffer'), 10000, 'OBS replay buffer startet');
     assert.strictEqual(obsLog.authOk, true, 'auth-håndtryk godkendt');
     assert.strictEqual(JSON.parse(fs.readFileSync(env.LOL_HELPER_CONFIG, 'utf8')).obsClips, true, 'obsClips gemt i config.json');
-    await waitFor(() => out.includes('OBS forbundet'), 5000, 'OBS-status');
+    await waitFor(() => out.includes('OBS connected'), 5000, 'OBS-status');
     // Du dør (til Darius) -> efter ca. 3 sek. SaveReplayBuffer, og klippets sti hentes
     const diedAt = Date.now();
     live.data.events.Events.push({ EventID: 24, EventName: 'ChampionKill', EventTime: 1234, KillerName: 'Tank', VictimName: 'Mig', Assisters: [] });
     await waitFor(() => obsLog.requests.includes('SaveReplayBuffer'), 10000, 'SaveReplayBuffer');
     assert(Date.now() - diedAt >= 2500, 'venter ca. 3 sek. efter dødsfaldet');
-    await waitFor(() => out.includes('OBS: klip af dødsfaldet 20:34 gemt (Replay 1.mp4)'), 15000, 'klip gemt');
+    await waitFor(() => out.includes('OBS: clip of the death at 20:34 saved (Replay 1.mp4)'), 15000, 'klip gemt');
     assert.strictEqual(obsLog.saves, 1, 'ét klip pr. dødsfald');
     {
       const pend = JSON.parse(fs.readFileSync(env.LOL_HELPER_HISTORY, 'utf8')).pendingClips || [];
@@ -1831,11 +1831,11 @@ server.listen(0, '127.0.0.1', async () => {
     assert.strictEqual(liveState.coach, null, 'ingen coach-råd under kampen (kun før og efter)');
     // Objective-vagt: drage dræbt 10:00 -> ny 15:00 (oppe ved 20:34), Baron 20:00 (oppe), Herald væk efter 19:45
     const objs = liveState.live.objectives;
-    assert.deepStrictEqual(objs.list.map((o) => [o.name, o.text]), [['Drage', 'oppe nu'], ['Baron', 'oppe nu']], JSON.stringify(objs));
+    assert.deepStrictEqual(objs.list.map((o) => [o.name, o.text]), [['Dragon', 'up now'], ['Baron', 'up now']], JSON.stringify(objs));
     const lanes = liveState.live.lanes;
     assert.deepStrictEqual(lanes?.rows.map((r) => r.lane), ['Top', 'Jungle', 'Mid', 'Bot', 'Support'], JSON.stringify(lanes));
-    assert(!lanes.jungle && lanes.rows[2].me && lanes.rows[2].label === 'Fordel Zed', JSON.stringify(lanes.rows[2]));
-    assert.strictEqual(lanes.rows[0].label, 'Fordel Darius', JSON.stringify(lanes.rows[0]));
+    assert(!lanes.jungle && lanes.rows[2].me && lanes.rows[2].label === 'Advantage Zed', JSON.stringify(lanes.rows[2]));
+    assert.strictEqual(lanes.rows[0].label, 'Advantage Darius', JSON.stringify(lanes.rows[0]));
 
     // Live-API'et uden roller -> lane-modstanderen fra champion select bruges stadig
     const meLive = live.data.allPlayers[0];
@@ -1851,7 +1851,7 @@ server.listen(0, '127.0.0.1', async () => {
     const keepItems = meLive.items;
     meLive.items = [...keepItems, { itemID: Number(coreItem.id), count: 1, slot: 5 }];
     await wait(2500);
-    assert(said().includes(`${coreItem.name} færdig - 1 af ${lp.myCore.length} i dit core build`), `stemme ved core-item: ${said()}`);
+    assert(said().includes(`${coreItem.name} done - 1 of ${lp.myCore.length} in your core build`), `stemme ved core-item: ${said()}`);
     meLive.items = keepItems;
 
     // Stemme-ui) Dit eget level 6 siges én gang; side og Oracle Lens-info (kun for camouflage-champions)
@@ -1869,7 +1869,7 @@ server.listen(0, '127.0.0.1', async () => {
     live.data.activePlayer.level = 11;
     await wait(2500);
     assert.strictEqual(said().split('\n').filter((l) => l.startsWith('Level 6')).length, 1, 'level 6 siges kun én gang');
-    assert(!/Stemmen fejlede/.test(out), 'ingen fejl fra stemmen');
+    assert(!/Voice failed/.test(out), 'ingen fejl fra stemmen');
     assert.strictEqual(L.matchup?.name, 'Zed', 'live lane-modstander ud fra position');
     assert(L.matchup.winRate > 0.3, 'live matchup win rate');
     assert(L.enemy.healers.includes('Soraka') && L.enemy.healers.includes('Darius'), 'healere');
@@ -1878,7 +1878,7 @@ server.listen(0, '127.0.0.1', async () => {
     assert(L.advice.length >= 2 && L.advice.length <= 3, `2-3 forslag: ${L.advice.length}`);
     for (const a of L.advice) assert(a.reasons.length && a.cost > 0, 'forslag har begrundelse og pris');
     assert(!L.advice.some((a) => ['1056', '3020', String(zhonyaPart)].includes(a.id)), 'foreslår ikke noget jeg ejer');
-    assert(L.advice.some((a) => a.reasons.some((r) => r.startsWith('Zed er fed (9/1/3) og laver AD-skade'))), 'reagerer på fed Zed');
+    assert(L.advice.some((a) => a.reasons.some((r) => r.startsWith('Zed is fed (9/1/3) and deals AD damage'))), 'reagerer på fed Zed');
     assert(L.advice.some((a) => a.reasons.some((r) => r.startsWith('Anti-heal'))), 'anti-heal mod Soraka/Darius');
     assert(L.advice.some((a) => !a.adapted), 'mindst ét fast build-item med');
     const zh = L.advice.find((a) => a.id === '3157');
@@ -1891,7 +1891,7 @@ server.listen(0, '127.0.0.1', async () => {
     const antiheal = L.advice.filter((a) => a.reasons.length && a.reasons.every((r) => r.startsWith('Anti-heal')));
     assert(antiheal.length >= 1 && antiheal.every((a) => !a.quiet && a.overlayReason && a.overlayReason.startsWith('Anti-heal')), `anti-heal-forslag med overlay-begrundelse: ${JSON.stringify(antiheal)}`);
     // Byggerækkefølge: ingen færdige items endnu (kun støvler) -> "Typisk 1. item"
-    assert(L.advice.some((a) => a.reasons.some((r) => r.startsWith('Typisk 1. item'))), 'næste item i byggerækkefølgen');
+    assert(L.advice.some((a) => a.reasons.some((r) => r.startsWith('Usually the 1st item'))), 'næste item i byggerækkefølgen');
     // Control Ward-påmindelse: 20 min, 1.400 g, plads og ingen ward
     assert.strictEqual(L.inventory.wardTip?.id, '2055', 'påmindelse om Control Ward');
     assert(L.inventory.wardTip.icon && L.inventory.wardTip.name === 'Control Ward');
@@ -1905,7 +1905,7 @@ server.listen(0, '127.0.0.1', async () => {
     let L2 = (await gui('GET', '/state')).body.live;
     const first = L2.advice[0];
     assert(first.inProgress, `første forslag er "i gang": ${first.name}`);
-    assert(first.reasons[0].startsWith('Du er i gang') && first.reasons[0].includes('Lost Chapter'), first.reasons[0]);
+    assert(first.reasons[0].startsWith('In progress') && first.reasons[0].includes('Lost Chapter'), first.reasons[0]);
     assert(items[first.id].from.includes(String(lostChapter)) || JSON.stringify(items[first.id].from).includes(String(lostChapter)), 'bruger Lost Chapter');
     assert.strictEqual(L2.advice.filter((a) => a.inProgress).length, 1, 'kun ét forslag gør krav på Lost Chapter');
     if (first.part) {
@@ -1927,7 +1927,7 @@ server.listen(0, '127.0.0.1', async () => {
     L2 = (await gui('GET', '/state')).body.live;
     assert.strictEqual(L2.inventory.bootsTip?.minutes, 20, `støvle-påmindelse: ${JSON.stringify(L2.inventory)}`);
     assert(L2.inventory.bootsTip.name && L2.inventory.bootsTip.cost > 0, 'støvler fra dit build med pris');
-    assert(L2.advice.some((a) => a.reasons.some((r) => r.startsWith('Typisk 2. item efter Malignance'))), `næste item efter Malignance: ${JSON.stringify(L2.advice.map((a) => [a.name, a.reasons]))}`);
+    assert(L2.advice.some((a) => a.reasons.some((r) => r.startsWith('Usually the 2nd item after Malignance'))), `næste item efter Malignance: ${JSON.stringify(L2.advice.map((a) => [a.name, a.reasons]))}`);
     console.log('Efter Malignance, uden støvler:', L2.advice.map((a) => `${a.name}: ${a.reasons[0]}`).join(' | '));
 
     // 7e) Fuldt build (6 færdige items): ingen almindelige køb, kun begrundede bytninger + elixir
@@ -1940,7 +1940,7 @@ server.listen(0, '127.0.0.1', async () => {
     assert.strictEqual(L2.inventory.slotsUsed, 6);
     assert.strictEqual(L2.inventory.elixir?.id, '2139', `elixir til AP: ${JSON.stringify(L2.inventory.elixir)}`);
     assert(L2.advice.length <= 2, 'højst 2 bytte-forslag');
-    assert(L2.advice.every((a) => a.swap && a.adapted && a.reasons[0].startsWith('Fuldt build: mulighed for at bytte')), `kun begrundede bytninger: ${JSON.stringify(L2.advice.map((a) => a.reasons))}`);
+    assert(L2.advice.every((a) => a.swap && a.adapted && a.reasons[0].startsWith('Full build: option to swap out')), `kun begrundede bytninger: ${JSON.stringify(L2.advice.map((a) => a.reasons))}`);
     assert(!L2.advice.some((a) => fullBuild.map(String).includes(a.id)), 'foreslår ikke noget du har');
     const ownedPassives = new Set(fullBuild.flatMap((id) => passivesOf(String(id))));
     assert(!L2.advice.some((a) => passivesOf(a.id).some((p) => ownedPassives.has(p))), 'ingen dobbelt unik passiv');
@@ -1955,7 +1955,7 @@ server.listen(0, '127.0.0.1', async () => {
     assert(L2.advice.length >= 1, 'stadig forslag');
     assert(L2.advice.every((a) => !a.part), 'ingen "råd nu til delen" uden plads');
     const needSlot = L2.advice.filter((a) => a.sell);
-    assert(needSlot.length >= 1 && needSlot.every((a) => ['1056', '1082', '2003'].includes(a.sell.id) && a.reasons.some((r) => r.startsWith('Kræver en ledig plads, fx ved salg af'))),
+    assert(needSlot.length >= 1 && needSlot.every((a) => ['1056', '1082', '2003'].includes(a.sell.id) && a.reasons.some((r) => r.startsWith('Needs a free slot, e.g. by selling'))),
       `salg for at få plads: ${JSON.stringify(L2.advice.map((a) => [a.name, a.sell?.name, a.reasons]))}`);
     console.log('Fyldte pladser:', L2.advice.map((a) => `${a.name}${a.sell ? ` (sælg ${a.sell.name})` : ''}`).join(', '));
 
@@ -2002,7 +2002,7 @@ server.listen(0, '127.0.0.1', async () => {
     await wait(9000);
     live.stallMs = 0;
     await wait(2500);
-    assert(!out.includes('Kampen er slut.'), 'et hak afslutter ikke kampen');
+    assert(!out.includes('The game is over.'), 'et hak afslutter ikke kampen');
     assert((await gui('GET', '/state')).body.live, 'stadig live efter hak');
 
     // 7c3) Robusthed: spillet crasher (porten svarer ikke), men klienten er stadig i kamp (Reconnect)
@@ -2011,15 +2011,15 @@ server.listen(0, '127.0.0.1', async () => {
       const keep = live.data;
       state.phase = 'Reconnect';
       live.data = null;
-      await waitFor(() => out.includes('venter på at du genforbinder'), 15000, 'genforbindelse');
+      await waitFor(() => out.includes('waiting for you to reconnect'), 15000, 'genforbindelse');
       await wait(3000);
-      assert(!out.includes('Kampen er slut.'), 'crash/genforbindelse afslutter ikke kampen');
+      assert(!out.includes('The game is over.'), 'crash/genforbindelse afslutter ikke kampen');
       live.data = keep;
       state.phase = 'InProgress';
-      await waitFor(() => out.includes('Spillet er tilbage'), 15000, 'spillet tilbage');
+      await waitFor(() => out.includes('Game is back'), 15000, 'spillet tilbage');
       await wait(2500);
       assert((await gui('GET', '/state')).body.live, 'live igen efter genforbindelse');
-      assert(!out.includes('Kampen er slut.'), 'stadig samme kamp');
+      assert(!out.includes('The game is over.'), 'stadig samme kamp');
     }
 
     // 7d) Du køber Zhonya's (var foreslået + tilpasset mod Zed), og kampen vindes
@@ -2033,13 +2033,13 @@ server.listen(0, '127.0.0.1', async () => {
 
     // Valgfrit: HOLD_LIVE=ms holder kampen åben, fx til node test/screenshot.js <url>.
     if (process.env.HOLD_LIVE) {
-      console.log('HOLD', /Vindue: (http:\/\/127\.0\.0\.1:\d+)/.exec(out)[1]);
+      console.log('HOLD', /Window: (http:\/\/127\.0\.0\.1:\d+)/.exec(out)[1]);
       await wait(Number(process.env.HOLD_LIVE));
     }
 
     // Vinduet må ikke få nye data hvert 2. sekund, når intet har ændret sig (unødig gentegning).
     {
-      const base = /Vindue: (http:\/\/127\.0\.0\.1:\d+)/.exec(out)[1];
+      const base = /Window: (http:\/\/127\.0\.0\.1:\d+)/.exec(out)[1];
       const ctrl = new AbortController();
       const res = await fetch(base + '/events', { signal: ctrl.signal });
       const reader = res.body.getReader();
@@ -2063,7 +2063,7 @@ server.listen(0, '127.0.0.1', async () => {
     await waitFor(() => obsLog.saves === 2, 10000, 'SaveReplayBuffer for det sidste dødsfald');
     // 8) Kampen slutter
     live.data = null;
-    await waitFor(() => out.includes('Kampen er slut.'), 15000, 'kamp slut');
+    await waitFor(() => out.includes('The game is over.'), 15000, 'kamp slut');
     {
       const h = JSON.parse(fs.readFileSync(env.LOL_HELPER_HISTORY, 'utf8'));
       assert.deepStrictEqual(h.games[0].deathLog.map((d) => [d.t, d.clip ? path.basename(d.clip) : null]), [[1230, null], [1234, 'Replay 1.mp4'], [1250, null]], 'kampen gemt før klippet er færdigt');
@@ -2071,7 +2071,7 @@ server.listen(0, '127.0.0.1', async () => {
     }
     obsLog.hold = false;
     obsLog.release();
-    await waitFor(() => out.includes('OBS: klip af dødsfaldet 20:50 gemt (Replay 2.mp4)'), 15000, 'sent klip gemt');
+    await waitFor(() => out.includes('OBS: clip of the death at 20:50 saved (Replay 2.mp4)'), 15000, 'sent klip gemt');
     {
       const h = JSON.parse(fs.readFileSync(env.LOL_HELPER_HISTORY, 'utf8'));
       assert.deepStrictEqual(h.games[0].deathLog.map((d) => [d.t, d.clip ? path.basename(d.clip) : null]), [[1230, null], [1234, 'Replay 1.mp4'], [1250, 'Replay 2.mp4']], 'sent klip gemt i history.json');
@@ -2091,13 +2091,13 @@ server.listen(0, '127.0.0.1', async () => {
     assert(g.followed > 0 && g.followed <= 1, `andel fulgte forslag: ${g.followed}`);
     assert.strictEqual(after.history.champions[0].champion, 'Ahri');
     assert(fs.existsSync(env.LOL_HELPER_HISTORY), 'historik gemt på disk');
-    assert(out.includes('Kampoversigt: Ahri'), 'log med kampoversigt');
+    assert(out.includes('Game summary: Ahri'), 'log med kampoversigt');
     assert.deepStrictEqual(g.duels?.map((d) => d.won), [false, true], `dueller i historikken: ${JSON.stringify(g.duels)}`);
-    assert.strictEqual(g.balanceEnd, 'Fordel Zed', 'styrkeforhold ved slut');
+    assert.strictEqual(g.balanceEnd, 'Advantage Zed', 'styrkeforhold ved slut');
     assert.deepStrictEqual(g.deathLog?.map((d) => [d.t, d.killer, d.helpers]), [[1230, 'Zed', 0], [1234, 'Darius', 0], [1250, 'Darius', 0]], `dødsfald: ${JSON.stringify(g.deathLog)}`);
-    assert(/^level 11 mod 13/.test(g.deathLog[0].context), g.deathLog[0].context);
-    assert(g.lessons?.[0]?.startsWith('Sammenligning med dine egne kampe kommer efter 3 kampe med Ahri'), JSON.stringify(g.lessons));
-    assert(out.includes('dueller mod Zed: 1-1'), 'dueller i kampoversigten');
+    assert(/^level 11 vs 13/.test(g.deathLog[0].context), g.deathLog[0].context);
+    assert(g.lessons?.[0]?.startsWith('Comparison with your own games comes after 3 games on Ahri'), JSON.stringify(g.lessons));
+    assert(out.includes('duels vs Zed: 1-1'), 'dueller i kampoversigten');
 
     // Kampgennemgang: kampens id fra klienten (gameflow-session), kamp + timeline hentet efter kampen
     let rv;
@@ -2119,7 +2119,7 @@ server.listen(0, '127.0.0.1', async () => {
     assert(!JSON.stringify(hist).includes('participantFrames') && JSON.stringify(hist.review).length < 4000, 'kun et kort uddrag i history.json');
     // Video af dødsfaldet: liste i gennemgangen + afspilning kun af programmets egne klip
     assert.deepStrictEqual(rv.clips.map((c) => [c.t, c.killer, c.name]), [[1234, 'Darius', 'Replay 1.mp4'], [1250, 'Darius', 'Replay 2.mp4']], `klip: ${JSON.stringify(rv.clips)}`);
-    const base8 = /Vindue: (http:\/\/127\.0\.0\.1:\d+)/.exec(out)[1];
+    const base8 = /Window: (http:\/\/127\.0\.0\.1:\d+)/.exec(out)[1];
     const clipRes = await fetch(`${base8}/clip?f=${encodeURIComponent(rv.clips[0].file)}`);
     assert.strictEqual(clipRes.status, 200, 'klip kan afspilles');
     assert.strictEqual((await clipRes.arrayBuffer()).byteLength, 2048);
@@ -2132,12 +2132,12 @@ server.listen(0, '127.0.0.1', async () => {
     console.log('Kampgennemgang:', JSON.stringify({ død: rv.review.deaths, guld10: rv.review.gold[10], items: rv.review.items.map((i) => i.name), klip: rv.clips.map((c) => c.name) }));
     if (process.env.HOLD_END) {
       state.phase = 'EndOfGame';
-      console.log('HOLD', /Vindue: (http:\/\/127\.0\.0\.1:\d+)/.exec(out)[1]);
+      console.log('HOLD', /Window: (http:\/\/127\.0\.0\.1:\d+)/.exec(out)[1]);
       await wait(Number(process.env.HOLD_END));
     }
 
     // 8z) config.json: BOM-filen blev læst, og stemme-knappen bevarede resten af indstillingerne
-    assert(!out.includes('Kunne ikke læse config.json'), 'config.json med BOM læses');
+    assert(!out.includes('Could not read config.json'), 'config.json med BOM læses');
     assert.strictEqual(JSON.parse(fs.readFileSync(env.LOL_HELPER_CONFIG, 'utf8')).remoteLan, true, 'stemme-knappen bevarer de andre indstillinger');
 
     // 8p) Dine mønstre + ældre kampes gennemgang: en ekstra kopi af programmet med en syntetisk historik
@@ -2157,9 +2157,9 @@ server.listen(0, '127.0.0.1', async () => {
 
     // 9) Telefon-adgang: kræver nøgle udefra, POST kun som JSON
     if (process.env.NO_REMOTE) throw new Error('SKIP_REMOTE');
-    const base = /Vindue: http:\/\/127\.0\.0\.1:(\d+)/.exec(out)[1];
+    const base = /Window: http:\/\/127\.0\.0\.1:(\d+)/.exec(out)[1];
     const lan = Object.values(os.networkInterfaces()).flat().find((a) => a.family === 'IPv4' && !a.internal);
-    assert(/Telefon \(/.test(out), 'telefon-links i loggen');
+    assert(/Phone \(/.test(out), 'telefon-links i loggen');
     const token = fs.readFileSync(tokenFile, 'utf8').trim();
     const rawGet = (host, p, headers) => new Promise((resolve) => {
       const r = http.request({ host, port: Number(base), path: p, headers }, (res) => { res.resume(); resolve(res.statusCode); });
@@ -2185,7 +2185,7 @@ server.listen(0, '127.0.0.1', async () => {
       console.log('(Intet netværksinterface - springer test af fjernadgang over)');
     }
 
-    const errors = out.split('\n').filter((l) => /Fejl/.test(l) && !l.includes('Invalid perks')); // den ene er fremprovokeret i 4a
+    const errors = out.split('\n').filter((l) => /\bError\b/.test(l) && !l.includes('Invalid perks')); // den ene er fremprovokeret i 4a
     assert(!errors.length, `ingen fejl i loggen: ${errors.join(' | ')}`);
 
     console.log(out);

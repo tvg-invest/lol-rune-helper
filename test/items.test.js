@@ -74,7 +74,7 @@ const eve = {
   assert(n3 && n3.slot === 4 && n3.share('3135') === 1, '4. item i en 4-item-kombination');
   const first = H.liveAdvice(eve, meWith([]), noEnemy, 1000, 11);
   const seal = first.find((a) => a.id === '1082');
-  assert(seal && seal.reasons.some((r) => /core-kombinationerne .* starter med Dark Seal/.test(r)), `Dark Seal som valg før første item: ${JSON.stringify(first.map((a) => [a.id, a.reasons]))}`);
+  assert(seal && seal.reasons.some((r) => /of core builds .* start with Dark Seal/.test(r)), `Dark Seal som valg før første item: ${JSON.stringify(first.map((a) => [a.id, a.reasons]))}`);
   assert(!H.liveAdvice(eve, meWith(['3100']), noEnemy, 1000, 11).some((a) => a.id === '1082'), 'ingen Dark Seal efter første færdige item');
 
   // 6) Smart core: gameplanen/stemmen bruger samme core som item settet
@@ -98,7 +98,7 @@ const eve = {
   assert(H.starterAdvice(st, null, meWith([]), 500, 10, 11), 'startitems på SR');
   assert.strictEqual(H.starterAdvice(st, null, meWith([]), 500, 10, 30), null, 'ingen SR-startitems i Arena');
   const aram = H.recommend(two, { buildChoice: 'popular', adaptToEnemies: false }, [], null, 12);
-  assert(!aram.blocks.find((b) => b.type === 'Forbrug').items.some((i) => i.id === '2055'), 'ingen Control Ward i ARAM-item settet');
+  assert(!aram.blocks.find((b) => b.type === 'Consumables').items.some((i) => i.id === '2055'), 'ingen Control Ward i ARAM-item settet');
 
   // 9) Del-forslag: prisen trækker ejede under-dele fra (Aether Wisp med en Amplifying Tome)
   const wisp = it('3100')?.from.find((p) => it(p).from.includes('1052'));
@@ -112,13 +112,13 @@ const eve = {
   const pool = { core_items: [], last_items: [3123, 1038, 3033, 1031, 3026].map((id) => ({ ids: [id], play: 100, win: 50, pick_rate: 0.05 })) };
   const ci = H.counterItems(pool, { healers: [{ name: 'Soraka' }], adHeavy: true, apHeavy: false, adShare: 0.8 }, new Set());
   assert(ci.picks.length && ci.picks.every((id) => H.isCompleted(it(id))), `kun færdige counter-items: ${ci.picks}`);
-  const late = H.recommend(pool, { buildChoice: 'popular', adaptToEnemies: false }, [], null).blocks.find((b) => b.type === 'Situationelle items');
+  const late = H.recommend(pool, { buildChoice: 'popular', adaptToEnemies: false }, [], null).blocks.find((b) => b.type === 'Situational items');
   assert(late.items.every((i) => H.isCompleted(it(i.id))), `kun færdige situationelle items: ${late.items.map((i) => i.id)}`);
 
   // 11) Matchup-core i item settet
   const vs = { id: 238, build: { core_items: [{ ids: [3100, 3157, 3089], play: 400, win: 220 }] }, stats: null };
   const recVs = H.recommend(two, { buildChoice: 'popular', adaptToEnemies: false }, [], vs);
-  assert(recVs.blocks.some((b) => b.type.startsWith('Core mod Zed')), `core mod Zed: ${recVs.blocks.map((b) => b.type)}`);
+  assert(recVs.blocks.some((b) => b.type.startsWith('Core vs Zed')), `core mod Zed: ${recVs.blocks.map((b) => b.type)}`);
 
   // 12) Gameplanens valg: intet item med samme unikke passiv som et du har (Profane ved siden af Ravenous Hydra)
   const rav = it('3074');
@@ -128,7 +128,7 @@ const eve = {
     const me = { ...meWith(['3074'], { ad: 1, ap: 0 }), champ: { id: 'Tryndamere' } };
     const opp = { ...meWith([], { ad: 1, ap: 0 }), champ: { key: '238' }, armor: 60, mr: 0 };
     const lines = H.planNow(plan, { me, matchup: { player: opp } });
-    const pen = lines.find((l) => l.includes('armor fra items')) || '';
+    const pen = lines.find((l) => l.includes('armor from items')) || '';
     assert(pen && !pen.includes(prof.name), `ingen Profane Hydra ved Ravenous: ${pen}`);
   }
 
@@ -137,41 +137,41 @@ const eve = {
   const armorBuild = { core_items: [], last_items: [{ ids: [3157], play: 500, win: 250, pick_rate: 0.3 }], boots: [] };
   const fedReasons = () => H.liveAdvice(armorBuild, meWith([]), { ...noEnemy, fed: [fedZed] }, 5000, 11).find((a) => a.id === '3157')?.reasons || [];
   let r = fedReasons();
-  assert(r.some((x) => x.startsWith('Zed er fed (9/1/3) og laver AD-skade')), `enemyAlerts-begrundelse: ${r}`);
+  assert(r.some((x) => x.startsWith('Zed is fed (9/1/3) and deals AD damage')), `enemyAlerts-begrundelse: ${r}`);
   const savedCfg = H.app.cfg;
   H.app.cfg = { ...savedCfg, enemyAlerts: false };
   r = fedReasons();
-  assert(r.some((x) => x.startsWith('Zed: 9/1/3')) && !r.some((x) => /er fed/.test(x)), `fakta-begrundelse uden enemyAlerts: ${r}`);
+  assert(r.some((x) => x.startsWith('Zed: 9/1/3')) && !r.some((x) => /is fed/.test(x)), `fakta-begrundelse uden enemyAlerts: ${r}`);
   H.app.cfg = savedCfg;
   // Svag grund (kun AD-andel) giver ingen tilpasset plads
   const share = H.liveAdvice(armorBuild, meWith([]), { ...noEnemy, adShare: 0.8 }, 5000, 11).find((a) => a.id === '3157');
   assert(share && !share.adapted, 'AD-andel alene er ikke en tilpasset grund');
 
   // Coach: champion-specifikke noter står først i fasen
-  const trPhases = H.planPhases({ myBuild: {}, oppBuild: null, matchupBuild: null, oppName: 'Darius', laneAdvantage: 'jævn', soloKill: null, playStyle: null, scaling: null, myCore: ['6698'], oppCore: [], position: 'TOP', myId: 'Tryndamere' });
+  const trPhases = H.planPhases({ myBuild: {}, oppBuild: null, matchupBuild: null, oppName: 'Darius', laneAdvantage: 'even', soloKill: null, playStyle: null, scaling: null, myCore: ['6698'], oppCore: [], position: 'TOP', myId: 'Tryndamere' });
   assert(trPhases.find((p) => p.key === 'spike').lines[0].startsWith('Level 6: R (Undying Rage)'), JSON.stringify(trPhases));
   assert(trPhases.find((p) => p.key === 'lane').lines[0].startsWith('Level 2-3'), 'Trynd laning-note først');
   const evePhases = H.planPhases({ myBuild: {}, oppName: 'Graves', laneAdvantage: 'Graves', myCore: [], oppCore: [], position: 'JUNGLE', myId: 'Evelynn' });
-  assert(evePhases[0].title.startsWith('Start') && evePhases[0].lines[0].startsWith('Du er svag før level 6'), JSON.stringify(evePhases[0]));
-  assert(evePhases[0].lines.some((l) => l.startsWith('Graves er stærkest tidligt')), 'jungle-formulering');
+  assert(evePhases[0].title.startsWith('Start') && evePhases[0].lines[0].startsWith('You are weak before level 6'), JSON.stringify(evePhases[0]));
+  assert(evePhases[0].lines.some((l) => l.startsWith('Graves is strongest early')), 'jungle-formulering');
   // Styrkeforhold mellem to holdkammerater/modstandere med navne
   const pl = (level, ids) => ({ level, itemIds: ids.map(String), itemGold: ids.reduce((s, id) => s + (it(String(id))?.gold || 0), 0) });
   const lb = H.balanceOf(pl(6, [3074]), pl(5, []), 'Darius', 'Garen');
-  assert.strictEqual(lb.label, 'Fordel Garen');
-  assert(lb.why.includes('Garen har ult'), JSON.stringify(lb.why));
+  assert.strictEqual(lb.label, 'Advantage Garen');
+  assert(lb.why.includes('Garen has ult'), JSON.stringify(lb.why));
   // Læring: sammenligning med dine egne kampe + mønstre i dødsfald og dueller
   const game = (cs, deaths, firstT) => ({ csPerMin: cs, deaths, buys: [{ id: '3020', t: 300 }, { id: '3074', t: firstT }] });
   const cur = { champion: 'Tryndamere', csPerMin: 5.1, deaths: 9, buys: [{ id: '3074', t: 900 }], matchup: { champion: 'Darius' },
     deathLog: [{ t: 200, killer: 'Darius', helpers: 0 }, { t: 500, killer: 'Darius', helpers: 2 }, { t: 700, killer: 'Graves', helpers: 3 }],
     duels: [{ won: false, context: 'level 5 mod 6, 800 g bagud i items' }, { won: false, context: 'level 6 mod 6, lige i items' }, { won: true, context: 'x' }] };
   const lessons = H.lessonsFor(cur, [game(7, 4, 780), game(7.4, 5, 800), game(6.8, 3, 760)]);
-  assert(lessons[0].startsWith('CS/min 5,1 - dit snit med Tryndamere er 7,1 (3 kampe), under normalt'), lessons[0]);
-  assert(lessons[1].startsWith('9 dødsfald - dit snit er 4, flere end normalt'), lessons[1]);
-  assert.strictEqual(lessons[2], 'Første færdige item 15:00 - dit snit er 13:00, langsommere end normalt');
-  assert(lessons.includes('3 dødsfald før 14 min (2x Darius, Graves)'), JSON.stringify(lessons));
-  assert(lessons.includes('2 af dine dødsfald var mod 3 eller flere'), JSON.stringify(lessons));
-  assert(lessons.includes('Du tabte 2 af 3 dueller mod Darius - 1 af dem mens du var bagud i items'), JSON.stringify(lessons));
-  assert(H.lessonsFor(cur, [])[0].startsWith('Sammenligning med dine egne kampe kommer efter 3 kampe'), 'for få kampe');
+  assert(lessons[0].startsWith('CS/min 5.1 - your average on Tryndamere is 7.1 (3 games), below usual'), lessons[0]);
+  assert(lessons[1].startsWith('9 deaths - your average is 4, more than usual'), lessons[1]);
+  assert.strictEqual(lessons[2], 'First completed item 15:00 - your average is 13:00, slower than usual');
+  assert(lessons.includes('3 deaths before 14 min (2x Darius, Graves)'), JSON.stringify(lessons));
+  assert(lessons.includes('2 of your deaths were vs 3 or more'), JSON.stringify(lessons));
+  assert(lessons.includes('You lost 2 of 3 duels vs Darius - 1 of them while behind in items'), JSON.stringify(lessons));
+  assert(H.lessonsFor(cur, [])[0].startsWith('Comparison with your own games comes after 3 games'), 'for få kampe');
   console.log('Læring:', lessons.join(' | '));
 
   console.log('ALLE ITEM-TESTS BESTÅET');

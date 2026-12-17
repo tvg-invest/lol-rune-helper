@@ -89,7 +89,7 @@ const BOOTS_MR = 3111;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const time = () => new Date().toTimeString().slice(0, 5);
-const pct = (x) => `${(x * 100).toFixed(1).replace('.', ',')}%`;
+const pct = (x) => `${(x * 100).toFixed(1)}%`;
 const logLines = [];
 function log(msg) {
   const line = `[${time()}] ${msg}`;
@@ -103,7 +103,7 @@ function log(msg) {
 // Kaster ved ugyldig JSON; ENOENT kastes videre, så kalderen kan skelne "ingen fil" fra "ødelagt fil".
 function readConfigFile() {
   const obj = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8').replace(/^\uFEFF/, ''));
-  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) throw new Error('config.json skal være et JSON-objekt { ... }');
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) throw new Error('config.json must be a JSON object { ... }');
   return obj;
 }
 
@@ -111,7 +111,7 @@ function loadConfig() {
   try {
     return { ...DEFAULT_CONFIG, ...readConfigFile() };
   } catch (e) {
-    if (e.code !== 'ENOENT') log(`Kunne ikke læse config.json (${e.message}) - bruger standardindstillinger.`);
+    if (e.code !== 'ENOENT') log(`Could not read config.json (${e.message}) - using default settings.`);
     return { ...DEFAULT_CONFIG };
   }
 }
@@ -124,7 +124,7 @@ function saveConfigValue(key, value) {
     current = readConfigFile();
   } catch (e) {
     if (e.code !== 'ENOENT') {
-      log(`Indstillingen blev ikke gemt: config.json kunne ikke læses (${e.message}). Ret filen, så gemmes den næste gang.`);
+      log(`Setting not saved: could not read config.json (${e.message}). Fix the file and it will be saved next time.`);
       return false;
     }
   }
@@ -133,7 +133,7 @@ function saveConfigValue(key, value) {
     fs.writeFileSync(CONFIG_PATH, `${JSON.stringify(current, null, 2)}\n`);
     return true;
   } catch (e) {
-    log(`Kunne ikke gemme indstillingen: ${e.message}`);
+    log(`Could not save the setting: ${e.message}`);
     return false;
   }
 }
@@ -290,7 +290,7 @@ async function fetchStaticData() {
     let raw = null;
     try { raw = JSON.parse(fs.readFileSync(DD_CACHE_FILE(), 'utf8')); } catch {}
     if (!raw?.versions?.length || !raw.champs || !raw.items || !raw.styles || !raw.spells) throw e;
-    if (!dd.version) log(`Data Dragon svarer ikke (${e.message}) - bruger gemte data fra patch ${raw.versions[0]}.`);
+    if (!dd.version) log(`Data Dragon is not responding (${e.message}) - using saved data from patch ${raw.versions[0]}.`);
     return { ...raw, offline: true };
   }
 }
@@ -364,7 +364,7 @@ async function loadStaticDataWithRetry() {
       if (!network) throw e;
       const waitS = Math.min(5 * attempt, 60);
       if (attempt === 1) log(`  ${e.message}`);
-      setStatus(`Venter på internet (Data Dragon svarer ikke) - prøver igen om ${waitS} sek.`);
+      setStatus(`Waiting for internet (Data Dragon not responding) - retrying in ${waitS} sec.`);
       await sleep(waitS * 1000);
     }
   }
@@ -377,7 +377,7 @@ async function refreshStaticData() {
     if (latest === dd.version && !dd.offline) return;
     const before = dd.version;
     await loadStaticData();
-    if (dd.version !== before) log(`Data Dragon opdateret: ${before} -> ${dd.version}.`);
+    if (dd.version !== before) log(`Data Dragon updated: ${before} -> ${dd.version}.`);
     broadcast();
   } catch {}
 }
@@ -485,7 +485,7 @@ function fetchBuild(region, mode, championId, position, target) {
       (target ? `?target_champion=${target}` : '');
     const j = await getJson(url);
     // Ukendt format (OP.GG har ændret sig): fejl i stedet for at cache et tomt build i 6 timer.
-    if (!j?.data?.summary || !Array.isArray(j.data.rune_pages || j.data.runes)) throw new Error(`OP.GG: uventet svar fra ${url}`);
+    if (!j?.data?.summary || !Array.isArray(j.data.rune_pages || j.data.runes)) throw new Error(`OP.GG: unexpected response from ${url}`);
     const data = { ...j.data, version: j.meta?.version };
     const games = data.summary.average_stats?.play;
     const prev = typeof games === 'number' && games < THIN_PATCH_GAMES ? previousPatch(j.meta?.version) : null;
@@ -546,7 +546,7 @@ async function roleRates(cfg, ids) {
   try {
     all = await cachedJson(`${cfg.region}_roles`, async () => {
       const j = await getJson(`https://lol-api-champion.op.gg/api/${cfg.region}/champions/ranked`);
-      if (!Array.isArray(j?.data)) throw new Error('OP.GG: uventet champion-liste');
+      if (!Array.isArray(j?.data)) throw new Error('OP.GG: unexpected champion list');
       return Object.fromEntries(j.data.map((c) => [c.id, Object.fromEntries((c.positions || []).map((p) => [p.name, p.stats?.role_rate || 0]))]));
     });
   } catch {}
@@ -641,10 +641,10 @@ function fetchJungleRoutes(championKey) {
       headers: { 'User-Agent': 'Mozilla/5.0 lol-rune-helper' },
       signal: AbortSignal.timeout(20000),
     });
-    if (!res.ok) throw new Error(`Jungle-ruter: ${res.status}`);
+    if (!res.ok) throw new Error(`Jungle paths: ${res.status}`);
     // Ingen ruter på siden: fejl (caches ikke), så der prøves igen senere.
     const routes = parseJungleRoutes(await res.text());
-    if (!routes) throw Object.assign(new Error(`Jungle-ruter: ingen ruter fundet for ${champ.name}`), { empty: true });
+    if (!routes) throw Object.assign(new Error(`Jungle paths: no paths found for ${champ.name}`), { empty: true });
     return routes;
   });
 }
@@ -734,15 +734,15 @@ function enemyJungleView() {
   const ej = app.enemyJungle;
   if (!ej?.routes) return null;
   const champ = champView(ej.key);
-  const sideName = { BLUE: 'blå side', RED: 'rød side' };
+  const sideName = { BLUE: 'blue side', RED: 'red side' };
   const sides = ej.side ? [ej.side] : ['BLUE', 'RED'].filter((s) => ej.routes[s]);
   const perSide = sides.map((side) => {
     const st = ej.routes.sides?.[side];
     let text = null;
     if (st) {
-      const start = st.startTop >= 0.5 ? `starter på top-siden i ${pct0(st.startTop)}` : `starter på bot-siden i ${pct0(1 - st.startTop)}`;
-      const end = st.endTop >= 0.5 ? `første clear ender på top-siden i ${pct0(st.endTop)}` : `første clear ender på bot-siden i ${pct0(1 - st.endTop)}`;
-      text = `${champ.name} (${sideName[side]}): ${start} af kampene, ${end}`;
+      const start = st.startTop >= 0.5 ? `starts top side in ${pct0(st.startTop)}` : `starts bot side in ${pct0(1 - st.startTop)}`;
+      const end = st.endTop >= 0.5 ? `first clear ends top side in ${pct0(st.endTop)}` : `first clear ends bot side in ${pct0(1 - st.endTop)}`;
+      text = `${champ.name} (${sideName[side]}): ${start} of games, ${end}`;
     }
     return {
       side,
@@ -772,7 +772,7 @@ function parseOpggText(text) {
   }
   const src = lines.slice(i).join('\n');
   let p = 0;
-  const fail = () => { throw new Error('OP.GG: uventet svarformat'); };
+  const fail = () => { throw new Error('OP.GG: unexpected response format'); };
   const ws = () => { while (p < src.length && /\s/.test(src[p])) p++; };
   const list = (end) => {
     const out = [];
@@ -852,7 +852,7 @@ async function mcpCall(name, args, timeout = 20000) {
     signal: AbortSignal.timeout(timeout),
   });
   const j = await res.json();
-  if (j.error || j.result?.isError) throw new Error(`OP.GG (${name}): ${String(j.error?.message || j.result?.content?.[0]?.text || 'fejl').slice(0, 120)}`);
+  if (j.error || j.result?.isError) throw new Error(`OP.GG (${name}): ${String(j.error?.message || j.result?.content?.[0]?.text || 'error').slice(0, 120)}`);
   return parseOpggText(j.result?.content?.[0]?.text);
 }
 
@@ -863,7 +863,7 @@ function fetchSummonerScout(region, gameName, tagLine, { prefix = 'scout', ttl }
   return cachedJson(`${prefix}_${id}`, async () => {
     const d = await mcpCall('lol_get_summoner_profile', { game_name: gameName, tag_line: tagLine, region, desired_output_fields: SCOUT_FIELDS });
     const s = d?.data?.summoner;
-    if (!s || typeof s !== 'object') throw new Error('OP.GG: ingen spiller i svaret');
+    if (!s || typeof s !== 'object') throw new Error('OP.GG: no player in the response');
     const r = s.ranked_most_champions;
     return {
       updatedAt: s.updated_at || null,
@@ -896,23 +896,23 @@ function scoutLines(s, champKey) {
   let text;
   let voice = null;
   if (c && c.play > 0) {
-    text = `${name}: ${c.play.toLocaleString('da-DK')} ranked-kampe, ${pct0(c.win / c.play)} WR denne sæson` + (r.play ? ` (${pct0(c.play / r.play)} af spillerens ranked-kampe)` : '');
-    voice = `${name}: ${c.play} kampe, ${Math.round((c.win / c.play) * 100)} procent win rate`;
+    text = `${name}: ${c.play.toLocaleString('en-US')} ranked games, ${pct0(c.win / c.play)} WR this season` + (r.play ? ` (${pct0(c.play / r.play)} of the player's ranked games)` : '');
+    voice = `${name}: ${c.play} games, ${Math.round((c.win / c.play) * 100)} percent win rate`;
   } else if (r && r.play > 0) {
     const listed = r.champs.reduce((sum, x) => sum + x.play, 0);
     if (listed === r.play) {
-      text = `Ingen ranked-kampe på ${name} denne sæson (${r.play.toLocaleString('da-DK')} ranked-kampe på andre champions)`;
-      voice = `Ingen ranked-kampe på ${name} denne sæson`;
+      text = `No ranked games on ${name} this season (${r.play.toLocaleString('en-US')} ranked games on other champions)`;
+      voice = `No ranked games on ${name} this season`;
     } else {
-      text = `${name} er ikke blandt spillerens ${r.champs.length} mest spillede i ranked denne sæson (${r.play.toLocaleString('da-DK')} ranked-kampe i alt)`;
+      text = `${name} is not among the player's ${r.champs.length} most played in ranked this season (${r.play.toLocaleString('en-US')} ranked games total)`;
     }
   } else {
-    text = `Ingen ranked-kampe denne sæson ifølge OP.GG`;
+    text = `No ranked games this season according to OP.GG`;
   }
   const rank = rankText(s.tiers);
   let age = null;
   const at = Date.parse(s.updatedAt || '');
-  if (at && Date.now() - at > 48 * 3600 * 1000) age = `OP.GG opdateret ${new Date(at).toLocaleDateString('da-DK')}`;
+  if (at && Date.now() - at > 48 * 3600 * 1000) age = `OP.GG updated ${new Date(at).toLocaleDateString('en-US')}`;
   return { text, voice, rank, age };
 }
 
@@ -937,7 +937,7 @@ function ensureScout(L) {
       entry.result = scoutLines(s, entry.champKey);
       entry.status = 'ok';
       if (app.game === g) {
-        log(`Spejder: ${entry.result.text}${entry.result.rank ? ` · ${entry.result.rank}` : ''}`);
+        log(`Scout: ${entry.result.text}${entry.result.rank ? ` · ${entry.result.rank}` : ''}`);
         if (entry.result.voice && L.gameTime < 300 && role === 'lane') speak('scout', entry.result.voice);
         broadcast();
       }
@@ -995,7 +995,7 @@ function playersView() {
       rank: d?.rank || null, lp: d?.lp ?? null,
       soloWr: games ? d.win / games : null, soloGames: games,
       champWr: d?.champPlay ? d.champWin / d.champPlay : null, champGames: d ? (d.champPlay || (d.champKnown ? 0 : null)) : null,
-      old: d?.updatedAt && Date.now() - Date.parse(d.updatedAt) > 48 * 3600 * 1000 ? new Date(d.updatedAt).toLocaleDateString('da-DK') : null,
+      old: d?.updatedAt && Date.now() - Date.parse(d.updatedAt) > 48 * 3600 * 1000 ? new Date(d.updatedAt).toLocaleDateString('en-US') : null,
     };
   };
   const order = (a, b) => (LIVE_ORDER.indexOf(a.position) + 1 || 9) - (LIVE_ORDER.indexOf(b.position) + 1 || 9);
@@ -1052,7 +1052,7 @@ async function refreshIdentity(force = false) {
   const region = (await summonerRegion()) || toOpggRegion(platform);
   const key = puuid || `${gameName}#${tagLine}`;
   if (app.me && app.me.key !== key) {
-    log(`Ny konto logget ind: ${gameName}#${tagLine} - henter din profil.`);
+    log(`New account logged in: ${gameName}#${tagLine} - loading your profile.`);
     app.profile = null;
     app.profileAt = 0;
   }
@@ -1126,7 +1126,7 @@ async function refreshProfile(force = false) {
   } finally { app.profileBusy = false; }
 }
 
-const fmtDate = (ms) => new Date(ms).toLocaleDateString('da-DK', { day: 'numeric', month: 'numeric' });
+const fmtDate = (ms) => new Date(ms).toLocaleDateString('en-US', { day: 'numeric', month: 'numeric' });
 function rankRow(label, q, source) {
   if (!q) return null;
   const games = q.wins != null && q.losses != null ? q.wins + q.losses : null;
@@ -1152,20 +1152,20 @@ function profileView() {
   if (!p || !m || p.key !== m.key) return null;
   const o = p.opggStatus === 'ok' ? p.opgg : null;
   const opggAt = Date.parse(o?.updatedAt || '');
-  const opggSrc = `OP.GG${opggAt ? `, opdateret ${fmtDate(opggAt)}` : ''}`;
+  const opggSrc = `OP.GG${opggAt ? `, updated ${fmtDate(opggAt)}` : ''}`;
   // Rank: klienten først; mangler køen helt i klientens svar, OP.GG's tal (med OP.GG som kilde).
-  const queue = (label, cq, type) => (cq ? rankRow(label, cq, 'klienten') : o ? rankRow(label, opggQueue(o, type), opggSrc) : null);
+  const queue = (label, cq, type) => (cq ? rankRow(label, cq, 'the client') : o ? rankRow(label, opggQueue(o, type), opggSrc) : null);
   const ranks = [queue('Solo/duo', p.solo, 'SOLORANKED'), queue('Flex', p.flex, 'FLEXRANKED')].filter(Boolean);
   // Mest spillede: OP.GG's ranked denne sæson; ellers klientens seneste kampe på Summoner's Rift.
   let champs = null;
   if (o?.ranked?.champs?.length) {
-    champs = { scope: 'ranked denne sæson', source: opggSrc,
+    champs = { scope: 'ranked this season', source: opggSrc,
       list: [...o.ranked.champs].filter((c) => c.play > 0).sort((a, b) => b.play - a.play).slice(0, 3)
         .map((c) => ({ champion: champView(c.id), games: c.play, wins: c.win, wr: c.win / c.play })) };
   } else if (p.recentAll?.length) {
     const by = new Map();
     for (const g of p.recentAll) { const x = by.get(g.champ) || { id: g.champ, games: 0, wins: 0 }; x.games++; if (g.win) x.wins++; by.set(g.champ, x); }
-    champs = { scope: `dine seneste ${p.recentAll.length} kampe på Summoner's Rift`, source: 'klienten',
+    champs = { scope: `your last ${p.recentAll.length} games on Summoner's Rift`, source: 'the client',
       list: [...by.values()].sort((a, b) => b.games - a.games).slice(0, 3)
         .map((c) => ({ champion: champView(String(c.id)), games: c.games, wins: c.wins, wr: c.wins / c.games })) };
   }
@@ -1174,7 +1174,7 @@ function profileView() {
     ...profileLink(),
     ranks,
     champs,
-    recent: r ? { games: r.length, wins: r.filter((g) => g.win).length, source: 'klienten' } : null,
+    recent: r ? { games: r.length, wins: r.filter((g) => g.win).length, source: 'the client' } : null,
     opgg: p.opggStatus,
   };
 }
@@ -1183,8 +1183,8 @@ function profileView() {
 // Fast del: OP.GG's matchup-guide + tal. Live del: fakta om jer to (level, items, core) + valg fra dit build.
 // Bevidst ingen "engage nu"-råd: Riot tillader ikke apps der træffer beslutninger for spilleren.
 
-const PLAY_STYLE = { defensive: 'Defensiv', aggressive: 'Aggressiv', even: 'Jævn' };
-const genitive = (name) => (/[sxz]$/i.test(name) ? `${name}'` : `${name}s`);
+const PLAY_STYLE = { defensive: 'Defensive', aggressive: 'Aggressive', even: 'Even' };
+const genitive = (name) => (/s$/i.test(name) ? `${name}'` : `${name}'s`);
 // Kun færdige items (ikke støvler) tæller som core-pladser: Dark Seal (1082) bliver til Mejai's og er ikke en plads.
 const coreIdsOf = (ids) => [...new Set((ids || []).map(String).filter((id) => isCompleted(dd.items[id]) && !isBoots(dd.items[id])))];
 // Samme core-valg som item settet (recommend bruger rankOptions med din buildChoice).
@@ -1203,9 +1203,9 @@ function scalingNote(myBuild, oppBuild, oppName) {
   const mine = curve(myBuild);
   const his = curve(oppBuild);
   if (mine == null || his == null) return null;
-  if (mine - his > 0.02) return `Du skalerer bedre end ${oppName} (din win rate stiger mere fra kampe under 25 min til kampe over 40 min).`;
-  if (his - mine > 0.02) return `${oppName} skalerer bedre end dig (${genitive(oppName)} win rate stiger mere fra kampe under 25 min til kampe over 40 min).`;
-  return 'I skalerer nogenlunde ens (win rate i kampe under 25 min mod over 40 min).';
+  if (mine - his > 0.02) return `You scale better than ${oppName} (your win rate rises more from games under 25 min to games over 40 min).`;
+  if (his - mine > 0.02) return `${oppName} scales better than you (${genitive(oppName)} win rate rises more from games under 25 min to games over 40 min).`;
+  return 'You scale about the same (win rate in games under 25 min vs over 40 min).';
 }
 
 // Win rate pr. kamplængde ("59% under 25 min, 48% 25-30 min, ...") fra OP.GG's game_lengths.
@@ -1225,12 +1225,12 @@ function matchupChoices(myBuild, matchupBuild, oppName) {
   const gSpells = top(myBuild?.summoner_spells);
   const mSpells = top(matchupBuild?.summoner_spells);
   if (mSpells?.play >= MATCHUP_MIN_GAMES && gSpells && !same(mSpells.ids, gSpells.ids)) {
-    out.push(`Mod ${oppName} tager flest ${mSpells.ids.map(spellName).join(' + ')} (generelt ${gSpells.ids.map(spellName).join(' + ')})`);
+    out.push(`Vs ${oppName} most take ${mSpells.ids.map(spellName).join(' + ')} (in general ${gSpells.ids.map(spellName).join(' + ')})`);
   }
   const gMax = top(myBuild?.skill_masteries);
   const mMax = top(matchupBuild?.skill_masteries);
   if (mMax?.play >= MATCHUP_MIN_GAMES && gMax && mMax.ids.join() !== gMax.ids.join()) {
-    out.push(`Mod ${oppName} maxer flest ${mMax.ids.join(' > ')} (generelt ${gMax.ids.join(' > ')})`);
+    out.push(`Vs ${oppName} most max ${mMax.ids.join(' > ')} (in general ${gMax.ids.join(' > ')})`);
   } else if (gMax) out.push(`Max ${gMax.ids.join(' > ')}`);
   return out;
 }
@@ -1238,15 +1238,15 @@ function matchupChoices(myBuild, matchupBuild, oppName) {
 // Champion-specifikke noter pr. fase (fra docs/research-tryndamere-evelynn.md, patch 26.20).
 const CHAMPION_COACH = {
   Tryndamere: {
-    lane: ['Level 2-3 er dit første spike: E + Q giver et stærkt all-in.'],
-    spike: ['Level 6: R (Undying Rage) gør dig udødelig i 5 sekunder - det er dit dive-vindue.', 'Ravenous Hydra giver waveclear og gør dig stærk til split-push.'],
-    mid: ['Med Hydra kan du presse en sidelane og trække modstandere væk fra objectives.'],
-    late: ['Infinity Edge er dit crit-spike.', 'Mod armor-stackere: se armor pen-forslagene (fx Lord Dominik\'s Regards / Mortal Reminder).'],
+    lane: ['Level 2-3 is your first spike: E + Q gives a strong all-in.'],
+    spike: ['Level 6: R (Undying Rage) makes you unkillable for 5 seconds - that is your dive window.', 'Ravenous Hydra gives waveclear and makes you strong at split-pushing.'],
+    mid: ['With Hydra you can push a side lane and pull enemies away from objectives.'],
+    late: ['Infinity Edge is your crit spike.', 'Vs armor stackers: see the armor pen suggestions (e.g. Lord Dominik\'s Regards / Mortal Reminder).'],
   },
   Evelynn: {
-    lane: ['Du er svag før level 6: farm og undgå kampe.', 'Camps spawner 0:55 (Gromp/Krugs 1:07, scuttle 2:55). Full clear ca. 3:07, og recall til Dark Seal er standard.'],
-    spike: ['Level 6: camouflage + R - gank isolerede mål.', 'Control Wards, Oracle Lens og Scryer\'s Bloom afslører dig (under kampen står det under "Modstanderne").'],
-    mid: ['Lanes hvor din holdkammerat er foran (se "Gank-overblik"), er de nemmeste ganks.'],
+    lane: ['You are weak before level 6: farm and avoid fights.', 'Camps spawn at 0:55 (Gromp/Krugs 1:07, Scuttle 2:55). Full clear around 3:07, and recalling for Dark Seal is standard.'],
+    spike: ['Level 6: camouflage + R - gank isolated targets.', 'Control Wards, Oracle Lens and Scryer\'s Bloom reveal you (in game it is shown under "Enemies").'],
+    mid: ['Lanes where your teammate is ahead (see "Gank overview") are the easiest ganks.'],
     late: [],
   },
 };
@@ -1254,54 +1254,54 @@ const CHAMPION_COACH = {
 // Matchup-plan i faser ud fra OP.GG-data: laning, første power spikes, midgame og lategame.
 function planPhases({ myBuild, oppBuild, matchupBuild, oppName, laneAdvantage, soloKill, playStyle, scaling, myCore, oppCore, position, myId }) {
   const gold = (id) => dd.items[id]?.gold || 0;
-  const g = (x) => x.toLocaleString('da-DK');
+  const g = (x) => x.toLocaleString('en-US');
   const jungle = position === 'JUNGLE';
   const lane = [];
-  if (laneAdvantage === 'dig') lane.push(jungle ? `Du er stærkest tidligt (OP.GG) - du kan presse ${oppName} i starten.` : `Du har lane-fordel (OP.GG): du kan presse ${oppName} og tage trades i lanen.`);
-  else if (laneAdvantage === 'jævn') lane.push(jungle ? 'Starten er jævn (OP.GG) - første items og level 6 afgør meget.' : 'Lanen er jævn (OP.GG) - første items og level 6 afgør meget.');
-  else if (laneAdvantage) lane.push(jungle ? `${oppName} er stærkest tidligt (OP.GG) - undgå ham i starten, og spil efter dine spikes.` : `${oppName} har lane-fordel (OP.GG): spil sikkert, farm og vent på dine power spikes.`);
-  if (soloKill === 'dig') lane.push(`Du får flest solo kills i matchuppet.`);
-  else if (soloKill && soloKill !== 'jævn') lane.push(`${oppName} får flest solo kills - pas på 1 mod 1, når han er foran.`);
-  if (playStyle) lane.push(`Anbefalet spillestil: ${playStyle.toLowerCase()}.`);
+  if (laneAdvantage === 'you') lane.push(jungle ? `You are strongest early (OP.GG) - you can pressure ${oppName} early on.` : `You have lane advantage (OP.GG): you can pressure ${oppName} and take trades in lane.`);
+  else if (laneAdvantage === 'even') lane.push(jungle ? 'The early game is even (OP.GG) - first items and level 6 decide a lot.' : 'The lane is even (OP.GG) - first items and level 6 decide a lot.');
+  else if (laneAdvantage) lane.push(jungle ? `${oppName} is strongest early (OP.GG) - avoid them early and play for your spikes.` : `${oppName} has lane advantage (OP.GG): play safe, farm and wait for your power spikes.`);
+  if (soloKill === 'you') lane.push(`You get the most solo kills in this matchup.`);
+  else if (soloKill && soloKill !== 'even') lane.push(`${oppName} gets the most solo kills - careful in 1v1s when they are ahead.`);
+  if (playStyle) lane.push(`Recommended playstyle: ${playStyle.toLowerCase()}.`);
   const mStart = matchupBuild?.starter_items?.[0];
   const start = mStart?.play >= MATCHUP_MIN_GAMES ? mStart : rankOptions(myBuild?.starter_items, { buildChoice: 'popular' })[0];
   if (start) {
     const counts = new Map();
     for (const id of start.ids.map(String)) counts.set(id, (counts.get(id) || 0) + 1);
-    lane.push(`Start${start === mStart ? ` mod ${oppName}` : ''}: ${[...counts].map(([id, n]) => (n > 1 ? `${n}x ` : '') + itemName(id)).join(' + ')}`);
+    lane.push(`Start${start === mStart ? ` vs ${oppName}` : ''}: ${[...counts].map(([id, n]) => (n > 1 ? `${n}x ` : '') + itemName(id)).join(' + ')}`);
   }
   lane.push(...matchupChoices(myBuild, matchupBuild, oppName));
 
   const spike = [];
-  if (myCore[0]) spike.push(`Dit første power spike: ${itemName(myCore[0])} (${g(gold(myCore[0]))} g)`);
-  if (oppCore[0]) spike.push(`${genitive(oppName)} første item er typisk ${itemName(oppCore[0])} (${g(gold(oppCore[0]))} g)`);
+  if (myCore[0]) spike.push(`Your first power spike: ${itemName(myCore[0])} (${g(gold(myCore[0]))} g)`);
+  if (oppCore[0]) spike.push(`${genitive(oppName)} first item is usually ${itemName(oppCore[0])} (${g(gold(oppCore[0]))} g)`);
   if (myCore[0] && oppCore[0]) {
     const d = gold(myCore[0]) - gold(oppCore[0]);
-    if (d >= 300) spike.push(`Hans første item er ${g(d)} g billigere - han når ofte først til sit spike.`);
-    else if (d <= -300) spike.push(`Dit første item er ${g(-d)} g billigere - du når ofte først til dit spike.`);
+    if (d >= 300) spike.push(`Their first item is ${g(d)} g cheaper - they often hit their spike first.`);
+    else if (d <= -300) spike.push(`Your first item is ${g(-d)} g cheaper - you often hit your spike first.`);
   }
-  spike.push(`Level 6 ændrer trades: se under "Lige nu", hvem der har ult først.`);
+  spike.push(`Level 6 changes trades: see "Right now" for who has ult first.`);
 
   const mid = [];
   const boost = [...matchupItemBoost(myBuild, matchupBuild)].sort((a, b) => b[1].ratio - a[1].ratio).slice(0, 2);
-  for (const [id, b] of boost) mid.push(`Mod ${oppName} bygges ${itemName(id)} oftere (${pct(b.vs)} mod ${pct(b.general)} generelt)`);
-  if (oppCore.length > 1) mid.push(`${genitive(oppName)} typiske build: ${oppCore.map(itemName).join(' > ')}`);
-  if (myCore.length > 1) mid.push(`Dit core build: ${myCore.map(itemName).join(' > ')}`);
+  for (const [id, b] of boost) mid.push(`Vs ${oppName}, ${itemName(id)} is built more often (${pct(b.vs)} vs ${pct(b.general)} in general)`);
+  if (oppCore.length > 1) mid.push(`${genitive(oppName)} typical build: ${oppCore.map(itemName).join(' > ')}`);
+  if (myCore.length > 1) mid.push(`Your core build: ${myCore.map(itemName).join(' > ')}`);
 
   const late = [];
   if (scaling) late.push(scaling);
   const curve = lengthCurve(myBuild);
   if (curve) {
-    late.push(`Din win rate efter kamplængde: ${curve.text}`);
-    if (curve.drop <= -0.03) late.push('Din win rate falder i lange kampe - brug dine fordele til objectives og tårne tidligt.');
-    else if (curve.drop >= 0.03) late.push('Din win rate stiger i lange kampe - kommer du bagud, så farm og spil efter lategame.');
+    late.push(`Your win rate by game length: ${curve.text}`);
+    if (curve.drop <= -0.03) late.push('Your win rate drops in long games - use your leads for objectives and turrets early.');
+    else if (curve.drop >= 0.03) late.push('Your win rate rises in long games - if you fall behind, farm and play for late game.');
   }
   const own = CHAMPION_COACH[myId];
   if (own) for (const [k, list] of [['lane', lane], ['spike', spike], ['mid', mid], ['late', late]]) list.unshift(...own[k]);
   return [
     { key: 'lane', title: jungle ? 'Start (level 1-5)' : 'Laning (level 1-5)', lines: lane },
-    { key: 'spike', title: 'Level 6 og første item', lines: spike },
-    { key: 'mid', title: 'Midgame (ca. 14-25 min)', lines: mid },
+    { key: 'spike', title: 'Level 6 and first item', lines: spike },
+    { key: 'mid', title: 'Midgame (approx. 14-25 min)', lines: mid },
     { key: 'late', title: 'Lategame (25+ min)', lines: late },
   ].filter((p) => p.lines.length);
 }
@@ -1318,27 +1318,27 @@ function phaseNow(L, plan) {
 const completedCount = (p) => p.itemIds.filter((id) => isCompleted(dd.items[id]) && !isBoots(dd.items[id])).length;
 // aName: navn på den første spiller (standard "dig").
 function balanceOf(me, opp, name, aName = null) {
-  const g = (x) => Math.round(x).toLocaleString('da-DK');
+  const g = (x) => Math.round(x).toLocaleString('en-US');
   let score = 0;
   const why = [];
   const lv = me.level - opp.level;
-  if (lv) { score += lv; why.push(`${Math.abs(lv)} level ${lv > 0 ? 'foran' : 'bagud'}`); }
+  if (lv) { score += lv; why.push(`${Math.abs(lv)} ${Math.abs(lv) > 1 ? 'levels' : 'level'} ${lv > 0 ? 'ahead' : 'behind'}`); }
   const ultMe = me.level >= 6;
   const ultHim = opp.level >= 6;
-  if (ultMe !== ultHim) { score += ultMe ? 1.5 : -1.5; why.push(ultMe ? (aName ? `${aName} har ult` : 'du har ult') : `${name} har ult`); }
+  if (ultMe !== ultHim) { score += ultMe ? 1.5 : -1.5; why.push(ultMe ? (aName ? `${aName} has ult` : 'you have ult') : `${name} has ult`); }
   const items = completedCount(me) - completedCount(opp);
-  if (items) { score += items * 1.5; why.push(`${Math.abs(items)} ${Math.abs(items) > 1 ? 'færdige items' : 'færdigt item'} ${items > 0 ? 'foran' : 'bagud'}`); }
+  if (items) { score += items * 1.5; why.push(`${Math.abs(items)} ${Math.abs(items) > 1 ? 'completed items' : 'completed item'} ${items > 0 ? 'ahead' : 'behind'}`); }
   const gold = me.itemGold - opp.itemGold;
-  if (Math.abs(gold) >= 500) { score += gold / 1000; why.push(`${g(Math.abs(gold))} g item-guld ${gold > 0 ? 'foran' : 'bagud'}`); }
+  if (Math.abs(gold) >= 500) { score += gold / 1000; why.push(`${g(Math.abs(gold))} g item gold ${gold > 0 ? 'ahead' : 'behind'}`); }
   const side = score >= 1.5 ? 'me' : score <= -1.5 ? 'opp' : 'even';
-  return { side, label: side === 'me' ? `Fordel ${aName || 'dig'}` : side === 'opp' ? `Fordel ${name}` : 'Jævnt', why, score: Math.round(score * 10) / 10 };
+  return { side, label: side === 'me' ? `Advantage ${aName || 'you'}` : side === 'opp' ? `Advantage ${name}` : 'Even', why, score: Math.round(score * 10) / 10 };
 }
 
 // Kort styrke-kontekst til en duel: "level 6 mod 7, 800 g bagud i items".
 function duelContext(me, opp) {
   const d = me.itemGold - opp.itemGold;
-  const items = Math.abs(d) < 300 ? 'lige i items' : `${Math.round(Math.abs(d)).toLocaleString('da-DK')} g ${d > 0 ? 'foran' : 'bagud'} i items`;
-  return `level ${me.level} mod ${opp.level}, ${items}`;
+  const items = Math.abs(d) < 300 ? 'even in items' : `${Math.round(Math.abs(d)).toLocaleString('en-US')} g ${d > 0 ? 'ahead' : 'behind'} in items`;
+  return `level ${me.level} vs ${opp.level}, ${items}`;
 }
 
 async function buildPlan(myKey, oppKey, position, myBuild) {
@@ -1353,14 +1353,14 @@ async function buildPlan(myKey, oppKey, position, myBuild) {
   ]);
   const who = (x) => {
     if (!x) return null;
-    if (x === 'EVEN') return 'jævn';
+    if (x === 'EVEN') return 'even';
     if (x.toLowerCase() === oppName.toLowerCase()) return oppName;
-    if (x.toLowerCase() === myName.toLowerCase()) return 'dig';
+    if (x.toLowerCase() === myName.toLowerCase()) return 'you';
     return x;
   };
   // Guidens domme (lane-fordel, solo kills, spillestil) kun med nok kampe bag - tippet vises altid.
   const fewGames = typeof guide?.games === 'number' && guide.games < MATCHUP_MIN_GAMES;
-  if (fewGames) log(`  Matchup-guide mod ${oppName}: kun ${guide.games} kampe - lane-fordel og spillestil vises ikke.`);
+  if (fewGames) log(`  Matchup guide vs ${oppName}: only ${guide.games} games - lane advantage and playstyle not shown.`);
   const laneAdvantage = fewGames ? null : who(guide?.laneAdvantage);
   const soloKill = fewGames ? null : who(guide?.soloKill);
   const playStyle = !fewGames && guide?.playStyle ? PLAY_STYLE[guide.playStyle] || guide.playStyle : null;
@@ -1407,10 +1407,10 @@ function ensurePlan(myKey, oppKey, position, myBuild) {
     .then((plan) => {
       if (app.planKey !== key) return;
       app.plan = plan;
-      log(`Gameplan klar: ${dd.champions[myKey]?.name} mod ${plan.opponent}.`);
+      log(`Gameplan ready: ${dd.champions[myKey]?.name} vs ${plan.opponent}.`);
       broadcast();
     })
-    .catch((e) => log(`Gameplan fejlede: ${e.message}`));
+    .catch((e) => log(`Gameplan failed: ${e.message}`));
 }
 
 // Modstanderens nye færdige items -> ændringslog i hovedvinduet (passiv TAB-info).
@@ -1438,7 +1438,7 @@ function trackOpponent(L, events = []) {
     const solo = !(e.Assisters || []).length;
     const context = duelContext(L.me, opp);
     plan.duels.push({ t: e.EventTime, won, solo, context });
-    add('duel', `${won ? `Du dræbte ${plan.opponent}` : `Du døde til ${plan.opponent}`}${solo ? '' : ' (med hjælp)'} - ${context}`, false);
+    add('duel', `${won ? `You killed ${plan.opponent}` : `You died to ${plan.opponent}`}${solo ? '' : ' (with help)'} - ${context}`, false);
   }
   // Styrkeforhold: stemmen siger det, når det har skiftet i 2 tjek i træk (ikke ved små udsving),
   // højst hvert 45. sekund og aldrig om "jævnt".
@@ -1452,7 +1452,7 @@ function trackOpponent(L, events = []) {
     if (bal.side !== 'even' && L.gameTime - plan.balance.spokenAt >= 45) {
       plan.balance.spokenAt = L.gameTime;
       const lead = bal.side === 'me' && app.cfg.objectiveCoach && L.objectives ? leadAdvice(L, L.objectives) : null;
-      add('balance', `${bal.side === 'me' ? `Fordel dig mod ${plan.opponent}` : bal.label}: ${bal.why.slice(0, 2).join(', ')}${lead ? ` - ${lead.short.replace(/^Du er foran - /, '')}` : ''}`);
+      add('balance', `${bal.side === 'me' ? `Advantage you vs ${plan.opponent}` : bal.label}: ${bal.why.slice(0, 2).join(', ')}${lead ? ` - ${lead.short.replace(/^You're ahead - /, '')}` : ''}`);
     }
   }
   if (plan.seen) {
@@ -1460,9 +1460,9 @@ function trackOpponent(L, events = []) {
     for (const id of completed) {
       const i = before.indexOf(id);
       if (i !== -1) before.splice(i, 1);
-      else add('opp-item', `${plan.opponent} har købt ${itemName(id)}`);
+      else add('opp-item', `${plan.opponent} bought ${itemName(id)}`);
     }
-    if (app.cfg.enemyAlerts && plan.seen.level < 6 && opp.level >= 6) add('opp-level', `${plan.opponent} er level 6`);
+    if (app.cfg.enemyAlerts && plan.seen.level < 6 && opp.level >= 6) add('opp-level', `${plan.opponent} is level 6`);
   }
   plan.seen = { items: completed, level: opp.level };
 }
@@ -1473,23 +1473,23 @@ function planNow(plan, L) {
   if (!opp || String(opp.champ?.key) !== plan.oppKey) return null;
   const me = L.me;
   const n = plan.opponent;
-  const num = (x) => Math.round(x).toLocaleString('da-DK');
+  const num = (x) => Math.round(x).toLocaleString('en-US');
   const lines = [];
   // Levels (står på TAB); med enemyAlerts også hvem der har ult.
-  let lvl = `Level: dig ${me.level}, ${n} ${opp.level}`;
+  let lvl = `Level: you ${me.level}, ${n} ${opp.level}`;
   if (app.cfg.enemyAlerts) {
-    if (me.level >= 6 && opp.level < 6) lvl += ` - du har ult, ${n} har ikke endnu`;
-    else if (opp.level >= 6 && me.level < 6) lvl += ` - ${n} har ult, du har ikke endnu`;
+    if (me.level >= 6 && opp.level < 6) lvl += ` - you have ult, ${n} does not yet`;
+    else if (opp.level >= 6 && me.level < 6) lvl += ` - ${n} has ult, you do not yet`;
   }
   lines.push(lvl);
   const diff = me.itemGold - opp.itemGold;
-  lines.push(`Items: dig ${num(me.itemGold)} g, ${n} ${num(opp.itemGold)} g (${diff >= 0 ? '+' : ''}${num(diff)} til dig)`);
-  lines.push(`KDA: dig ${me.kills}/${me.deaths}/${me.assists}, ${n} ${opp.kills}/${opp.deaths}/${opp.assists}`);
+  lines.push(`Items: you ${num(me.itemGold)} g, ${n} ${num(opp.itemGold)} g (${diff >= 0 ? '+' : ''}${num(diff)} for you)`);
+  lines.push(`KDA: you ${me.kills}/${me.deaths}/${me.assists}, ${n} ${opp.kills}/${opp.deaths}/${opp.assists}`);
   const progress = (core, items) => core.filter((id) => items.includes(id));
   const mine = progress(plan.myCore, me.itemIds);
   const his = progress(plan.oppCore, opp.itemIds);
-  if (plan.myCore.length) lines.push(`Dit core build: ${mine.length}/${plan.myCore.length}${mine.length ? ` (${mine.map(itemName).join(', ')})` : ''}`);
-  if (plan.oppCore.length) lines.push(`${genitive(n)} typiske core: ${his.length}/${plan.oppCore.length}${his.length ? ` (${his.map(itemName).join(', ')})` : ''}`);
+  if (plan.myCore.length) lines.push(`Your core build: ${mine.length}/${plan.myCore.length}${mine.length ? ` (${mine.map(itemName).join(', ')})` : ''}`);
+  if (plan.oppCore.length) lines.push(`${genitive(n)} typical core: ${his.length}/${plan.oppCore.length}${his.length ? ` (${his.map(itemName).join(', ')})` : ''}`);
   // Items i dit eget build (ikke ejet) med et bestemt tag - som valg, ikke ordre.
   const passives = ownedPassivesOf(me.itemIds); // fx ingen Profane Hydra når du har Ravenous Hydra (begge "Cleave")
   const options = (pred) => [...new Set(plan.myPool)]
@@ -1497,12 +1497,12 @@ function planNow(plan, L) {
     .slice(0, 2).map(itemName);
   const withOptions = (text, opts, label) => text + (opts.length ? `. ${label}: ${opts.join(', ')}` : '');
   const iAmAD = me.dmg.ad >= 0.5;
-  if (iAmAD && opp.armor >= 40) lines.push(withOptions(`${n} har ${opp.armor} armor fra items`, options((it) => it.tags.includes('ArmorPenetration')), 'Armor pen i dit build'));
-  if (!iAmAD && opp.mr >= 40) lines.push(withOptions(`${n} har ${opp.mr} magic resist fra items`, options((it) => it.tags.includes('MagicPenetration')), 'Magic pen i dit build'));
+  if (iAmAD && opp.armor >= 40) lines.push(withOptions(`${n} has ${opp.armor} armor from items`, options((it) => it.tags.includes('ArmorPenetration')), 'Armor pen in your build'));
+  if (!iAmAD && opp.mr >= 40) lines.push(withOptions(`${n} has ${opp.mr} magic resist from items`, options((it) => it.tags.includes('MagicPenetration')), 'Magic pen in your build'));
   const antiheal = opp.itemIds.find((id) => dd.items[id]?.antiheal);
-  if (antiheal && (HEALERS.has(me.champ?.id) || me.healing)) lines.push(`${n} har anti-heal (${itemName(antiheal)}) - din healing er reduceret`);
-  if (opp.itemGold >= 2500 && opp.dmg.ad >= 0.7) lines.push(withOptions(`${genitive(n)} items er mest AD`, options((it) => it.tags.includes('Armor')), 'Armor i dit build'));
-  if (opp.itemGold >= 2500 && opp.dmg.ap >= 0.7) lines.push(withOptions(`${genitive(n)} items er mest AP`, options((it) => it.tags.includes('SpellBlock')), 'Magic resist i dit build'));
+  if (antiheal && (HEALERS.has(me.champ?.id) || me.healing)) lines.push(`${n} has anti-heal (${itemName(antiheal)}) - your healing is reduced`);
+  if (opp.itemGold >= 2500 && opp.dmg.ad >= 0.7) lines.push(withOptions(`${genitive(n)} items are mostly AD`, options((it) => it.tags.includes('Armor')), 'Armor in your build'));
+  if (opp.itemGold >= 2500 && opp.dmg.ap >= 0.7) lines.push(withOptions(`${genitive(n)} items are mostly AP`, options((it) => it.tags.includes('SpellBlock')), 'Magic resist in your build'));
   return lines;
 }
 
@@ -1527,7 +1527,7 @@ async function getBuild(cfg, championId, position, gameMode, mapId) {
   const mode = buildMode(gameMode, mapId);
   if (mode === 'aram') return { build: await fetchBuild(cfg.region, 'aram', championId, 'none'), position: 'ARAM' };
   if (mode === 'urf') return { build: await fetchBuild(cfg.region, 'urf', championId, 'none'), position: 'URF' };
-  if (!mode) throw new Error(`Spiltypen ${gameMode} har ingen builds hos OP.GG`);
+  if (!mode) throw new Error(`Game mode ${gameMode} has no builds on OP.GG`);
   if (position) return { build: await fetchBuild(cfg.region, 'ranked', championId, position), position };
   const probe = await fetchBuild(cfg.region, 'ranked', championId, 'MID');
   position = probe.summary?.positions?.[0]?.name || 'MID';
@@ -1539,7 +1539,7 @@ function roleStats(b) {
   const role = b.build.summary?.positions?.find((p) => p.name === b.position)?.stats;
   if (role) return { play: role.play, winRate: role.win_rate, scope: b.position };
   const all = b.build.summary?.average_stats;
-  return all ? { play: all.play, winRate: all.win_rate, scope: 'alle roller' } : null;
+  return all ? { play: all.play, winRate: all.win_rate, scope: 'all roles' } : null;
 }
 
 // OP.GG sorterer efter popularitet. 'smart' tager den højeste win rate blandt
@@ -1595,7 +1595,7 @@ function counterItems(build, enemy, used) {
       notes.push(`${why}: ${found.map(itemName).join(', ')}`);
     }
   };
-  if (enemy.healers.length) take((it) => it.antiheal, 1, `Anti-heal mod ${enemy.healers.map((c) => c.name).join(', ')}`);
+  if (enemy.healers.length) take((it) => it.antiheal, 1, `Anti-heal vs ${enemy.healers.map((c) => c.name).join(', ')}`);
   if (enemy.adHeavy) take((it) => it.tags.includes('Armor'), 2, `Armor (${pct(enemy.adShare)} AD)`);
   if (enemy.apHeavy) take((it) => it.tags.includes('SpellBlock'), 2, `Magic resist (${pct(enemy.apShare)} AP)`);
   return { picks, notes };
@@ -1607,8 +1607,8 @@ function chooseBoots(build, enemy, cfg) {
   const has = (id) => options.includes(id);
   let main = options[0];
   let note = null;
-  if (enemy?.adHeavy && has(BOOTS_ARMOR)) { main = BOOTS_ARMOR; note = 'Plated Steelcaps mod AD-tungt hold'; }
-  else if (enemy && (enemy.apHeavy || enemy.ccHeavy) && has(BOOTS_MR)) { main = BOOTS_MR; note = `Mercury's Treads mod ${enemy.apHeavy ? 'AP' : 'meget CC'}`; }
+  if (enemy?.adHeavy && has(BOOTS_ARMOR)) { main = BOOTS_ARMOR; note = 'Plated Steelcaps vs AD-heavy team'; }
+  else if (enemy && (enemy.apHeavy || enemy.ccHeavy) && has(BOOTS_MR)) { main = BOOTS_MR; note = `Mercury's Treads vs ${enemy.apHeavy ? 'AP' : 'heavy CC'}`; }
   return { boots: [main, ...options.filter((id) => id !== main).slice(0, 1)], note };
 }
 
@@ -1633,13 +1633,13 @@ function recommend(build, cfg, enemyIds, matchup, mapNumber = 11, championId = n
   const skillOrder = build.skills?.[0]?.order || [];
   const skills = { start: skillOrder.slice(0, 3), max: build.skill_masteries?.[0]?.ids || [] };
 
-  const vsName = matchup && (dd.champions[matchup.id]?.name || 'modstanderen');
-  if (matchup?.stats) notes.push(`Mod ${vsName}: ${pct(matchup.stats.winRate)} WR i ${matchup.stats.games.toLocaleString('da-DK')} kampe${matchup.stats.games < MATCHUP_MIN_GAMES ? ' (få kampe - usikkert tal)' : ''}`);
+  const vsName = matchup && (dd.champions[matchup.id]?.name || 'your opponent');
+  if (matchup?.stats) notes.push(`Vs ${vsName}: ${pct(matchup.stats.winRate)} WR in ${matchup.stats.games.toLocaleString('en-US')} games${matchup.stats.games < MATCHUP_MIN_GAMES ? ' (few games - uncertain)' : ''}`);
   const mStart = matchup?.build?.starter_items?.[0];
   const useMStart = mStart && mStart.play >= MATCHUP_MIN_GAMES;
   const start = useMStart ? mStart : rankOptions(build.starter_items, { buildChoice: 'popular' })[0];
-  if (useMStart) notes.push(`Start-items valgt til matchuppet mod ${vsName}`);
-  if (start) blocks.push(itemBlock(`Start${useMStart ? ` mod ${vsName}` : ''}${skills.max.length ? ` - max ${skills.max.join(' > ')}` : ''}`, start.ids));
+  if (useMStart) notes.push(`Starting items picked for the matchup vs ${vsName}`);
+  if (start) blocks.push(itemBlock(`Start${useMStart ? ` vs ${vsName}` : ''}${skills.max.length ? ` - max ${skills.max.join(' > ')}` : ''}`, start.ids));
 
   const cores = rankOptions(build.core_items, cfg);
   const core = cores[0];
@@ -1650,7 +1650,7 @@ function recommend(build, cfg, enemyIds, matchup, mapNumber = 11, championId = n
   // Core i kampe mod din lane-modstander (samme valg-regel), når der er nok kampe og den er en anden.
   const mCore = rankOptions(matchup?.build?.core_items, cfg).find((c) => c.play >= MATCHUP_MIN_GAMES);
   if (mCore && (!core || mCore.ids.join() !== core.ids.join())) {
-    blocks.push(itemBlock(`Core mod ${vsName} (${pct(mCore.win / mCore.play)} WR i ${mCore.play.toLocaleString('da-DK')} kampe)`, mCore.ids));
+    blocks.push(itemBlock(`Core vs ${vsName} (${pct(mCore.win / mCore.play)} WR in ${mCore.play.toLocaleString('en-US')} games)`, mCore.ids));
     addUsed(mCore.ids);
   }
 
@@ -1661,21 +1661,21 @@ function recommend(build, cfg, enemyIds, matchup, mapNumber = 11, championId = n
   if (enemy) {
     const counter = counterItems(build, enemy, used);
     if (counter.picks.length) {
-      blocks.push(itemBlock('Mod deres hold', counter.picks));
+      blocks.push(itemBlock('Vs the enemy team', counter.picks));
       addUsed(counter.picks);
       notes.push(...counter.notes);
     }
   }
-  if (boots.length) blocks.push(itemBlock('Støvler', boots));
+  if (boots.length) blocks.push(itemBlock('Boots', boots));
 
   const alt = [];
   for (const c of cores.slice(1, 4)) for (const id of c.ids) if (!used.has(id) && !alt.includes(id)) alt.push(id);
   if (alt.length) blocks.push(itemBlock('Alternative core', alt));
   addUsed(alt);
   const late = (build.last_items || []).map((x) => x.ids[0]).filter((id) => !used.has(id) && isCompleted(dd.items[id])).slice(0, 8);
-  if (late.length) blocks.push(itemBlock('Situationelle items', late));
+  if (late.length) blocks.push(itemBlock('Situational items', late));
   // Control Ward kan ikke købes i ARAM (map 12).
-  blocks.push(itemBlock('Forbrug', [2003, 2055].filter((id) => dd.items[id]?.maps[mapNumber] !== false)));
+  blocks.push(itemBlock('Consumables', [2003, 2055].filter((id) => dd.items[id]?.maps[mapNumber] !== false)));
 
   const pagesOf = runePagesOf;
   let runeOptions = rankOptions(pagesOf(build), cfg).slice(0, 3);
@@ -1709,15 +1709,15 @@ function validRunePage(p) {
   const tree = (id) => (dd.trees || []).find((t) => t.id === n(id));
   const primary = tree(p?.primary_page_id);
   const secondary = tree(p?.secondary_page_id);
-  if (!primary || !secondary) throw new Error('ukendt rune-gren');
-  if (primary === secondary) throw new Error('de to grene skal være forskellige');
+  if (!primary || !secondary) throw new Error('unknown rune tree');
+  if (primary === secondary) throw new Error('the two trees must be different');
   const pr = (p.primary_rune_ids || []).map(n);
-  if (pr.length !== 4 || pr.some((id, i) => !primary.slots[i]?.includes(id))) throw new Error(`vælg én rune i hver række i ${primary.name}`);
+  if (pr.length !== 4 || pr.some((id, i) => !primary.slots[i]?.includes(id))) throw new Error(`pick one rune in each row of ${primary.name}`);
   const row = (id) => secondary.slots.findIndex((s, i) => i > 0 && s.includes(id));
   const sr = (p.secondary_rune_ids || []).map(n).sort((a, b) => row(a) - row(b));
-  if (sr.length !== 2 || sr.some((id) => row(id) < 1) || row(sr[0]) === row(sr[1])) throw new Error(`vælg 2 runer fra forskellige rækker i ${secondary.name}`);
+  if (sr.length !== 2 || sr.some((id) => row(id) < 1) || row(sr[0]) === row(sr[1])) throw new Error(`pick 2 runes from different rows of ${secondary.name}`);
   const sh = (p.stat_mod_ids || []).map(n);
-  if (sh.length !== 3 || sh.some((id, i) => !SHARD_ROWS[i].includes(id))) throw new Error('vælg én shard i hver række');
+  if (sh.length !== 3 || sh.some((id, i) => !SHARD_ROWS[i].includes(id))) throw new Error('pick one shard in each row');
   return { primary_page_id: primary.id, primary_rune_ids: pr, secondary_page_id: secondary.id, secondary_rune_ids: sr, stat_mod_ids: sh };
 }
 
@@ -1736,7 +1736,7 @@ function myRunePage(championId) {
   } catch (e) {
     if (!myRunesWarned.has(String(championId))) {
       myRunesWarned.add(String(championId));
-      log(`Din rune-side til ${dd.champions[championId]?.name || championId} passer ikke til denne patch (${e.message}) - bruger OP.GG's. Ret den under "Mine runer".`);
+      log(`Your rune page for ${dd.champions[championId]?.name || championId} doesn't fit this patch (${e.message}) - using OP.GG's. Fix it under "My runes".`);
     }
     return null;
   }
@@ -1746,11 +1746,11 @@ function saveMyRunes(championId, page) {
   const all = { ...(app.cfg.myRunes || {}) };
   if (page) all[String(championId)] = page;
   else delete all[String(championId)];
-  if (!saveConfigValue('myRunes', all)) throw new Error('Kunne ikke gemme i config.json (se loggen)');
+  if (!saveConfigValue('myRunes', all)) throw new Error('Could not save to config.json (see the log)');
   app.cfg = { ...app.cfg, myRunes: all };
   myRunesWarned.delete(String(championId));
-  log(page ? `Din rune-side til ${dd.champions[championId]?.name || championId} er gemt - den sættes automatisk fremover.`
-    : `Din rune-side til ${dd.champions[championId]?.name || championId} er slettet - bruger OP.GG's igen.`);
+  log(page ? `Your rune page for ${dd.champions[championId]?.name || championId} is saved - it will be set automatically from now on.`
+    : `Your rune page for ${dd.champions[championId]?.name || championId} is deleted - using OP.GG's again.`);
 }
 
 // Gemt/slettet side til den champion du står med i champion select: sæt den med det samme.
@@ -1805,7 +1805,7 @@ const CARRY_WEIGHT = { Marksman: 3, Mage: 2.5, Assassin: 2.5, Fighter: 2, Tank: 
 const CLASS_DA = { Marksman: 'marksman', Mage: 'mage', Assassin: 'assassin', Fighter: 'fighter', Tank: 'tank', Support: 'support' };
 const WINCON_CURVE = 0.03; // 3 procentpoint fra <25 min til 40+ min = tydeligt tidlig/sen champion
 const TEAM_CURVE_DIFF = 0.01; // holdenes gennemsnit skal være mindst 1 procentpoint fra hinanden
-const pp = (x) => `${x > 0 ? '+' : ''}${(x * 100).toFixed(1).replace('.', ',')} procentpoint`;
+const pp = (x) => `${x > 0 ? '+' : ''}${(x * 100).toFixed(1)} percentage points`;
 
 // Win rate i 40+ min-kampe minus win rate i kampe under 25 min (null uden data).
 function curveOf(build) {
@@ -1857,7 +1857,7 @@ async function winconEntry(cfg, id, position) {
 function winconReasons(e) {
   const out = [];
   if (e.cls) out.push(`${CLASS_DA[e.cls] || e.cls}${e.position ? ` (${e.position})` : ''}`);
-  if (e.curve != null) out.push(`win rate ${pp(e.curve)} fra kampe under 25 min til 40+ min (OP.GG)`);
+  if (e.curve != null) out.push(`win rate ${pp(e.curve)} from games under 25 min to 40+ min (OP.GG)`);
   return out;
 }
 
@@ -1889,11 +1889,11 @@ function updateWincons(allies, enemies, myId) {
       if (app.winconKey !== key) return;
       // Samme wincons som før (fx kun rollerne blev kendt i kampen): ingen ny log-linje.
       const names = `${w.ally.wincon?.name}|${w.enemy.wincon?.name}`;
-      if (names !== app.wincons?.names) log(`Wincons: jeres ${w.ally.wincon?.name || '?'}, deres ${w.enemy.wincon?.name || '?'}.`);
+      if (names !== app.wincons?.names) log(`Wincons: yours ${w.ally.wincon?.name || '?'}, theirs ${w.enemy.wincon?.name || '?'}.`);
       app.wincons = { ...w, names };
       broadcast();
     })
-    .catch((e) => log(`Wincon-analysen fejlede: ${e.message}`));
+    .catch((e) => log(`Wincon analysis failed: ${e.message}`));
 }
 
 function winconsFromSession(session) {
@@ -1925,7 +1925,7 @@ function winconStatus(p, team, gameTime = Infinity) {
   return { state, ratio: Math.round(ratio * 100) / 100, kda: `${p.kills}/${p.deaths}/${p.assists}` };
 }
 
-const WINCON_STATE = { fed: 'FED', ahead: 'Foran', even: 'Jævn', behind: 'Bagud' };
+const WINCON_STATE = { fed: 'FED', ahead: 'Ahead', even: 'Even', behind: 'Behind' };
 
 function winconLive(L, W) {
   if (!L || !W) return null;
@@ -1949,25 +1949,25 @@ function winconAdvice(W, live) {
   const aw = W.ally.wincon;
   if (ew) {
     const st = live?.enemy?.state;
-    if (st === 'fed') lines.push(`${ew.name} er fed: kæmp ikke uden at have flere med, og fokusér ${ew.name} i teamfights.`);
-    else if (st === 'ahead') lines.push(`${ew.name} er ved at komme foran: giv ikke flere kills - spil sikkert i den side af kortet.`);
-    else lines.push(`${ew.name} må ikke blive fed: ingen 1-mod-1 du ikke er sikker på at vinde, og ward hvor ${ew.name} går.`);
-    if (ew.timing === 'late') lines.push(`${ew.name} bliver stærkere med tiden: tag drager, grubs og tårne tidligt, og afslut før 30-35 min hvis I kan.`);
-    if (ew.timing === 'early') lines.push(`${ew.name} er stærkest tidligt: overlev de første 15 min, så falder truslen.`);
+    if (st === 'fed') lines.push(`${ew.name} is fed: don't fight without backup, and focus ${ew.name} in teamfights.`);
+    else if (st === 'ahead') lines.push(`${ew.name} is getting ahead: give no more kills - play safe on that side of the map.`);
+    else lines.push(`Don't let ${ew.name} get fed: no 1v1s you're not sure to win, and ward where ${ew.name} goes.`);
+    if (ew.timing === 'late') lines.push(`${ew.name} scales with time: take Drakes, Grubs and turrets early, and end before 30-35 min if you can.`);
+    if (ew.timing === 'early') lines.push(`${ew.name} is strongest early: survive the first 15 min and the threat drops.`);
   }
-  if (W.enemy.early) lines.push(`${W.enemy.early.name} er farligst tidligt (snowballer) - giv ingen tidlige kills.`);
-  if (live?.enemyNew) lines.push(`${live.enemyNew.name} (${live.enemyNew.kda}) bærer dem nu - behandl ${live.enemyNew.name} som deres wincon.`);
+  if (W.enemy.early) lines.push(`${W.enemy.early.name} is most dangerous early (snowballer) - give no early kills.`);
+  if (live?.enemyNew) lines.push(`${live.enemyNew.name} (${live.enemyNew.kda}) is carrying them now - treat ${live.enemyNew.name} as their wincon.`);
   if (aw) {
-    if (aw.id === W.myId) lines.push('Du er jeres wincon: dine dødsfald koster mest - farm sikkert og vær med i de store kampe.');
-    else if (live?.ally?.state === 'behind') lines.push(`Jeres wincon ${aw.name} er bagud: hjælp ${aw.name} med farm og vision, eller find en anden der kan bære.`);
-    else lines.push(`Spil omkring ${aw.name}: vær klar når ${aw.name} kæmper, og giv ${aw.name} plads til at farme.`);
+    if (aw.id === W.myId) lines.push("You are your team's wincon: your deaths cost the most - farm safely and join the big fights.");
+    else if (live?.ally?.state === 'behind') lines.push(`Your wincon ${aw.name} is behind: help ${aw.name} with farm and vision, or find someone else who can carry.`);
+    else lines.push(`Play around ${aw.name}: be ready when ${aw.name} fights, and give ${aw.name} room to farm.`);
   }
-  if (live?.allyNew && live.allyNew.id !== W.myId) lines.push(`${live.allyNew.name} (${live.allyNew.kda}) er jeres stærkeste lige nu - spil omkring ${live.allyNew.name}.`);
+  if (live?.allyNew && live.allyNew.id !== W.myId) lines.push(`${live.allyNew.name} (${live.allyNew.kda}) is your strongest right now - play around ${live.allyNew.name}.`);
   const a = W.ally.avgCurve;
   const e = W.enemy.avgCurve;
   if (a != null && e != null) {
-    if (a - e >= TEAM_CURVE_DIFF) lines.push(`Jeres hold skalerer bedre (gennemsnit ${pp(a)} mod ${pp(e)}): spil sikkert tidligt - kampen bliver lettere jo længere den varer.`);
-    else if (e - a >= TEAM_CURVE_DIFF) lines.push(`Deres hold skalerer bedre (gennemsnit ${pp(e)} mod ${pp(a)}): pres tidligt - objectives og tårne før 25 min.`);
+    if (a - e >= TEAM_CURVE_DIFF) lines.push(`Your team scales better (average ${pp(a)} vs ${pp(e)}): play safe early - the game gets easier the longer it goes.`);
+    else if (e - a >= TEAM_CURVE_DIFF) lines.push(`Their team scales better (average ${pp(e)} vs ${pp(a)}): push early - objectives and turrets before 25 min.`);
   }
   return lines;
 }
@@ -2006,24 +2006,24 @@ function jgPlan(W) {
   const duel = ej ? vs(me, ej) : null;
   const play = lanes.filter((l) => l.verdict === 'win').sort((a, b) => b.wr - a.wr);
   const avoid = lanes.filter((l) => l.verdict === 'lose').sort((a, b) => a.wr - b.wr);
-  const pairs = (l) => l.pairs.map((x) => `${x.ally} mod ${x.enemy}${x.wr != null ? ` ${pct0(x.wr)}` : ''}`).join(', ');
+  const pairs = (l) => l.pairs.map((x) => `${x.ally} vs ${x.enemy}${x.wr != null ? ` ${pct0(x.wr)}` : ''}`).join(', ');
   const lines = [];
-  if (play.length) lines.push(`Spil for ${play.map((l) => l.lane.toLowerCase()).join(' og ')} (${play.map(pairs).join('; ')}): de lanes vinder oftest matchuppet - læg dine første ganks og din cover dér.`);
-  else if (lanes.some((l) => l.wr != null)) lines.push('Ingen lane vinder tydeligt matchuppet: farm din clear færdig, og spil for den lane der står bedst efter de første minutter.');
-  for (const l of avoid) lines.push(`${l.lane} taber oftest matchuppet (${pairs(l)}): brug ikke dine tidlige ganks her - er lanen bagud, så clear den side i stedet.`);
+  if (play.length) lines.push(`Play for ${play.map((l) => l.lane.toLowerCase()).join(' and ')} (${play.map(pairs).join('; ')}): those lanes usually win the matchup - put your first ganks and cover there.`);
+  else if (lanes.some((l) => l.wr != null)) lines.push('No lane clearly wins its matchup: finish your clear, and play for the lane that looks best after the first minutes.');
+  for (const l of avoid) lines.push(`${l.lane} usually loses the matchup (${pairs(l)}): don't spend your early ganks here - if the lane is behind, clear that side instead.`);
   if (ej && duel) {
-    if (duel.wr >= JG_WIN) lines.push(`Du vinder oftest mod ${ej.name} (${pct0(duel.wr)} i ${gnum(duel.games)} kampe): invadér hans side, når han viser sig i den anden.`);
-    else if (duel.wr <= JG_LOSE) lines.push(`${ej.name} vinder oftest mod dig (${pct0(duel.wr)} for dig i ${gnum(duel.games)} kampe): undgå 1 mod 1 og Scuttle-kampe uden din laner, og start i modsatte side af ham.`);
+    if (duel.wr >= JG_WIN) lines.push(`You usually beat ${ej.name} (${pct0(duel.wr)} in ${gnum(duel.games)} games): invade their side when they show on the other.`);
+    else if (duel.wr <= JG_LOSE) lines.push(`${ej.name} usually beats you (${pct0(duel.wr)} for you in ${gnum(duel.games)} games): avoid 1v1s and Scuttle fights without your laner, and start on the opposite side.`);
   }
-  if (ej?.timing === 'early') lines.push(`${ej.name} er stærkest tidligt (win rate falder i lange kampe): pas på invades de første 10 min - tag hellere camps i den anden side end at kæmpe om dem.`);
-  else if (ej?.timing === 'late') lines.push(`${ej.name} bliver stærkere med tiden: pres ham tidligt - tag hans camps og Scuttle, når han viser sig i den anden side.`);
+  if (ej?.timing === 'early') lines.push(`${ej.name} is strongest early (win rate drops in long games): watch for invades the first 10 min - take camps on the other side rather than fight for them.`);
+  else if (ej?.timing === 'late') lines.push(`${ej.name} scales with time: pressure them early - take their camps and Scuttle when they show on the other side.`);
   if (!lines.length) return null;
   return {
     lanes: lanes.map((l) => ({ lane: l.lane, verdict: l.verdict, wr: l.wr, pairs: l.pairs })),
     enemyJg: ej ? { name: ej.name, icon: ej.icon, timing: ej.timing } : null,
     duel, play: play.map((l) => l.lane), avoid: avoid.map((l) => l.lane), lines,
     sources: [
-      { name: 'Matchup-tal: OP.GG (din laners win rate mod sin modstander)', url: 'https://op.gg/lol' },
+      { name: "Matchup stats: OP.GG (your laner's win rate vs their opponent)", url: 'https://op.gg/lol' },
       { name: SRC.jgMyths.name, url: SRC.jgMyths.url },
       { name: SRC.exyuGank.name, url: SRC.exyuGank.url },
     ],
@@ -2065,9 +2065,9 @@ function objectiveTimers(events, gameTime, score) {
   const soul = score && (score.ORDER?.dragons >= 4 || score.CHAOS?.dragons >= 4);
   if (!soul) {
     const ld = last('DragonKill');
-    out.push({ key: 'dragon', name: 'Drage', side: 'bot', at: ld ? ld.EventTime + OBJ_TIMES.DRAGON_RESPAWN : OBJ_TIMES.DRAGON_FIRST, gone: Infinity });
+    out.push({ key: 'dragon', name: 'Dragon', side: 'bot', at: ld ? ld.EventTime + OBJ_TIMES.DRAGON_RESPAWN : OBJ_TIMES.DRAGON_FIRST, gone: Infinity });
   }
-  if (gameTime < OBJ_TIMES.GRUBS) out.push({ key: 'grubs', name: 'Voidgrubs', side: 'top', at: OBJ_TIMES.GRUBS, gone: OBJ_TIMES.GRUBS });
+  if (gameTime < OBJ_TIMES.GRUBS) out.push({ key: 'grubs', name: 'Void Grubs', side: 'top', at: OBJ_TIMES.GRUBS, gone: OBJ_TIMES.GRUBS });
   if (!last('HeraldKill')) out.push({ key: 'herald', name: 'Rift Herald', side: 'top', at: OBJ_TIMES.HERALD, gone: OBJ_TIMES.HERALD_GONE });
   const lb = last('BaronKill');
   out.push({ key: 'baron', name: 'Baron', side: 'top', at: lb ? lb.EventTime + OBJ_TIMES.BARON_RESPAWN : OBJ_TIMES.BARON_FIRST, gone: Infinity });
@@ -2091,22 +2091,22 @@ function leadAdvice(L, objs) {
   const jungle = L.me.position === 'JUNGLE';
   const why = bal.why.slice(0, 2).join(', ');
   let text;
-  if (next) text = `${next.up ? `${next.name} er oppe` : `${next.name} om ${mmss(next.in)}`}: ${jungle ? (next.up ? 'tag den, mens du er foran' : 'clear dine camps mod den og vær der, når den spawner') : `skub din wave og gå til ${next.name.toLowerCase() === 'drage' ? 'dragen' : next.name}`}.`;
-  else if (jungle) text = 'Tag fjendens camps eller gank den lane, der er foran - en føring skal blive til objectives.';
-  else text = 'Pres tårnet, eller skub og hjælp en anden lane - en føring skal blive til tårne og drager.';
-  return { text: `Du er foran ${name} (${why}). ${text}`, short: next ? `Du er foran - gå til ${next.name.toLowerCase() === 'drage' ? 'dragen' : next.name}` : 'Du er foran - pres tårnet eller hjælp en anden lane' };
+  if (next) text = `${next.up ? `${next.name} is up` : `${next.name} in ${mmss(next.in)}`}: ${jungle ? (next.up ? 'take it while you are ahead' : 'clear your camps toward it and be there when it spawns') : `push your wave and go to ${next.name}`}.`;
+  else if (jungle) text = 'Take enemy camps or gank the lane that is ahead - a lead must turn into objectives.';
+  else text = 'Pressure the turret, or push and help another lane - a lead must turn into turrets and Drakes.';
+  return { text: `You're ahead of ${name} (${why}). ${text}`, short: next ? `You're ahead - go to ${next.name}` : "You're ahead - pressure the turret or help another lane" };
 }
 
 function objectiveView(L) {
   if (!app.cfg.objectiveCoach || !L?.objectives) return null;
   const list = L.objectives.slice(0, 3).map((o) => ({ key: o.key, name: o.name, side: o.side, in: o.in, up: o.up,
-    text: o.up ? 'oppe nu' : `om ${mmss(o.in)}`, soon: !o.up && o.in <= OBJ_PREP_SEC }));
+    text: o.up ? 'up now' : `in ${mmss(o.in)}`, soon: !o.up && o.in <= OBJ_PREP_SEC }));
   const lines = [];
   const next = nextObjective(L.objectives, OBJ_PREP_SEC);
   if (next) {
     const respawn = L.me.isDead ? L.me.respawn : 0;
-    if (respawn && !next.up && respawn > next.in) lines.push(`Du er død, når ${next.name.toLowerCase() === 'drage' ? 'dragen' : next.name} spawner (${Math.round(respawn)} sek.) - ping holdet væk fra kampen.`);
-    else if (!next.up) lines.push(`${next.name} om ${mmss(next.in)}: køb nu, skub din wave og vær ved pitten i god tid. Dø ikke lige før.`);
+    if (respawn && !next.up && respawn > next.in) lines.push(`You'll be dead when ${next.name} spawns (${Math.round(respawn)} sec) - ping your team away from the fight.`);
+    else if (!next.up) lines.push(`${next.name} in ${mmss(next.in)}: buy now, push your wave and be at the pit early. Don't die right before.`);
   }
   const lead = leadAdvice(L, L.objectives);
   if (lead) lines.push(lead.text);
@@ -2120,12 +2120,12 @@ function announceObjectives(L, say) {
   for (const o of L.objectives) {
     if (o.up) continue;
     const id = `${o.key}@${o.at}`;
-    const the = o.name.toLowerCase() === 'drage' ? 'Dragen' : o.name;
+    const the = o.name.toLowerCase() === 'dragon' ? 'The Dragon' : o.name;
     if (o.in <= OBJ_PREP_SEC && o.in > OBJ_PREP_SEC - 20 && !done.has(`${id}:prep`)) {
-      if (say('objective', `${o.name} om halvandet minut - køb nu og vær klar`)) done.add(`${id}:prep`);
+      if (say('objective', `${o.name} in a minute and a half - buy now and get ready`)) done.add(`${id}:prep`);
     }
     if (L.me.isDead && o.in <= OBJ_DEAD_SEC && o.in > 0 && L.me.respawn > o.in && !done.has(`${id}:dead`)) {
-      if (say('objective-dead', `${the} spawner før du er i live - ping holdet væk`)) done.add(`${id}:dead`);
+      if (say('objective-dead', `${the} spawns before you're alive - ping your team away`)) done.add(`${id}:dead`);
     }
   }
 }
@@ -2161,9 +2161,9 @@ function winconLesson(w) {
   const e = w.enemy;
   const by = new Map();
   for (const k of e.kills) by.set(k.victim, (by.get(k.victim) || 0) + 1);
-  const who = [...by].sort((a, b) => b[1] - a[1]).map(([v, n]) => `${v} ${n}`).join(', ');
-  return `Deres wincon ${e.name}: ${e.end ? `${e.end.kda} ved slut` : ''}${e.peak ? `, højst ${WINCON_STATE[e.peak]}` : ''}` +
-    (e.kills.length ? ` - ${e.kills.length} kills på jer (${who})` : ' - ingen kills på jer');
+  const who = [...by].sort((a, b) => b[1] - a[1]).map(([v, n]) => `${v === 'dig' ? 'you' : v} ${n}`).join(', ');
+  return `Their wincon ${e.name}: ${e.end ? `${e.end.kda} at the end` : ''}${e.peak ? `, peak ${WINCON_STATE[e.peak]}` : ''}` +
+    (e.kills.length ? ` - ${e.kills.length} kills on your team (${who})` : ' - no kills on your team');
 }
 
 // På tværs af kampe: vinder du oftere, når deres wincon blev holdt nede? Kun tal, fra 6 kampe med data.
@@ -2175,11 +2175,11 @@ function winconStats(games) {
   const held = list.filter((g) => !['fed', 'ahead'].includes(g.wincon.enemy.peak));
   const wins = (xs) => xs.filter((g) => g.result === 'Sejr').length;
   const lines = [];
-  if (fed.length) lines.push(`Når deres wincon kom foran eller blev fed: ${wins(fed)} sejre af ${fed.length} kampe.`);
-  if (held.length) lines.push(`Når deres wincon blev holdt nede: ${wins(held)} sejre af ${held.length} kampe.`);
+  if (fed.length) lines.push(`When their wincon got ahead or fed: ${wins(fed)} wins of ${fed.length} games.`);
+  if (held.length) lines.push(`When their wincon was kept down: ${wins(held)} wins of ${held.length} games.`);
   const mine = list.flatMap((g) => g.wincon.enemy.kills).filter((k) => k.victim === 'dig').length;
   const all = list.flatMap((g) => g.wincon.enemy.kills).length;
-  if (all) lines.push(`Af deres wincons ${all} kills på jer var ${mine} på dig.`);
+  if (all) lines.push(`Of their wincon's ${all} kills on your team, ${mine} were on you.`);
   return { games: list.length, minGames: WINCON_MIN_GAMES, lines };
 }
 
@@ -2203,7 +2203,7 @@ function draftEstimate(ally, enemy, myId, myPosition, games = srGames()) {
     for (const m of list) {
       if (m.winRate == null || !m.games) continue;
       const v = sign * shrinkBy(logit(clampP(m.winRate)), m.games, EST.CHAMP_K);
-      parts.push({ kind: 'champ', side, label: `${side === 'ally' ? 'Jeres' : 'Deres'} ${m.name}${m.position ? ` (${m.position})` : ''}`, v, detail: `${pct(m.winRate)} WR i ${m.games.toLocaleString('da-DK')} kampe` });
+      parts.push({ kind: 'champ', side, label: `${side === 'ally' ? 'Your' : 'Their'} ${m.name}${m.position ? ` (${m.position})` : ''}`, v, detail: `${pct(m.winRate)} WR in ${m.games.toLocaleString('en-US')} games` });
     }
   }
   for (const pos of POSITIONS) {
@@ -2214,7 +2214,7 @@ function draftEstimate(ally, enemy, myId, myPosition, games = srGames()) {
     if (!c?.play) continue;
     const m = c.win / c.play;
     const resid = logit(clampP(m)) - (logit(clampP(a.winRate)) - logit(clampP(e.winRate)));
-    parts.push({ kind: 'lane', side: 'lane', label: `${pos}: jeres ${a.name} mod deres ${e.name}`, v: shrinkBy(resid, c.play, EST.MATCHUP_K), detail: `${pct(m)} WR i ${c.play.toLocaleString('da-DK')} kampe` });
+    parts.push({ kind: 'lane', side: 'lane', label: `${pos}: your ${a.name} vs their ${e.name}`, v: shrinkBy(resid, c.play, EST.MATCHUP_K), detail: `${pct(m)} WR in ${c.play.toLocaleString('en-US')} games` });
   }
   const mine = myId && ally.find((m) => m.id === String(myId));
   if (mine?.winRate != null) {
@@ -2222,7 +2222,7 @@ function draftEstimate(ally, enemy, myId, myPosition, games = srGames()) {
     if (own.length >= EST.OWN_MIN) {
       const w = own.filter((g) => g.result === 'Sejr').length;
       const v = shrinkBy(logit(clampP(w / own.length)) - logit(clampP(mine.winRate)), own.length, EST.PLAYER_K);
-      parts.push({ kind: 'me', side: 'ally', label: `Dig på ${mine.name}`, v, detail: `${w} sejre af ${own.length} kampe (dine kampe)` });
+      parts.push({ kind: 'me', side: 'ally', label: `You on ${mine.name}`, v, detail: `${w} wins of ${own.length} games (your games)` });
     }
   }
   const total = parts.reduce((s, x) => s + x.v, 0);
@@ -2249,7 +2249,7 @@ function ensurePlayerEstimate(L) {
       entry.status = 'ok';
       if (c?.play && base != null) {
         const v = (entry.side === 'ally' ? 1 : -1) * shrinkBy(logit(clampP(c.win / c.play)) - logit(clampP(base)), c.play, EST.PLAYER_K);
-        entry.part = { kind: 'player', side: entry.side, label: `${entry.side === 'ally' ? 'Jeres' : 'Deres'} ${entry.name}-spiller`, v, detail: `${c.win} sejre af ${c.play} ranked-kampe på ${entry.name} denne sæson (OP.GG)` };
+        entry.part = { kind: 'player', side: entry.side, label: `${entry.side === 'ally' ? 'Your' : 'Their'} ${entry.name} player`, v, detail: `${c.win} wins of ${c.play} ranked games on ${entry.name} this season (OP.GG)` };
       }
       if (app.game === g) broadcast();
     })().catch(() => { entry.status = 'none'; });
@@ -2277,15 +2277,15 @@ function estimateCalibration(games = srGames()) {
   const brier = list.reduce((s, g) => s + (p(g) - won(g)) ** 2, 0) / n;
   const bucket = (label, f) => {
     const b = list.filter(f);
-    if (b.length) out.lines.push(`${label}: ${b.filter((g) => won(g)).length} sejre af ${b.length} (estimat i snit ${pct(b.reduce((s, g) => s + p(g), 0) / b.length)})`);
+    if (b.length) out.lines.push(`${label}: ${b.filter((g) => won(g)).length} wins of ${b.length} (average estimate ${pct(b.reduce((s, g) => s + p(g), 0) / b.length)})`);
   };
-  bucket('Favorit (over 52 %)', (g) => p(g) > 0.52);
-  bucket('Jævnt (48-52 %)', (g) => p(g) >= 0.48 && p(g) <= 0.52);
-  bucket('Underdog (under 48 %)', (g) => p(g) < 0.48);
+  bucket('Favorite (over 52%)', (g) => p(g) > 0.52);
+  bucket('Even (48-52%)', (g) => p(g) >= 0.48 && p(g) <= 0.52);
+  bucket('Underdog (under 48%)', (g) => p(g) < 0.48);
   out.brier = Math.round(brier * 1000) / 1000;
-  out.lines.push(`Brier-score ${String(out.brier).replace('.', ',')} (lavere er bedre; at sige 50 % hver gang giver 0,25).`);
-  if (n >= EST.CALIB_TRUST) out.verdict = brier < 0.25 ? 'Estimatet har ramt bedre end 50/50 i dine kampe.' : 'Estimatet har IKKE ramt bedre end at sige 50/50 i dine kampe - brug det ikke.';
-  else out.verdict = `For få kampe til en dom endnu (${n} af ${EST.CALIB_TRUST}).`;
+  out.lines.push(`Brier score ${String(out.brier)} (lower is better; saying 50% every time gives 0.25).`);
+  if (n >= EST.CALIB_TRUST) out.verdict = brier < 0.25 ? 'The estimate has beaten 50/50 in your games.' : 'The estimate has NOT beaten saying 50/50 in your games - do not use it.';
+  else out.verdict = `Too few games for a verdict yet (${n} of ${EST.CALIB_TRUST}).`;
   return out;
 }
 
@@ -2328,7 +2328,7 @@ async function applyRunes(client, rune, title) {
     // Erstat helst en side du ikke bruger lige nu.
     const victim = editable.filter((p) => !p.current).pop() || editable.find((p) => p.current);
     if (!victim) throw e;
-    log(`  Alle rune-sider er fulde - erstatter siden "${victim.name}" (sker kun første gang).`);
+    log(`  All rune pages are full - replacing the page "${victim.name}" (only happens the first time).`);
     await lcu(client, 'DELETE', `/lol-perks/v1/pages/${victim.id}`);
     try {
       await lcu(client, 'POST', '/lol-perks/v1/pages', page);
@@ -2337,7 +2337,7 @@ async function applyRunes(client, rune, title) {
       const { name, primaryStyleId, subStyleId, selectedPerkIds } = victim;
       const restored = await lcu(client, 'POST', '/lol-perks/v1/pages', { name, primaryStyleId, subStyleId, selectedPerkIds, current: Boolean(victim.current) })
         .then(() => true, () => false);
-      throw new Error(`Auto-siden kunne ikke oprettes (${e2.message}). Din side "${victim.name}" ${restored ? 'er lagt tilbage' : 'kunne ikke lægges tilbage'}.`);
+      throw new Error(`The auto page could not be created (${e2.message}). Your page "${victim.name}" ${restored ? 'was restored' : 'could not be restored'}.`);
     }
   }
 }
@@ -2401,7 +2401,7 @@ function bansAgainst(champId, build, unavailable, name) {
     .filter((x) => x.wr < 0.5)
     .sort((a, b) => a.wr - b.wr)
     .slice(0, 3)
-    .map((x) => ({ id: x.id, reason: `${name(champId)} vinder kun ${pct(x.wr)} mod ${name(x.id)} (${x.games.toLocaleString('da-DK')} kampe)` }));
+    .map((x) => ({ id: x.id, reason: `${name(champId)} only wins ${pct(x.wr)} vs ${name(x.id)} (${x.games.toLocaleString('en-US')} games)` }));
 }
 
 async function analyzeDraft(cfg, position, enemyIds, unavailable, myChamp) {
@@ -2414,7 +2414,7 @@ async function analyzeDraft(cfg, position, enemyIds, unavailable, myChamp) {
   let champBans = [];
   if (myChamp > 0) {
     const own = builds.find((x) => x.id === myChamp)?.b
-      || await fetchBuild(cfg.region, 'ranked', myChamp, position).catch((e) => { log(`  Ban-forslag til ${name(myChamp)}: ${e.message}`); return null; });
+      || await fetchBuild(cfg.region, 'ranked', myChamp, position).catch((e) => { log(`  Ban suggestions for ${name(myChamp)}: ${e.message}`); return null; });
     champBans = bansAgainst(myChamp, own, unavailable, name);
     if (champBans.length) bansFor = myChamp;
   }
@@ -2435,7 +2435,7 @@ async function analyzeDraft(cfg, position, enemyIds, unavailable, myChamp) {
     .filter((x) => x.score > 0)
     .sort((a, b) => b.score - a.score)
     .slice(0, 3)
-    .map((x) => ({ id: x.id, reason: `Dine ${x.hits.length > 1 ? `${x.hits.length} champions` : name(x.hits[0].id)} vinder ${pct(x.wr)} mod ${name(x.id)}` }));
+    .map((x) => ({ id: x.id, reason: `Your ${x.hits.length > 1 ? `${x.hits.length} champions` : name(x.hits[0].id)} win${x.hits.length > 1 ? '' : 's'} ${pct(x.wr)} vs ${name(x.id)}` }));
 
   // Counterpicks når lane-modstanderen er kendt: din pulje sorteret efter win rate mod den + generelle counters.
   const opponent = await laneOpponent(cfg, position, enemyIds);
@@ -2492,7 +2492,7 @@ function updateDraft(session, me) {
       broadcast();
     })
     .catch((e) => {
-      log(`Draft-hjælp fejlede: ${e.message}`);
+      log(`Draft help failed: ${e.message}`);
       if (app.draftKey === key) { app.draftStatus = 'error'; broadcast(); }
     });
 }
@@ -2541,7 +2541,7 @@ function trackGame(data, L) {
     try { trackWincon(g, L, e); } catch {}
     if (e.VictimName !== L.me.key && e.VictimName !== L.me.name) continue;
     const killer = L.enemies.find((p) => e.KillerName && (p.key === e.KillerName || p.name === e.KillerName));
-    const what = killer ? killer.champ?.name || killer.name : /turret/i.test(e.KillerName || '') ? 'tårn' : /minion/i.test(e.KillerName || '') ? 'minions' : 'andet';
+    const what = killer ? killer.champ?.name || killer.name : /turret/i.test(e.KillerName || '') ? 'turret' : /minion/i.test(e.KillerName || '') ? 'minions' : 'other';
     const death = { t: e.EventTime, at: Date.now(), killer: what, helpers: (e.Assisters || []).length, context: killer ? duelContext(L.me, killer) : null };
     g.deaths.push(death);
     obsClipDeath(g, death); // gør intet med obsClips slået fra
@@ -2614,38 +2614,38 @@ const firstItemTime = (game) => (game.buys || []).find((b) => !isBoots(dd.items[
 function lessonsFor(s, prev) {
   const out = [];
   const avg = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
-  const dec = (x) => String(Math.round(x * 10) / 10).replace('.', ',');
+  const dec = (x) => String(Math.round(x * 10) / 10);
   if (prev.length >= 3) {
     const cs = avg(prev.map((x) => x.csPerMin || 0));
-    out.push(`CS/min ${dec(s.csPerMin)} - dit snit med ${s.champion} er ${dec(cs)} (${prev.length} kampe)${s.csPerMin >= cs + 0.5 ? ', bedre end normalt' : s.csPerMin <= cs - 0.5 ? ', under normalt' : ''}`);
+    out.push(`CS/min ${dec(s.csPerMin)} - your average on ${s.champion} is ${dec(cs)} (${prev.length} games)${s.csPerMin >= cs + 0.5 ? ', better than usual' : s.csPerMin <= cs - 0.5 ? ', below usual' : ''}`);
     const d = avg(prev.map((x) => x.deaths || 0));
-    out.push(`${s.deaths} dødsfald - dit snit er ${dec(d)}${s.deaths >= d + 2 ? ', flere end normalt' : s.deaths <= d - 2 ? ', færre end normalt' : ''}`);
+    out.push(`${s.deaths} deaths - your average is ${dec(d)}${s.deaths >= d + 2 ? ', more than usual' : s.deaths <= d - 2 ? ', fewer than usual' : ''}`);
     const times = prev.map(firstItemTime).filter((t) => t != null);
     const mine = firstItemTime(s);
     if (mine != null && times.length >= 3) {
       const a = avg(times);
-      out.push(`Første færdige item ${mmss(mine)} - dit snit er ${mmss(a)}${mine <= a - 60 ? ', hurtigere end normalt' : mine >= a + 60 ? ', langsommere end normalt' : ''}`);
+      out.push(`First completed item ${mmss(mine)} - your average is ${mmss(a)}${mine <= a - 60 ? ', faster than usual' : mine >= a + 60 ? ', slower than usual' : ''}`);
     }
-  } else out.push(`Sammenligning med dine egne kampe kommer efter 3 kampe med ${s.champion} (${prev.length} indtil nu).`);
+  } else out.push(`Comparison with your own games comes after 3 games on ${s.champion} (${prev.length} so far).`);
   const early = (s.deathLog || []).filter((d) => d.t < 14 * 60);
   if (early.length >= 2) {
     const by = new Map();
     for (const d of early) by.set(d.killer, (by.get(d.killer) || 0) + 1);
-    out.push(`${early.length} dødsfald før 14 min (${[...by].map(([k, n]) => (n > 1 ? `${n}x ` : '') + k).join(', ')})`);
+    out.push(`${early.length} deaths before 14 min (${[...by].map(([k, n]) => (n > 1 ? `${n}x ` : '') + k).join(', ')})`);
   }
   const ganged = (s.deathLog || []).filter((d) => d.helpers >= 2).length;
-  if (ganged >= 2) out.push(`${ganged} af dine dødsfald var mod 3 eller flere`);
+  if (ganged >= 2) out.push(`${ganged} of your deaths were vs 3 or more`);
   const lost = (s.duels || []).filter((d) => !d.won);
   if (lost.length && lost.length > (s.duels || []).length - lost.length) {
-    const behind = lost.filter((d) => /bagud/.test(d.context)).length;
-    out.push(`Du tabte ${lost.length} af ${s.duels.length} dueller mod ${s.matchup?.champion}` +
-      (behind ? ` - ${behind} af dem mens du var bagud i items` : ''));
+    const behind = lost.filter((d) => /bagud|behind/.test(d.context)).length;
+    out.push(`You lost ${lost.length} of ${s.duels.length} duels vs ${s.matchup?.champion}` +
+      (behind ? ` - ${behind} of them while behind in items` : ''));
   }
   return out;
 }
 
 function saveHistory() {
-  try { fs.writeFileSync(HISTORY_FILE, JSON.stringify(history, null, 1)); } catch (e) { log(`Kunne ikke gemme historik: ${e.message}`); }
+  try { fs.writeFileSync(HISTORY_FILE, JSON.stringify(history, null, 1)); } catch (e) { log(`Could not save history: ${e.message}`); }
 }
 
 function finishGame() {
@@ -2658,7 +2658,7 @@ function finishGame() {
   const recording = rec ? obsStopRecording() : null;
   obsCloseSoon();
   if (!g?.last || g.last.gameTime < 300) return; // remakes og afbrudte kampe tæller ikke
-  if (['PRACTICETOOL', 'TUTORIAL'].includes(g.gameMode)) return log('Træningskamp - gemmes ikke i historikken.');
+  if (['PRACTICETOOL', 'TUTORIAL'].includes(g.gameMode)) return log('Practice game - not saved to history.');
   const L = g.last;
   const minutes = L.gameTime / 60;
   const summary = {
@@ -2716,9 +2716,9 @@ function finishGame() {
   saveHistory();
   if (app.cfg.matchReview) fetchReview(summary, REVIEW_ATTEMPTS).catch(() => {});
   app.recentAt = Date.now() - RECENT_REFRESH_MS + 60000; // klientens kamphistorik igen om 1 min (kampen skal nå at komme med)
-  log(`Kampoversigt: ${summary.champion} ${summary.kills}/${summary.deaths}/${summary.assists}, ${String(summary.csPerMin).replace('.', ',')} CS/min` +
-    (summary.followed != null ? `, ${pct(summary.followed)} af dine køb var blandt forslagene` : '') +
-    (summary.duels?.length ? `, dueller mod ${summary.matchup.champion}: ${summary.duels.filter((d) => d.won).length}-${summary.duels.filter((d) => !d.won).length}` : ''));
+  log(`Game summary: ${summary.champion} ${summary.kills}/${summary.deaths}/${summary.assists}, ${String(summary.csPerMin)} CS/min` +
+    (summary.followed != null ? `, ${pct(summary.followed)} of your buys were among the suggestions` : '') +
+    (summary.duels?.length ? `, duels vs ${summary.matchup.champion}: ${summary.duels.filter((d) => d.won).length}-${summary.duels.filter((d) => !d.won).length}` : ''));
 }
 
 // ---------- Kampgennemgang (timeline fra League-klienten) ----------
@@ -2800,10 +2800,10 @@ function respawnSeconds(level, tSec) {
   return brw * (1 + Math.min(50, tif) / 100);
 }
 // Objectives i klientens timeline: ELITE_MONSTER_KILL (monsterType) og BUILDING_KILL (teamId = bygningens ejer).
-const OBJECTIVE_NAMES = { DRAGON: 'drage', HORDE: 'voidgrubs', RIFTHERALD: 'Rift Herald', BARON_NASHOR: 'Baron', ATAKHAN: 'Atakhan', TOWER: 'tårn', INHIBITOR: 'inhibitor' };
+const OBJECTIVE_NAMES = { DRAGON: 'dragon', HORDE: 'Void Grubs', RIFTHERALD: 'Rift Herald', BARON_NASHOR: 'Baron', ATAKHAN: 'Atakhan', TOWER: 'turret', INHIBITOR: 'inhibitor' };
 const LANE_POSITION = { TOP: 'Top', MID: 'Mid', ADC: 'Bot', SUPPORT: 'Bot', JUNGLE: 'Jungle' };
 // Guld med tusindtalspunktum (1.250), uden at afhænge af Node's sprogdata.
-const gnum = (x) => { const r = Math.round(x); return (r < 0 ? '-' : '') + String(Math.abs(r)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); };
+const gnum = (x) => { const r = Math.round(x); return (r < 0 ? '-' : '') + String(Math.abs(r)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); };
 
 // Hvem spillede hvor. Klientens egen timeline.lane/role er upålidelig (i Tobias' 51 kampe stod mid-spillere
 // som NONE/SUPPORT, TOP/SOLO og BOTTOM/DUO, og en top-Darius som JUNGLE), så rollen findes ud fra
@@ -3054,34 +3054,34 @@ function buildReview(game, timeline, s) {
 // ---------- Skill Capped-tjek af en kamp (docs/skill-capped-research.md) ----------
 // Hvert dødsfald får én type (den første der passer), og kampen får en tjekliste og ÉT fokus til næste kamp.
 const SC_DEATH = {
-  gankwindow: 'Gank i første gank-vindue (2:30-3:30)',
-  gank: 'Gank fra deres jungler i laning',
-  outnumbered: 'Kæmpede i undertal',
-  items: 'Kæmpede med mindre guld end drabsmanden',
-  tower: 'Dræbt af tårn eller minions',
-  deep: 'Død på deres halvdel i laning',
-  alone: 'Alene i en sidelane efter 20 min',
-  tilt: 'Død igen kort efter du kom tilbage',
-  other: 'Kamp',
+  gankwindow: 'Ganked in the first gank window (2:30-3:30)',
+  gank: 'Ganked by their jungler in laning',
+  outnumbered: 'Fought outnumbered',
+  items: 'Fought with less gold than your killer',
+  tower: 'Killed by turret or minions',
+  deep: 'Died on their half in laning',
+  alone: 'Alone in a side lane after 20 min',
+  tilt: 'Died again shortly after getting back',
+  other: 'Fight',
 };
 const SC_FOCUS = {
-  gank: 'Spil sikkert 2:30-3:30 og når deres jungler ikke er set: ward floden, og stå i den side af lanen der er væk fra ham.',
-  outnumbered: 'Tæl fjenderne på kortet, før du går ind - kæmp kun når I er flere, eller når de mangler nogen.',
-  items: 'Vent på dit item, før du trader: et færdigt item slår komponenter. Gå hjem og køb før kampen.',
-  deep: 'Skub ikke forbi midten af lanen, når deres jungler ikke er set.',
-  tilt: 'Efter et dødsfald: spil det næste minut sikkert - farm, og jag ikke dit tab.',
-  alone: 'Efter 20 min: farm kun en sidelane, når du ved hvor de fleste af dem er.',
-  tower: 'Dyk ikke under tårnet uden at minions tager slagene - dø ikke for et tårn.',
-  recall: 'Når din modstander dør: skub bølgen og gå hjem med det samme (gratis recall).',
-  unspent: 'Gå hjem når du har 1.300+ g - kæmp ikke med ubrugt guld.',
-  cs: 'CS: sigt efter 7-9 pr. minut - tag bølgen før du roamer eller går til et objective.',
-  deaths: 'Dø mindre: før hver kamp, spørg "ved jeg hvor deres jungler er, og er vi flere?"',
-  jgcs: 'Clear hurtigere: øv første clear i Practice Tool uden leash, og lad ingen camps stå - tag dem før du ganker.',
-  duel: 'Du var bagud mod deres jungler: farm dine camps færdige før du ganker, og invadér kun når du er foran i level.',
-  behindGank: 'Gank ikke lanes der er 3+ kills bagud - clear den side og gank en lane der står lige eller er foran.',
-  plan: 'Følg jungle-planen fra champion select: læg dine første ganks i de lanes der vinder matchuppet - ikke i dem der taber.',
-  freeObj: 'Når fjenden tager dragen eller pitten, og I ikke kan nå den: tag noget i den anden side med det samme (monster, tårn eller camps).',
-  nid10: 'Nidalee: tag ikke kampe i level 10 - vent til 11, hvor dine cougar-evner bliver stærkere.',
+  gank: 'Play safe 2:30-3:30 and whenever their jungler is unseen: ward the river and stand on the side of the lane away from them.',
+  outnumbered: 'Count the enemies on the map before you go in - only fight when you have more, or when they are missing someone.',
+  items: 'Wait for your item before you trade: a finished item beats components. Recall and buy before the fight.',
+  deep: 'Do not push past the middle of the lane when their jungler is unseen.',
+  tilt: 'After a death: play the next minute safe - farm, and do not chase your loss.',
+  alone: 'After 20 min: only farm a side lane when you know where most of them are.',
+  tower: 'Do not dive under the turret unless minions take the aggro - do not die for a turret.',
+  recall: 'When your lane opponent dies: push the wave and recall right away (free recall).',
+  unspent: 'Recall when you have 1,300+ g - do not fight with unspent gold.',
+  cs: 'CS: aim for 7-9 per minute - take the wave before you roam or go to an objective.',
+  deaths: 'Die less: before every fight, ask "do I know where their jungler is, and do we have more?"',
+  jgcs: 'Clear faster: practice your first clear in Practice Tool without a leash, and leave no camps up - take them before you gank.',
+  duel: 'You were behind their jungler: finish your camps before you gank, and only invade when you are ahead in level.',
+  behindGank: 'Do not gank lanes that are 3+ kills behind - clear that side and gank a lane that is even or ahead.',
+  plan: 'Follow the jungle plan from champion select: put your first ganks in the lanes that win their matchup - not the ones that lose.',
+  freeObj: 'When the enemy takes Dragon or the pit and you cannot get there: take something on the other side right away (monster, turret or camps).',
+  nid10: 'Nidalee: do not take fights at level 10 - wait for 11, when your cougar abilities get stronger.',
 };
 function scDeathType(d, prev, r) {
   const laning = d.t < 840;
@@ -3103,7 +3103,7 @@ function scReview(g) {
   for (const d of deaths) count[d.type === 'gankwindow' ? 'gank' : d.type] = (count[d.type === 'gankwindow' ? 'gank' : d.type] || 0) + 1;
   const checks = [];
   const early = deaths.filter((d) => d.t < 840).length;
-  checks.push({ ok: early <= 2, text: `Dødsfald i laning (før 14:00): ${early}` + (early > 2 ? ' - at dø er fejl nr. 1 (du tjener intet mens du er død)' : '') });
+  checks.push({ ok: early <= 2, text: `Deaths in laning (before 14:00): ${early}` + (early > 2 ? ' - dying is mistake #1 (you earn nothing while dead)' : '') });
   // Gratis recalls: kom du hjem mens din lane-modstander var død? (kræver køb-turene fra kampen)
   const shops = Array.isArray(g.shops) ? g.shops : null;
   let missedRecall = 0;
@@ -3112,62 +3112,62 @@ function scReview(g) {
   if (shops && Array.isArray(r.oppDeaths) && r.oppDeaths.length && r.lane !== 'Jungle') {
     const used = r.oppDeaths.filter((o) => shops.some((s) => s.t >= o.t && s.t <= o.t + o.dead + 25)).length;
     missedRecall = r.oppDeaths.length - used;
-    checks.push({ ok: missedRecall === 0, text: `Gratis recalls da ${dd.champions[r.opp]?.name || 'modstanderen'} var død: ${used} af ${r.oppDeaths.length} brugt` });
+    checks.push({ ok: missedRecall === 0, text: `Free recalls while ${dd.champions[r.opp]?.name || 'your opponent'} was dead: ${used} of ${r.oppDeaths.length} used` });
   }
   const unspent = Array.isArray(r.unspent) ? r.unspent : null;
-  if (unspent) checks.push({ ok: unspent.length <= 1, text: unspent.length ? `Minutter med 1.500+ g ubrugt: ${unspent.length} (${unspent.slice(0, 6).map((m) => `${m}:00`).join(', ')})` : 'Ingen minutter med 1.500+ g ubrugt' });
+  if (unspent) checks.push({ ok: unspent.length <= 1, text: unspent.length ? `Minutes with 1,500+ g unspent: ${unspent.length} (${unspent.slice(0, 6).map((m) => `${m}:00`).join(', ')})` : 'No minutes with 1,500+ g unspent' });
   const dur = durOf(g) || r.dur || 0;
   const csMin = typeof g.csPerMin === 'number' ? g.csPerMin : r.stats?.cs > 0 && dur ? r.stats.cs / (dur / 60) : null;
   const csLow = csMin != null && r.lane !== 'Jungle' && g.position !== 'JUNGLE' && g.position !== 'UTILITY' && csMin < 7;
-  if (csMin != null && r.lane !== 'Jungle' && g.position !== 'JUNGLE' && g.position !== 'UTILITY') checks.push({ ok: !csLow, text: `CS pr. minut: ${(Math.round(csMin * 10) / 10).toString().replace('.', ',')} (mål 7-9)` });
+  if (csMin != null && r.lane !== 'Jungle' && g.position !== 'JUNGLE' && g.position !== 'UTILITY') checks.push({ ok: !csLow, text: `CS per minute: ${(Math.round(csMin * 10) / 10).toString()} (target 7-9)` });
   const lostWhileDead = (r.objectives || []).filter((o) => !o.mine && o.dead && ['DRAGON', 'BARON_NASHOR'].includes(o.k)).length;
-  if ((r.objectives || []).length) checks.push({ ok: lostWhileDead === 0, text: `Drager/Baron de tog, mens du var død: ${lostWhileDead}` });
+  if ((r.objectives || []).length) checks.push({ ok: lostWhileDead === 0, text: `Dragons/Baron they took while you were dead: ${lostWhileDead}` });
   // Jungle (Skill Capped S16): hurtig første clear (ca. 24 CS ved 3:00 = 6 camps), ganks der lykkes (80 %-reglen).
   if (r.lane === 'Jungle' || g.position === 'JUNGLE') {
     const cs3 = Array.isArray(r.csm) ? r.csm[3] : null;
-    if (typeof cs3 === 'number') checks.push({ ok: cs3 >= 20, text: `CS ved 3:00: ${cs3}` + (cs3 < 20 ? ' - første clear er langsom (Skill Capped: hurtig clear er det vigtigste; Nidalee-gennemsnit 3:14)' : '') });
+    if (typeof cs3 === 'number') checks.push({ ok: cs3 >= 20, text: `CS at 3:00: ${cs3}` + (cs3 < 20 ? ' - first clear is slow (Skill Capped: a fast clear matters most; Nidalee average 3:14)' : '') });
     const gk = r.ganks || [];
     if (gk.length) {
       const bad = gk.filter((x) => x.died).length;
-      checks.push({ ok: bad === 0, text: `Ganks før 10 min: ${gk.length}, du døde selv bagefter i ${bad}` + (bad ? ' - gank kun når det er næsten sikkert (80 %-reglen), ellers farm' : '') });
+      checks.push({ ok: bad === 0, text: `Ganks before 10 min: ${gk.length}, you died yourself afterwards in ${bad}` + (bad ? ' - only gank when it is almost safe (the 80% rule), otherwise farm' : '') });
     }
     // Coach-research (Dignitas/eXyu): langsom clear og camps der står, ganks i tabende lanes, ingen bytte-handler.
     const refI = Math.max(...refTiers());
     if (csMin != null) {
       const target = REF.cs.JUNGLE[refI];
       jgCsLow = csMin < target;
-      checks.push({ ok: !jgCsLow, text: `CS pr. minut: ${decs(csMin)} (typisk ${tierName(refI)}-jungler: ${decs(target)})` + (jgCsLow ? ' - camps står for længe; tag dem når du går forbi' : '') });
+      checks.push({ ok: !jgCsLow, text: `CS per minute: ${decs(csMin)} (typical ${tierName(refI)} jungler: ${decs(target)})` + (jgCsLow ? ' - camps sit up too long; take them as you pass' : '') });
     }
     const d10 = duelAt(r, 10);
     if (d10) {
       duelBad = d10.lvl < 0 || d10.cs <= -15;
-      checks.push({ ok: !duelBad, text: `Mod ${dd.champions[r.jg]?.name || 'deres jungler'} ved 10 min: level ${d10.lvl > 0 ? '+' : ''}${d10.lvl}, CS ${d10.cs > 0 ? '+' : ''}${d10.cs}` + (d10.gold != null ? `, guld ${d10.gold > 0 ? '+' : ''}${gnum(d10.gold)}` : '') });
+      checks.push({ ok: !duelBad, text: `Vs ${dd.champions[r.jg]?.name || 'their jungler'} at 10 min: level ${d10.lvl > 0 ? '+' : ''}${d10.lvl}, CS ${d10.cs > 0 ? '+' : ''}${d10.cs}` + (d10.gold != null ? `, gold ${d10.gold > 0 ? '+' : ''}${gnum(d10.gold)}` : '') });
     }
     const bg = behindGanks(r);
     if (bg && gk.length) {
       nBehind = bg.length;
-      checks.push({ ok: !bg.length, text: `Ganks i lanes der var 1.000+ g bagud: ${bg.length} af ${gk.length}` + (bg.length ? ` (${bg.map((x) => `${mmss(x.t)} ${x.lane}`).join(', ')}) - gank hellere lanes der står lige` : '') });
+      checks.push({ ok: !bg.length, text: `Ganks in lanes 1,000+ g behind: ${bg.length} of ${gk.length}` + (bg.length ? ` (${bg.map((x) => `${mmss(x.t)} ${x.lane}`).join(', ')}) - better to gank lanes that are even` : '') });
     }
     const plan = g.jgPlan;
     if (plan && (plan.play?.length || plan.avoid?.length) && gk.length) {
       const inL = (ls) => gk.filter((x) => (ls || []).includes(x.lane)).length;
       nPlanBad = inL(plan.avoid);
       const n = (l) => gk.filter((x) => x.lane === l).length;
-      checks.push({ ok: nPlanBad === 0, text: `Jungle-planen: spil for ${plan.play?.length ? plan.play.join(' og ').toLowerCase() : '-'}${plan.avoid?.length ? `, undgå ${plan.avoid.join(' og ').toLowerCase()}` : ''}. Dine ganks før 10 min: ${n('Top')} top, ${n('Mid')} mid, ${n('Bot')} bot` });
+      checks.push({ ok: nPlanBad === 0, text: `Jungle plan: play for ${plan.play?.length ? plan.play.join(' and ').toLowerCase() : '-'}${plan.avoid?.length ? `, avoid ${plan.avoid.join(' and ').toLowerCase()}` : ''}. Your ganks before 10 min: ${n('Top')} top, ${n('Mid')} mid, ${n('Bot')} bot` });
     }
     const fe = freeEpics(r);
     if (fe) {
       nFree = fe.length;
-      checks.push({ ok: !fe.length, text: `Store monstre fjenden fik gratis før 20 min: ${fe.length}` + (fe.length ? ` (${fe.map((o) => `${OBJECTIVE_NAMES[o.k] || o.k} ${mmss(o.t)}`).join(', ')}) - byt med noget i den anden side` : '') });
+      checks.push({ ok: !fe.length, text: `Epic monsters the enemy got for free before 20 min: ${fe.length}` + (fe.length ? ` (${fe.map((o) => `${OBJECTIVE_NAMES[o.k] || o.k} ${mmss(o.t)}`).join(', ')}) - trade with something on the other side` : '') });
     }
     if (dd.champions[g.championId]?.id === 'Nidalee') {
       const lvl10 = (r.deaths || []).filter((d) => d.lvl === 10).length;
-      checks.push({ ok: lvl10 === 0, text: `Dødsfald i level 10 (Nidalees svage punkt): ${lvl10}` });
+      checks.push({ ok: lvl10 === 0, text: `Deaths at level 10 (Nidalee's weak spot): ${lvl10}` });
       if (lvl10) score10 = lvl10;
     }
   }
   const roams = r.roams || [];
-  if (roams.length) checks.push({ ok: true, text: `Roams med kill/assist: ${roams.length} (${roams.map((x) => `${mmss(x.t)} ${x.lane}`).join(', ')}) - skubbede du bølgen først?` });
+  if (roams.length) checks.push({ ok: true, text: `Roams with kill/assist: ${roams.length} (${roams.map((x) => `${mmss(x.t)} ${x.lane}`).join(', ')}) - did you push the wave first?` });
   // ÉT fokus: det største problem (vægtet), som Skill Capped anbefaler.
   const score = [
     ['gank', (count.gank || 0) * 3], ['outnumbered', (count.outnumbered || 0) * 3], ['items', (count.items || 0) * 2.5],
@@ -3216,22 +3216,22 @@ async function fetchReview(summary, attempts) {
       ]);
       logMatchShapes(game, timeline);
       const review = buildReview(game, timeline, { ...summary, puuid: app.puuid });
-      if (!review) { lastErr = new Error('kampen kunne ikke læses'); continue; }
+      if (!review) { lastErr = new Error('the game could not be read'); continue; }
       summary.review = review;
       // Resultatet mangler, når kampen sluttede uden GameEnd-event i live-API'et: klienten ved det.
       if (!summary.result && review.win != null) summary.result = review.win ? 'Sejr' : 'Nederlag';
       saveHistory();
       // Nu kendes alle kampens dødsfald (og kampens starttid): OBS-klip der ikke nåede at blive koblet, kobles her.
-      try { recoverClips(); } catch (e) { log(`Klip: kunne ikke gennemgå optagemappen (${e.message}).`); }
-      log(`Kampgennemgang klar: ${summary.champion} (${review.deaths.length} dødsfald, ` +
-        `${review.opp ? `mod ${dd.champions[review.opp]?.name || review.opp}` : 'ingen lane-modstander fundet'}, ${review.team.length} minutter guld).`);
+      try { recoverClips(); } catch (e) { log(`Clips: could not scan the recording folder (${e.message}).`); }
+      log(`Game review ready: ${summary.champion} (${review.deaths.length} deaths, ` +
+        `${review.opp ? `vs ${dd.champions[review.opp]?.name || review.opp}` : 'no lane opponent found'}, ${review.team.length} minutes of gold).`);
       broadcast();
       return true;
     } catch (e) {
       lastErr = e;
     }
   }
-  log(`Kampgennemgang: kampen kunne ikke hentes fra klienten${lastErr ? ` (${String(lastErr.message).slice(0, 120)})` : ''}.`);
+  log(`Game review: the game could not be fetched from the client${lastErr ? ` (${String(lastErr.message).slice(0, 120)})` : ''}.`);
   return false;
 }
 
@@ -3241,9 +3241,9 @@ const reviewOutdated = (g) => g.review && !(g.review.v >= REVIEW_VERSION);
 // kamphistorik (samme champion, sluttede inden for 10 min af det gemte tidspunkt) og hent gennemgangen,
 // hvis klienten stadig har den. Stopper hvis champion select eller en kamp går i gang undervejs.
 async function reviewOlderGames(opts = {}) {
-  if (!app.client) return { ok: false, error: 'League-klienten kører ikke' };
+  if (!app.client) return { ok: false, error: 'The League client is not running' };
   const busy = async () => BUSY_PHASES.includes(await lcu(app.client, 'GET', '/lol-gameflow/v1/gameflow-phase').catch(() => null));
-  if (await busy()) return { ok: false, error: 'Ikke under champion select eller kamp' };
+  if (await busy()) return { ok: false, error: 'Not during champion select or a game' };
   const missing = srGames().slice(0, 50).filter((g) => (opts.outdatedOnly ? reviewOutdated(g) : !g.review || reviewOutdated(g)));
   if (!missing.length) return { ok: true, found: 0, tried: 0 };
   let list = [];
@@ -3274,7 +3274,7 @@ function upgradeOldReviews(phase) {
   if (app.reviewUpgrade || !app.cfg.matchReview || BUSY_PHASES.includes(phase) || !srGames().some(reviewOutdated)) return;
   app.reviewUpgrade = 'running';
   reviewOlderGames({ outdatedOnly: true })
-    .then((r) => { if (r.ok && r.tried) log(`Kampgennemgang: ${r.found} af ${r.tried} ældre gennemgange opdateret til det nye format.`); broadcast(); })
+    .then((r) => { if (r.ok && r.tried) log(`Game review: ${r.found} of ${r.tried} older reviews updated to the new format.`); broadcast(); })
     .catch(() => {})
     .finally(() => { app.reviewUpgrade = 'done'; });
 }
@@ -3352,12 +3352,12 @@ function reviewView() {
 // Skillelinjer kommer fra dine egne data (median) - ingen faste tærskler.
 
 const PATTERN_MIN_GAMES = 10;
-const PHASES = [[0, 14, 'tidligt (0-14 min)'], [14, 25, 'midt (14-25 min)'], [25, Infinity, 'sent (25+ min)']];
-function patternLines(games, oppLabel = 'lane-modstanderen') {
+const PHASES = [[0, 14, 'early (0-14 min)'], [14, 25, 'mid (14-25 min)'], [25, Infinity, 'late (25+ min)']];
+function patternLines(games, oppLabel = 'your lane opponent') {
   const known = games.filter((g) => g.result === 'Sejr' || g.result === 'Nederlag');
   const wins = (gs) => gs.filter((g) => g.result === 'Sejr').length;
   const split = (label, a, b, la, lb) => (a.length && b.length
-    ? `${label}: ${la} ${wins(a)} af ${a.length} sejre - ${lb} ${wins(b)} af ${b.length}` : null);
+    ? `${label}: ${la} ${wins(a)} of ${a.length} won - ${lb} ${wins(b)} of ${b.length}` : null);
   const enough = (xs) => xs.length >= PATTERN_MIN_GAMES;
   const lines = [];
   // 1) Første færdige item før/efter din median.
@@ -3367,14 +3367,14 @@ function patternLines(games, oppLabel = 'lane-modstanderen') {
     const counts = new Map();
     for (const { g } of withItem) { const id = (g.buys || []).find((b) => !isBoots(dd.items[b.id]))?.id; if (id) counts.set(id, (counts.get(id) || 0) + 1); }
     const [topId, topN] = [...counts].sort((a, b) => b[1] - a[1])[0] || [];
-    const line = split(`Første færdige item (din median ${mmss(med)})`, withItem.filter((x) => x.t < med).map((x) => x.g), withItem.filter((x) => x.t >= med).map((x) => x.g), 'før:', 'senere:');
-    if (line) lines.push({ key: 'item', text: line + (topId ? ` (oftest ${itemName(topId)}, ${topN} af ${withItem.length} kampe)` : '') });
+    const line = split(`First completed item (your median ${mmss(med)})`, withItem.filter((x) => x.t < med).map((x) => x.g), withItem.filter((x) => x.t >= med).map((x) => x.g), 'before:', 'later:');
+    if (line) lines.push({ key: 'item', text: line + (topId ? ` (most often ${itemName(topId)}, ${topN} of ${withItem.length} games)` : '') });
   }
   // 2) Dødsfald før 14 min (kill-feedet).
   const withDeaths = known.filter((g) => Array.isArray(g.deathLog));
   if (enough(withDeaths)) {
     const early = (g) => g.deathLog.some((d) => d.t < 840);
-    const line = split('Dødsfald før 14 min', withDeaths.filter((g) => !early(g)), withDeaths.filter(early), 'ingen:', 'mindst ét:');
+    const line = split('Deaths before 14 min', withDeaths.filter((g) => !early(g)), withDeaths.filter(early), 'none:', 'at least one:');
     if (line) lines.push({ key: 'deaths', text: line });
   }
   const rv = reviewed(games);
@@ -3386,20 +3386,20 @@ function patternLines(games, oppLabel = 'lane-modstanderen') {
     const n = rv.length;
     if (early.length) {
       const by = (k) => early.filter((d) => d.by === k).length;
-      lines.push({ key: 'killer', text: `Dødsfald før 14 min (${early.length} i ${n} kampe): ` +
-        (oppLabel === 'lane-modstanderen' ? `${by('lane')} til lane-modstanderen, ` : '') + `${by('jungle')} til fjendens jungler, ${by('other')} til andre` });
+      lines.push({ key: 'killer', text: `Deaths before 14 min (${early.length} in ${n} games): ` +
+        (oppLabel === 'your lane opponent' ? `${by('lane')} to your lane opponent, ` : '') + `${by('jungle')} to the enemy jungler, ${by('other')} to others` });
       const placed = early.filter((d) => d.zone);
       if (placed.length) {
         const own = placed.filter((d) => d.own).length;
         const inJungle = placed.filter((d) => d.zone === 'Jungle').length;
-        lines.push({ key: 'where', text: `Hvor: ${placed.length - inJungle} af ${placed.length} i en lane, ${inJungle} i jungle/flod - ${placed.length - own} på fjendens halvdel af kortet` });
+        lines.push({ key: 'where', text: `Where: ${placed.length - inJungle} of ${placed.length} in a lane, ${inJungle} in jungle/river - ${placed.length - own} on the enemy half of the map` });
       }
     }
     if (all.length) {
       const c = (f) => all.filter(f).length;
       const towers = c((d) => d.n === 0);
-      lines.push({ key: 'collapse', text: `Alle ${all.length} dødsfald (${n} kampe): ${c((d) => d.n === 1)} mod én, ${c((d) => d.n === 2)} mod to, ${c((d) => d.n >= 3)} mod tre eller flere` +
-        (towers ? `, ${towers} til tårn/minions` : '') });
+      lines.push({ key: 'collapse', text: `All ${all.length} deaths (${n} games): ${c((d) => d.n === 1)} vs one, ${c((d) => d.n === 2)} vs two, ${c((d) => d.n >= 3)} vs three or more` +
+        (towers ? `, ${towers} to turret/minions` : '') });
       // Før/efter første færdige item - som dødsfald pr. 10 min, da tiden før første item er kortere.
       const timed = rv.filter((g) => firstItemTime(g) != null);
       if (enough(timed)) {
@@ -3409,8 +3409,8 @@ function patternLines(games, oppLabel = 'lane-modstanderen') {
           for (const d of g.review.deaths) (d.t < fi ? a++ : b++);
           ta += Math.min(fi, g.duration); tb += Math.max(0, g.duration - fi);
         }
-        const rate = (k, t) => String(Math.round((k / (t / 600)) * 10) / 10).replace('.', ',');
-        if (ta && tb) lines.push({ key: 'firstitem', text: `Før dit første færdige item: ${a} dødsfald (${rate(a, ta)} pr. 10 min) - efter: ${b} (${rate(b, tb)} pr. 10 min), ${timed.length} kampe` });
+        const rate = (k, t) => String(Math.round((k / (t / 600)) * 10) / 10);
+        if (ta && tb) lines.push({ key: 'firstitem', text: `Before your first completed item: ${a} deaths (${rate(a, ta)} per 10 min) - after: ${b} (${rate(b, tb)} per 10 min), ${timed.length} games` });
       }
     }
   }
@@ -3418,13 +3418,13 @@ function patternLines(games, oppLabel = 'lane-modstanderen') {
   for (const m of [10, 15]) {
     const at = rvKnown.map((g) => ({ g, d: g.review.at?.[m]?.gold })).filter((x) => typeof x.d === 'number' && x.d !== 0);
     if (!enough(at)) continue;
-    const line = split(`Guld mod ${oppLabel} ved ${m} min`, at.filter((x) => x.d > 0).map((x) => x.g), at.filter((x) => x.d < 0).map((x) => x.g), 'foran:', 'bagud:');
+    const line = split(`Gold vs ${oppLabel} at ${m} min`, at.filter((x) => x.d > 0).map((x) => x.g), at.filter((x) => x.d < 0).map((x) => x.g), 'ahead:', 'behind:');
     if (line) lines.push({ key: `gold${m}`, text: `${line} (median ${median(at.map((x) => x.d)) >= 0 ? '+' : ''}${gnum(median(at.map((x) => x.d)))} g)` });
   }
   const cs10 = rvKnown.map((g) => ({ g, cs: g.review.at?.[10]?.cs })).filter((x) => typeof x.cs === 'number');
   if (enough(cs10)) {
     const med = median(cs10.map((x) => x.cs));
-    const line = split(`CS ved 10 min (din median ${Math.round(med)})`, cs10.filter((x) => x.cs > med).map((x) => x.g), cs10.filter((x) => x.cs <= med).map((x) => x.g), 'over:', 'median eller under:');
+    const line = split(`CS at 10 min (your median ${Math.round(med)})`, cs10.filter((x) => x.cs > med).map((x) => x.g), cs10.filter((x) => x.cs <= med).map((x) => x.g), 'above:', 'median or below:');
     if (line) lines.push({ key: 'cs10', text: line });
   }
   // 5) Faser: holdets guldforskel ved 10/20 min og hvor nederlagene tabte mest guld.
@@ -3432,7 +3432,7 @@ function patternLines(games, oppLabel = 'lane-modstanderen') {
   for (const m of [10, 20]) {
     const at = rvKnown.map((g) => ({ g, d: teamAt(g, m) })).filter((x) => typeof x.d === 'number' && x.d !== 0);
     if (!enough(at)) continue;
-    const line = split(`Holdets guld ved ${m} min`, at.filter((x) => x.d > 0).map((x) => x.g), at.filter((x) => x.d < 0).map((x) => x.g), 'foran:', 'bagud:');
+    const line = split(`Team gold at ${m} min`, at.filter((x) => x.d > 0).map((x) => x.g), at.filter((x) => x.d < 0).map((x) => x.g), 'ahead:', 'behind:');
     if (line) lines.push({ key: `team${m}`, text: line });
   }
   const losses = rvKnown.filter((g) => g.result === 'Nederlag' && (g.review.team || []).length >= 5);
@@ -3451,12 +3451,12 @@ function patternLines(games, oppLabel = 'lane-modstanderen') {
       }
       if (best && best.rate < 0) worst.set(best.label, (worst.get(best.label) || 0) + 1);
     }
-    if (worst.size) lines.push({ key: 'phase', text: `I ${losses.length} nederlag faldt holdets guld mest (pr. minut): ${PHASES.map(([, , l]) => `${l} ${worst.get(l) || 0}`).join(', ')}` });
+    if (worst.size) lines.push({ key: 'phase', text: `In ${losses.length} losses your team's gold dropped most (per minute): ${PHASES.map(([, , l]) => `${l} ${worst.get(l) || 0}`).join(', ')}` });
     // Tabte føringer: nederlag hvor holdet var mere foran end din median for største føring (alle kampe i gruppen).
     const peak = (g) => Math.max(0, ...g.review.team.map((x) => x[1]));
     const medPeak = median(rvKnown.map(peak));
     const thrown = losses.filter((g) => peak(g) > medPeak && medPeak > 0);
-    if (medPeak > 0) lines.push({ key: 'throw', text: `Tabte føringer: ${thrown.length} af ${losses.length} nederlag hvor holdet var mere end ${gnum(medPeak)} g foran (din median for største føring)` });
+    if (medPeak > 0) lines.push({ key: 'throw', text: `Thrown leads: ${thrown.length} of ${losses.length} losses where your team was more than ${gnum(medPeak)} g ahead (your median biggest lead)` });
   }
   // 6) Jungle: første gank = første kill/assist i en lane før 10 min (mislykkede ganks kan ikke ses i timelinen).
   const jg = rvKnown.filter((g) => g.position === 'JUNGLE');
@@ -3464,14 +3464,14 @@ function patternLines(games, oppLabel = 'lane-modstanderen') {
     const withGank = jg.map((g) => ({ g, t: g.review.ganks?.[0]?.t })).filter((x) => typeof x.t === 'number');
     const none = jg.length - withGank.length;
     const med = median(withGank.map((x) => x.t));
-    const line = withGank.length ? split(`Første kill/assist i en lane (din median ${mmss(med)})`, withGank.filter((x) => x.t < med).map((x) => x.g), withGank.filter((x) => x.t >= med).map((x) => x.g), 'før:', 'senere:') : null;
-    if (line || none) lines.push({ key: 'gank', text: (line || 'Første kill/assist i en lane') + (none ? ` - ingen før 10 min: ${wins(jg.filter((g) => !g.review.ganks?.length))} af ${none} sejre` : '') });
+    const line = withGank.length ? split(`First kill/assist in a lane (your median ${mmss(med)})`, withGank.filter((x) => x.t < med).map((x) => x.g), withGank.filter((x) => x.t >= med).map((x) => x.g), 'before:', 'later:') : null;
+    if (line || none) lines.push({ key: 'gank', text: (line || 'First kill/assist in a lane') + (none ? ` - none before 10 min: ${wins(jg.filter((g) => !g.review.ganks?.length))} of ${none} won` : '') });
   }
   // 7) Dueller mod lane-modstanderen.
   const withDuels = known.filter((g) => (g.duels || []).length);
   if (enough(withDuels)) {
     const net = (g) => g.duels.filter((d) => d.won).length - g.duels.filter((d) => !d.won).length;
-    const line = split(`Dueller mod ${oppLabel}`, withDuels.filter((g) => net(g) > 0), withDuels.filter((g) => net(g) < 0), 'vandt flest:', 'tabte flest:');
+    const line = split(`Duels vs ${oppLabel}`, withDuels.filter((g) => net(g) > 0), withDuels.filter((g) => net(g) < 0), 'won most:', 'lost most:');
     if (line) lines.push({ key: 'duels', text: line });
   }
   return lines;
@@ -3480,7 +3480,7 @@ function patternLines(games, oppLabel = 'lane-modstanderen') {
 function patternsFor(championId, position) {
   const games = srGames().filter((g) => (championId == null || g.championId === Number(championId)) && (!position || g.position === position));
   if (games.length < PATTERN_MIN_GAMES) return { games: games.length, lines: [] };
-  return { games: games.length, reviewed: reviewed(games).length, lines: patternLines(games, position === 'JUNGLE' ? 'fjendens jungler' : 'lane-modstanderen') };
+  return { games: games.length, reviewed: reviewed(games).length, lines: patternLines(games, position === 'JUNGLE' ? 'the enemy jungler' : 'your lane opponent') };
 }
 
 // Kortet "Dine mønstre": dine mest spillede champion + rolle-kombinationer, og dine roller samlet
@@ -3526,8 +3526,8 @@ function patternsView() {
 // medianen: en sammenhæng i dine kampe med antal, ikke en årsag. Kun Summoner's Rift-kampe med kendt resultat.
 
 const RESEARCH_URL = 'https://github.com/tvg-invest/lol-rune-helper/blob/worktree-build-helper/docs/research-low-elo.md';
-const decs = (x, n = 1) => String(Math.round(x * 10 ** n) / 10 ** n).replace('.', ',');
-const fix = (x, n = 1) => x.toFixed(n).replace('.', ','); // altid n decimaler (kildens tal: 5,0)
+const decs = (x, n = 1) => String(Math.round(x * 10 ** n) / 10 ** n);
+const fix = (x, n = 1) => x.toFixed(n); // altid n decimaler (kildens tal: 5,0)
 const knownResult = (g) => g.result === 'Sejr' || g.result === 'Nederlag';
 const winsOf = (gs) => gs.filter((g) => g.result === 'Sejr').length;
 const reviewDeaths = (g) => (g.review?.v >= REVIEW_MIN && Array.isArray(g.review.deaths) ? g.review.deaths : null);
@@ -3541,7 +3541,7 @@ function csMidOf(g) {
   while (end > 14 && typeof c[end] !== 'number') end--;
   return end - 14 >= 5 ? (c[end] - c[14]) / (end - 14) : null;
 }
-const OBJ_PLURAL = { DRAGON: 'drager', HORDE: 'voidgrubs', RIFTHERALD: 'Rift Herald', BARON_NASHOR: 'Baron', ATAKHAN: 'Atakhan', TOWER: 'tårne', INHIBITOR: 'inhibitorer' };
+const OBJ_PLURAL = { DRAGON: 'Dragons', HORDE: 'Void Grubs', RIFTHERALD: 'Rift Herald', BARON_NASHOR: 'Baron', ATAKHAN: 'Atakhan', TOWER: 'turrets', INHIBITOR: 'inhibitors' };
 const objList = (objs) => {
   const by = new Map();
   for (const o of objs) by.set(o.k, (by.get(o.k) || 0) + 1);
@@ -3550,35 +3550,35 @@ const objList = (objs) => {
 
 // De målbare huller. low: true = lavere er bedre. tip = hvad du kan prøve næste kamp (fra kilderne).
 const CLIMB_METRICS = [
-  { key: 'early', label: 'Dødsfald før 14 min', low: true, fmt: (v) => decs(v),
+  { key: 'early', label: 'Deaths before 14 min', low: true, fmt: (v) => decs(v),
     get: (g) => { const d = reviewDeaths(g) || g.deathLog; return Array.isArray(d) ? d.filter((x) => x.t < 840).length : null; } },
-  { key: 'multi', label: 'Dødsfald mod 2+ fjender', low: true, fmt: (v) => decs(v),
+  { key: 'multi', label: 'Deaths vs 2+ enemies', low: true, fmt: (v) => decs(v),
     get: (g) => reviewDeaths(g)?.filter((d) => d.n >= 2).length ?? null },
-  { key: 'objDead', label: 'Fjendens objectives mens du var død', low: true, fmt: (v) => decs(v),
+  { key: 'objDead', label: 'Enemy objectives while you were dead', low: true, fmt: (v) => decs(v),
     get: (g) => (Array.isArray(g.review?.objectives) ? g.review.objectives.filter((o) => !o.mine && o.dead).length : null) },
-  { key: 'csMid', label: 'CS/min midt i kampen (14-25 min)', low: false, fmt: (v) => decs(v), get: csMidOf },
-  { key: 'vision', label: 'Vision score pr. min', low: false, fmt: (v) => fix(v, 2),
+  { key: 'csMid', label: 'CS/min mid game (14-25 min)', low: false, fmt: (v) => decs(v), get: csMidOf },
+  { key: 'vision', label: 'Vision score per min', low: false, fmt: (v) => fix(v, 2),
     get: (g) => { const v = g.review?.stats?.vision; const d = durOf(g); return typeof v === 'number' && d ? v / (d / 60) : null; } },
-  { key: 'controlWards', label: 'Control Wards købt', low: false, fmt: (v) => decs(v), get: (g) => g.review?.stats?.controlWards ?? null },
-  { key: 'thrown', label: 'Foran i lanen ved 10 min, men holdet bagud ved 20 min', low: true, bool: true,
+  { key: 'controlWards', label: 'Control Wards bought', low: false, fmt: (v) => decs(v), get: (g) => g.review?.stats?.controlWards ?? null },
+  { key: 'thrown', label: 'Ahead in lane at 10 min, but team behind at 20 min', low: true, bool: true,
     get: (g) => { const a = g.review?.at?.[10]?.gold; const t = teamGoldAt(g, 20); return typeof a === 'number' && a > 0 && typeof t === 'number' ? (t < 0 ? 1 : 0) : null; } },
 ];
 // Ét konkret forsøg til næste kamp pr. hul + kilden (docs/research-low-elo.md). Kun efter kampen / før kampen.
 const CLIMB_TIPS = {
-  early: { text: 'Næste kamp: gå efter 0-1 dødsfald før 14 min. Tag kun trades, når du ved hvor fjendens jungler er (set på kortet eller ward i floden).',
-    source: 'amitilted.com (65.569 spiller-kampe, NA, okt. 2026): tabte kampe har 2-3 flere dødsfald end vundne i alle ranks og roller', url: 'https://amitilted.com/stats/deaths' },
-  multi: { text: 'Næste kamp: når 2 eller flere fjender ikke kan ses på kortet, så træk dig mod dit tårn, før du farmer videre eller går ind.',
-    source: 'amitilted.com: dødsfald og guld pr. minut er det der skiller sejre fra nederlag mest (fx Gold MID 5,0 dødsfald i sejre mod 7,8 i nederlag)', url: 'https://amitilted.com/stats/deaths' },
-  objDead: { text: 'Næste kamp: vær i live og tæt på i minuttet før en drage, voidgrubs eller Baron - pres ikke en bølge dybt på fjendens halvdel lige før.',
-    source: 'UCLA-analyse af 9.879 Diamond-kampe: hold med en drage ved 10 min vandt 64,1 % mod 41,9 % uden', url: 'https://astro-wen.github.io/UCLA_C111_LoL/report.html' },
-  csMid: { text: 'Næste kamp: efter lanen, tag den sidebølge der er nærmest dig mellem objectives i stedet for at gå rundt med holdet uden mål.',
-    source: 'amitilted.com: CS/min er højere i vundne end i tabte kampe i alle roller undtagen support (fx Gold MID 6,8 mod 6,4)', url: 'https://amitilted.com/stats/cs-per-minute' },
-  vision: { text: 'Næste kamp: brug dit trinket hver gang det er klar, og placér det på den vej fjendens jungler kommer fra.',
-    source: 'amitilted.com: vision score er højere i vundne kampe i alle roller, men forskellen er lille (fx Gold MID 0,74 mod 0,65 pr. min)', url: 'https://amitilted.com/stats/vision-score' },
-  controlWards: { text: 'Næste kamp: køb en Control Ward ved hvert besøg i base, når du har en ledig plads.',
-    source: 'amitilted.com: Gold jungle køber 1,1 og Gold support 3,1 pr. kamp; top/mid/ADC kun 0,2-0,6 i alle ranks', url: 'https://amitilted.com/stats/control-wards' },
-  thrown: { text: 'Næste kamp: når du er foran efter lanen, så brug føringen med holdet på et tårn eller en drage i stedet for at jagte kills alene.',
-    source: 'Dignitas "Sins of Silver": "Kills alone don\'t close games"; UCLA (9.879 kampe): guldforskel ved 10 min hænger stærkest sammen med sejr (r = 0,51)', url: 'https://dignitas.gg/articles/sins-of-silver-mistakes-low-elo-players-insist-on-making' },
+  early: { text: 'Next game: aim for 0-1 deaths before 14 min. Only take trades when you know where the enemy jungler is (seen on the map or a river ward).',
+    source: 'amitilted.com (65,569 player-games, NA, Oct 2026): lost games have 2-3 more deaths than won games in all ranks and roles', url: 'https://amitilted.com/stats/deaths' },
+  multi: { text: 'Next game: when 2 or more enemies are missing from the map, back off toward your turret before you keep farming or go in.',
+    source: 'amitilted.com: deaths and gold per minute separate wins from losses the most (e.g. Gold MID 5.0 deaths in wins vs 7.8 in losses)', url: 'https://amitilted.com/stats/deaths' },
+  objDead: { text: 'Next game: be alive and close in the minute before a Dragon, Void Grubs or Baron - do not push a wave deep on the enemy half right before.',
+    source: 'UCLA analysis of 9,879 Diamond games: teams with a Dragon at 10 min won 64.1% vs 41.9% without', url: 'https://astro-wen.github.io/UCLA_C111_LoL/report.html' },
+  csMid: { text: 'Next game: after laning, take the side wave closest to you between objectives instead of walking around with your team aimlessly.',
+    source: 'amitilted.com: CS/min is higher in won than in lost games in every role except support (e.g. Gold MID 6.8 vs 6.4)', url: 'https://amitilted.com/stats/cs-per-minute' },
+  vision: { text: 'Next game: use your trinket every time it is up, and place it on the path the enemy jungler comes from.',
+    source: 'amitilted.com: vision score is higher in won games in every role, but the gap is small (e.g. Gold MID 0.74 vs 0.65 per min)', url: 'https://amitilted.com/stats/vision-score' },
+  controlWards: { text: 'Next game: buy a Control Ward every time you are in base and have a free slot.',
+    source: 'amitilted.com: Gold junglers buy 1.1 and Gold supports 3.1 per game; top/mid/ADC only 0.2-0.6 in all ranks', url: 'https://amitilted.com/stats/control-wards' },
+  thrown: { text: 'Next game: when you are ahead after laning, use the lead with your team on a turret or a Dragon instead of chasing kills alone.',
+    source: 'Dignitas "Sins of Silver": "Kills alone don\'t close games"; UCLA (9,879 games): gold difference at 10 min correlates most strongly with winning (r = 0.51)', url: 'https://dignitas.gg/articles/sins-of-silver-mistakes-low-elo-players-insist-on-making' },
 };
 
 // Referencetal pr. rank og rolle fra amitilted.com (NA ranked solo, patch 25.24-26.20, opdateret okt. 2026;
@@ -3607,10 +3607,10 @@ function gameRefs(g) {
   const pos = g.position; const dur = durOf(g); const st = g.review?.stats || {};
   const tiers = refTiers(); const out = [];
   const list = (tab, f) => tiers.map((i) => `${tierName(i)} ${f(tab[i])}`).join(', ');
-  if (REF.deaths[pos] && typeof g.deaths === 'number') out.push(`${g.deaths} dødsfald - ${pos} i snit i sejre / nederlag: ${list(REF.deaths[pos], ([w, l]) => `${fix(w)} / ${fix(l)}`)}`);
-  if (REF.cs[pos] && typeof g.csPerMin === 'number') out.push(`${fix(g.csPerMin)} CS/min - typisk ${pos}: ${list(REF.cs[pos], (x) => fix(x))}`);
-  if (REF.vision[pos] && typeof st.vision === 'number' && dur) out.push(`${fix(st.vision / (dur / 60), 2)} vision score/min - typisk ${pos}: ${list(REF.vision[pos], (x) => fix(x, 2))}`);
-  if (REF.controlWards[pos] && typeof st.controlWards === 'number') out.push(`${st.controlWards} Control Wards - typisk ${pos}: ${list(REF.controlWards[pos], (x) => fix(x))}`);
+  if (REF.deaths[pos] && typeof g.deaths === 'number') out.push(`${g.deaths} ${g.deaths === 1 ? 'death' : 'deaths'} - ${pos} average in wins / losses: ${list(REF.deaths[pos], ([w, l]) => `${fix(w)} / ${fix(l)}`)}`);
+  if (REF.cs[pos] && typeof g.csPerMin === 'number') out.push(`${fix(g.csPerMin)} CS/min - typical ${pos}: ${list(REF.cs[pos], (x) => fix(x))}`);
+  if (REF.vision[pos] && typeof st.vision === 'number' && dur) out.push(`${fix(st.vision / (dur / 60), 2)} vision score/min - typical ${pos}: ${list(REF.vision[pos], (x) => fix(x, 2))}`);
+  if (REF.controlWards[pos] && typeof st.controlWards === 'number') out.push(`${st.controlWards} Control Wards - typical ${pos}: ${list(REF.controlWards[pos], (x) => fix(x))}`);
   return out;
 }
 
@@ -3643,15 +3643,15 @@ function metricSplit(m, games, exclude = null) {
   return out;
 }
 const splitText = (s) => (s.m.bool
-  ? `${s.m.label}: ${s.badWins} af ${s.bad} sejre - foran ved 10 min uden det: ${s.goodWins} af ${s.good}`
-  : `${s.m.label} (din median ${s.m.fmt(s.med)}): ${s.m.low ? 'flere' : 'færre'} end medianen ${s.badWins} af ${s.bad} sejre - ellers ${s.goodWins} af ${s.good}`);
+  ? `${s.m.label}: ${s.badWins} of ${s.bad} won - ahead at 10 min without it: ${s.goodWins} of ${s.good}`
+  : `${s.m.label} (your median ${s.m.fmt(s.med)}): ${s.m.low ? 'more' : 'fewer'} than the median ${s.badWins} of ${s.bad} won - otherwise ${s.goodWins} of ${s.good}`);
 
 // Gruppen tallene sammenlignes med: dine kampe i samme rolle (vision og CS afhænger af rollen), eller alle
 // dine kampe, hvis rollen har under 10.
 function climbGroup(position) {
   const all = srGames().filter(knownResult);
   const same = position ? all.filter((g) => g.position === position) : [];
-  return same.length >= PATTERN_MIN_GAMES ? { games: same, scope: `dine ${position}-kampe` } : { games: all, scope: 'alle dine kampe' };
+  return same.length >= PATTERN_MIN_GAMES ? { games: same, scope: `your ${position} games` } : { games: all, scope: 'all your games' };
 }
 
 // Op til 3 huller i én kamp: tal hvor kampen var værre end din median, sorteret efter hvad de koster dig.
@@ -3666,13 +3666,13 @@ function gameLeaks(g) {
     if (!s || !s.worse(v)) continue;
     let text;
     if (m.key === 'thrown') {
-      text = `Foran i lanen ved 10 min (+${gnum(g.review.at[10].gold)} g), men holdet var ${gnum(-teamGoldAt(g, 20))} g bagud ved 20 min.`;
+      text = `Ahead in lane at 10 min (+${gnum(g.review.at[10].gold)} g), but your team was ${gnum(-teamGoldAt(g, 20))} g behind at 20 min.`;
     } else {
       const extra = m.key === 'objDead' ? ` (${objList(g.review.objectives.filter((o) => !o.mine && o.dead))})` : '';
-      text = `${m.label}: ${m.fmt(v)}${extra} - din median er ${m.fmt(s.med)}.`;
+      text = `${m.label}: ${m.fmt(v)}${extra} - your median is ${m.fmt(s.med)}.`;
     }
-    const wins = m.bool ? `Samme forløb i ${scope}: ${s.badWins} af ${s.bad} sejre - foran ved 10 min uden det: ${s.goodWins} af ${s.good}.`
-      : `I ${scope}: ${s.m.low ? 'flere' : 'færre'} end medianen ${s.badWins} af ${s.bad} sejre - ellers ${s.goodWins} af ${s.good}.`;
+    const wins = m.bool ? `Same pattern in ${scope}: ${s.badWins} of ${s.bad} won - ahead at 10 min without it: ${s.goodWins} of ${s.good}.`
+      : `In ${scope}: ${s.m.low ? 'more' : 'fewer'} than the median ${s.badWins} of ${s.bad} won - otherwise ${s.goodWins} of ${s.good}.`;
     leaks.push({ key: m.key, text, wins, cost: s.cost, tip: CLIMB_TIPS[m.key] || null });
   }
   leaks.sort((a, b) => (b.cost ?? -2) - (a.cost ?? -2));
@@ -3721,7 +3721,7 @@ function streakStats(list = recentSorted()) {
 // Tilt-vagten: hvor mange tab i træk før din egen win rate falder (din data: mindst 5 kampe efter k tab i træk
 // og lavere win rate end ellers). Har du for få kampe, bruges kildens tal (TILT_FALLBACK).
 const TILT_FALLBACK = 2;
-const TILT_SOURCE = 'I iTeros analyse af 100.000 kampe var win rate 48,8 % efter 2 tab i træk, og Gold-spillere der køede igen med det samme havde den laveste win rate.';
+const TILT_SOURCE = 'In iTero\'s analysis of 100,000 games, win rate was 48.8% after 2 losses in a row, and Gold players who queued again right away had the lowest win rate.';
 const TILT_URL = 'https://www.itero.gg/articles/lol-tilt';
 function tiltThreshold(s) {
   if (!s) return { k: TILT_FALLBACK, own: false };
@@ -3737,9 +3737,9 @@ function tiltGuard(s = streakStats()) {
   const t = tiltThreshold(s);
   if (s.current < t.k) return null;
   const row = s.after[Math.min(3, s.current)];
-  const own = row.games >= 5 ? ` I dine egne kampe vandt du ${row.wins} af ${row.games} lige efter ${Math.min(3, s.current)}${s.current >= 3 ? '+' : ''} tab i træk (alle dine kampe: ${s.wins} af ${s.games}).` : '';
+  const own = row.games >= 5 ? ` In your own games you won ${row.wins} of ${row.games} right after ${Math.min(3, s.current)}${s.current >= 3 ? '+' : ''} losses in a row (all your games: ${s.wins} of ${s.games}).` : '';
   const src = t.own ? '' : ` ${TILT_SOURCE}`;
-  return { text: `${s.current} tab i træk.${own}${src} En kort pause før næste kø er et godt valg - det er helt dit valg.`, url: t.own ? null : TILT_URL };
+  return { text: `${s.current} losses in a row.${own}${src} A short break before your next queue is a good idea - it is entirely your call.`, url: t.own ? null : TILT_URL };
 }
 
 // Henter klientens kamphistorik (kun GET, kun når klienten er ledig) til tilt- og tidspunkt-tallene.
@@ -3801,9 +3801,9 @@ function leadLine(games) {
   const ahead = at.filter((g) => g.review.at[10].gold > 0);
   const lost = ahead.filter((g) => typeof teamGoldAt(g, 20) === 'number' && teamGoldAt(g, 20) < 0);
   const behind20 = games.filter((g) => typeof teamGoldAt(g, 20) === 'number' && teamGoldAt(g, 20) < 0);
-  return `Foran i lanen ved 10 min i ${ahead.length} af ${at.length} kampe - vandt ${winsOf(ahead)} af de ${ahead.length}.` +
-    (lost.length ? ` I ${lost.length} af dem var holdet bagud ved 20 min (${winsOf(lost)} sejre).` : '') +
-    (behind20.length ? ` Holdet bagud ved 20 min i alt: ${winsOf(behind20)} af ${behind20.length} sejre.` : '');
+  return `Ahead in lane at 10 min in ${ahead.length} of ${at.length} games - won ${winsOf(ahead)} of those ${ahead.length}.` +
+    (lost.length ? ` In ${lost.length} of them your team was behind at 20 min (${winsOf(lost)} won).` : '') +
+    (behind20.length ? ` Team behind at 20 min in total: ${winsOf(behind20)} of ${behind20.length} won.` : '');
 }
 
 // Champion-pulje i dine seneste 20 kampe.
@@ -3826,7 +3826,7 @@ function poolView(games) {
     champions: new Set(last.map((g) => g.championId)).size,
     roles: new Set(last.map((g) => g.position)).size,
     list: list.slice(0, 6).map(({ key, ...x }) => x),
-    topVsRest: rest.length >= 3 ? `Dine 2 mest spillede: ${winsOf(inTop)} af ${inTop.length} sejre - alle andre: ${winsOf(rest)} af ${rest.length}` : null,
+    topVsRest: rest.length >= 3 ? `Your 2 most played: ${winsOf(inTop)} of ${inTop.length} won - all others: ${winsOf(rest)} of ${rest.length}` : null,
   };
 }
 
@@ -3869,7 +3869,7 @@ function climbView() {
     costs: splits.slice(0, 3).map((s) => ({ text: splitText(s), tip: CLIMB_TIPS[s.m.key] || null })),
     lead: leadLine(games),
     phases: deathPhases(games),
-    multi: allDeaths.length >= 20 ? `${allDeaths.filter((d) => d.n >= 2).length} af ${allDeaths.length} dødsfald var mod 2 eller flere fjender` : null,
+    multi: allDeaths.length >= 20 ? `${allDeaths.filter((d) => d.n >= 2).length} of ${allDeaths.length} deaths were vs 2 or more enemies` : null,
     trends: trendRows(games),
     pool: poolView(srGames()),
     tilt: st ? { games: st.games, wins: st.wins, after: st.after, nth: st.nth, hour: st.hour, k: tilt.k, own: tilt.own, gapMin: SESSION_GAP_MS / 60000 } : null,
@@ -3941,20 +3941,20 @@ const ALL_ROLES = POSITIONS;
 
 // Kilder til rådene (hentet og læst 9/11-2026 - se docs/research-coach.md).
 const SRC = {
-  midGuide: { name: 'dodge.gg mid lane guide 2026: "Before Dragon, Baron, or Grubs, shove the mid wave" og "Always push the wave before leaving lane"', url: 'https://www.dodge.gg/en-US/lol/news/mid-lane-guide-2026' },
+  midGuide: { name: 'dodge.gg mid lane guide 2026: "Before Dragon, Baron, or Grubs, shove the mid wave" and "Always push the wave before leaving lane"', url: 'https://www.dodge.gg/en-US/lol/news/mid-lane-guide-2026' },
   midRoam: { name: 'Dignitas, mid-roaming-guide: "It is best to roam when you have lane priority over your opponent"', url: 'https://dignitas.gg/articles/leave-lane-win-game-a-mid-laners-guide-to-roaming-league-of-legends' },
   jgGuide: { name: 'dodge.gg jungle guide 2026: "Your laner has CC to chain with yours - a gank without follow-up CC usually fails"', url: 'https://www.dodge.gg/en-US/lol/news/jungle-guide-2026' },
-  timing: { name: 'Dignitas, timing af objectives: "All these details should be accounted for within about a minute before the objective spawns"', url: 'https://dignitas.gg/articles/blogs/League-of-Legends/14839/a-guide-on-timing-and-tracking-objectives-in-league-of-legends' },
-  setup: { name: 'metabot.gg objective-guide: "Set up 60-90 seconds early" og vær "shoved in before Rift Herald or a Dragon spawns"', url: 'https://metabot.gg/en/league/guides/objectives-dragon-baron-herald-grubs' },
-  recall: { name: 'Dignitas, recall-guide: at recalle 30 sek. før dragen spawner efterlader holdet med en mand for lidt', url: 'https://dignitas.gg/articles/summoner-phone-home-a-guide-to-recalls' },
-  macro: { name: 'Dignitas, mid/late game-guide: "prioritize being with your team" og "Taking the risk of overstaying is how most people give up their leads"', url: 'https://dignitas.gg/articles/macro-game-level-up-a-mid-to-late-game-league-of-legends-guide' },
+  timing: { name: 'Dignitas, objective timing: "All these details should be accounted for within about a minute before the objective spawns"', url: 'https://dignitas.gg/articles/blogs/League-of-Legends/14839/a-guide-on-timing-and-tracking-objectives-in-league-of-legends' },
+  setup: { name: 'metabot.gg objective guide: "Set up 60-90 seconds early" and be "shoved in before Rift Herald or a Dragon spawns"', url: 'https://metabot.gg/en/league/guides/objectives-dragon-baron-herald-grubs' },
+  recall: { name: 'Dignitas, recall guide: recalling 30 sec before Dragon spawns leaves your team a player short', url: 'https://dignitas.gg/articles/summoner-phone-home-a-guide-to-recalls' },
+  macro: { name: 'Dignitas, mid/late game guide: "prioritize being with your team" and "Taking the risk of overstaying is how most people give up their leads"', url: 'https://dignitas.gg/articles/macro-game-level-up-a-mid-to-late-game-league-of-legends-guide' },
   split: { name: 'Dignitas, split pushing 101: "If you aren\'t warding or watching your minimap and are just mindlessly pushing, you\'re literally asking to lose the game"', url: 'https://dignitas.gg/articles/blogs/League-of-Legends/14349/split-pushing-101-an-in-depth-league-of-legends-guide' },
-  topTp: { name: 'Dignitas, Teleport i top: Teleport til bot-ganks og til drage- eller Herald-kampe', url: 'https://dignitas.gg/articles/blogs/League-of-Legends/9558/the-uses-of-top-lane-teleport' },
-  sins: { name: 'Dignitas "Sins of Silver": "Kills alone don\'t close games"; tårnplader er permanente og giver 120 g (patch 26.1)', url: 'https://dignitas.gg/articles/sins-of-silver-mistakes-low-elo-players-insist-on-making' },
-  exyuClear: { name: 'Dignitas med DIG-jungler eXyu (maj 2024): langsom clear er "The number one thing I see from lower ELO Junglers"', url: 'https://dignitas.gg/articles/identifying-and-fixing-jungler-mistakes-with-dig-exyu' },
-  exyuGank: { name: 'Dignitas med DIG-jungler eXyu (maj 2024): "Your primary job as a Jungler is Map Control, not Ganking" - en tabende lane er "nine times out of ten" ikke gank\'et værd', url: 'https://dignitas.gg/articles/identifying-and-fixing-jungler-mistakes-with-dig-exyu' },
-  jgMyths: { name: 'Dignitas, 5 jungle-myter (dec. 2025): byt objectives på tværs af kortet - laners "will rarely rotate without help"', url: 'https://dignitas.gg/articles/the-5-most-common-jungle-myths-and-why-they-re-wrong' },
-  deaths: { name: 'amitilted.com (65.569 spiller-kampe, NA, okt. 2026): tabte kampe har 2-3 flere dødsfald end vundne i alle ranks og roller', url: 'https://amitilted.com/stats/deaths' },
+  topTp: { name: 'Dignitas, Teleport in top: Teleport for bot ganks and for Dragon or Herald fights', url: 'https://dignitas.gg/articles/blogs/League-of-Legends/9558/the-uses-of-top-lane-teleport' },
+  sins: { name: 'Dignitas "Sins of Silver": "Kills alone don\'t close games"; turret plates are permanent and give 120 g (patch 26.1)', url: 'https://dignitas.gg/articles/sins-of-silver-mistakes-low-elo-players-insist-on-making' },
+  exyuClear: { name: 'Dignitas with DIG jungler eXyu (May 2024): a slow clear is "The number one thing I see from lower ELO Junglers"', url: 'https://dignitas.gg/articles/identifying-and-fixing-jungler-mistakes-with-dig-exyu' },
+  exyuGank: { name: 'Dignitas with DIG jungler eXyu (May 2024): "Your primary job as a Jungler is Map Control, not Ganking" - a losing lane is "nine times out of ten" not worth a gank', url: 'https://dignitas.gg/articles/identifying-and-fixing-jungler-mistakes-with-dig-exyu' },
+  jgMyths: { name: 'Dignitas, 5 jungle myths (Dec 2025): trade objectives across the map - laners "will rarely rotate without help"', url: 'https://dignitas.gg/articles/the-5-most-common-jungle-myths-and-why-they-re-wrong' },
+  deaths: { name: 'amitilted.com (65,569 player-games, NA, Oct 2026): lost games have 2-3 more deaths than won games in all ranks and roles', url: 'https://amitilted.com/stats/deaths' },
 };
 
 // Holdets side af sagen: tog dit hold monsteret med og uden dig, og var I flere/færre end fjenden ved pitten.
@@ -3963,93 +3963,93 @@ function pitTeam(games, kinds, where) {
   const w = takes.filter((o) => o.near); const wo = takes.filter((o) => !o.near);
   if (w.length < 3 || wo.length < 3) return null;
   const fewer = wo.filter((o) => typeof o.al === 'number' && typeof o.en === 'number' && o.al < o.en).length;
-  return `Med dig ved ${where} tog dit hold den i ${w.filter((o) => o.mine).length} af ${w.length} - uden dig i ${wo.filter((o) => o.mine).length} af ${wo.length}` +
-    ` (og uden dig var I færre end fjenden ved ${where} i ${fewer} af de ${wo.length}).`;
+  return `With you at ${where} your team took it in ${w.filter((o) => o.mine).length} of ${w.length} - without you in ${wo.filter((o) => o.mine).length} of ${wo.length}` +
+    ` (and without you your team had fewer than the enemy at ${where} in ${fewer} of those ${wo.length}).`;
 }
 // Hvor dine ganks gik hen, og hvor ofte du selv døde lige efter.
 function gankLanes(games) {
   const gs = games.flatMap((g) => g.review.ganks || []);
   if (!gs.length) return null;
   const n = (l) => gs.filter((x) => x.lane === l).length;
-  return `Dine kills/assists i lanes før 10 min: ${n('Top')} top, ${n('Mid')} mid, ${n('Bot')} bot - i ${gs.filter((x) => x.died).length} af de ${gs.length} døde du selv inden for ${GANK_FIGHT_SEC} sek.`;
+  return `Your kills/assists in lanes before 10 min: ${n('Top')} top, ${n('Mid')} mid, ${n('Bot')} bot - in ${gs.filter((x) => x.died).length} of those ${gs.length} you died yourself within ${GANK_FIGHT_SEC} sec.`;
 }
 
 // De målbare råd. kind 'share' = "X af Y" (højere er bedre), 'count' = antal pr. kamp (low: true = færre er bedre).
 // do[rolle] = én konkret ting til næste kamp (fra kilden). roles = hvilke roller rådet gælder for.
 const COACH_ADVICE = [
-  { key: 'dragon', kind: 'share', title: 'Vær ved dragen', unit: 'drager', roles: ALL_ROLES,
+  { key: 'dragon', kind: 'share', title: 'Be at Dragon', unit: 'Dragons', roles: ALL_ROLES,
     get: (g) => { const xs = epicTakes(g.review, ['DRAGON']); return xs.length ? { hit: xs.filter((o) => o.near).length, of: xs.length } : null; },
-    extra: (games) => pitTeam(games, ['DRAGON'], 'dragen'),
+    extra: (games) => pitTeam(games, ['DRAGON'], 'Dragon'),
     do: {
-      MID: 'Skub mid-bølgen ind under deres tårn ca. et minut før dragen spawner, og gå så mod floden ved dragen - før deres mid gør det.',
-      JUNGLE: 'Læg din clear, så du står ved dragen når den spawner (første gang 5:00, så hvert 5. min), og start den først når bot eller mid har skubbet.',
-      TOP: 'Hav Teleport klar når dragen spawner, og brug den til drage-kampen frem for at skubbe videre i top.',
-      ADC: 'Skub bot-bølgen ind ca. et minut før dragen, recall i god tid, og gå til pitten sammen med din support.',
-      SUPPORT: 'Ward floden ved dragen ca. et minut før den spawner, og få din ADC med derhen efter et skub.',
+      MID: 'Shove the mid wave under their turret about a minute before Dragon spawns, then move to the river at Dragon - before their mid does.',
+      JUNGLE: 'Path your clear so you are at Dragon when it spawns (first at 5:00, then every 5 min), and only start it once bot or mid has pushed.',
+      TOP: 'Have Teleport up when Dragon spawns, and use it for the Dragon fight instead of pushing on in top.',
+      ADC: 'Shove the bot wave about a minute before Dragon, recall in good time, and walk to the pit with your support.',
+      SUPPORT: 'Ward the river at Dragon about a minute before it spawns, and bring your ADC there after a push.',
     },
     src: { MID: 'midGuide', JUNGLE: 'timing', TOP: 'topTp', ADC: 'recall', SUPPORT: 'setup' } },
-  { key: 'topside', kind: 'share', title: 'Vær ved voidgrubs, Herald og Baron', unit: 'voidgrubs/Herald/Baron', roles: ALL_ROLES,
+  { key: 'topside', kind: 'share', title: 'Be at Void Grubs, Herald and Baron', unit: 'Void Grubs/Herald/Baron', roles: ALL_ROLES,
     get: (g) => { const xs = epicTakes(g.review, TOPSIDE); return xs.length ? { hit: xs.filter((o) => o.near).length, of: xs.length } : null; },
-    extra: (games) => pitTeam(games, TOPSIDE, 'pitten'),
+    extra: (games) => pitTeam(games, TOPSIDE, 'the pit'),
     do: {
-      MID: 'Skub mid før voidgrubs (8:00), Herald (15:00) og Baron (20:00), og gå mod top-siden af floden, så holdet er flere end dem.',
-      JUNGLE: 'Planlæg ruten mod top-siden til voidgrubs ved 8:00 og Herald ved 15:00, når top eller mid har skubbet.',
-      TOP: 'Skub top-bølgen før voidgrubs og Herald, så du kan gå direkte til pitten (den ligger på din side af kortet).',
-      ADC: 'Efter 20 min: følg holdet til Baron - skub bot-bølgen først, gå så med midt gennem junglen.',
-      SUPPORT: 'Ward top-siden af floden ca. et minut før voidgrubs, Herald og Baron, og gå med holdet derhen.',
+      MID: 'Push mid before Void Grubs (8:00), Herald (15:00) and Baron (20:00), and move to the top side of the river so your team has more than them.',
+      JUNGLE: 'Plan your path toward top side for Void Grubs at 8:00 and Herald at 15:00, once top or mid has pushed.',
+      TOP: 'Push the top wave before Void Grubs and Herald so you can walk straight to the pit (it is on your side of the map).',
+      ADC: 'After 20 min: follow your team to Baron - push the bot wave first, then go through the jungle via mid.',
+      SUPPORT: 'Ward the top side of the river about a minute before Void Grubs, Herald and Baron, and go there with your team.',
     },
     src: { MID: 'midGuide', JUNGLE: 'jgGuide', TOP: 'setup', ADC: 'macro', SUPPORT: 'setup' } },
-  { key: 'objDeath', kind: 'count', low: true, title: 'Dø ikke lige før et objective', unit: 'dødsfald der gav fjenden et stort monster', roles: ALL_ROLES,
+  { key: 'objDeath', kind: 'count', low: true, title: 'Do not die right before an objective', unit: 'deaths that gave the enemy an epic monster', roles: ALL_ROLES,
     get: (g) => (Array.isArray(g.review?.objectives) ? objDeaths(g.review).length : null),
-    do: { ALL: 'Når dragen eller Baron spawner inden for et minut: tag ingen risiko alene - recall i god tid og kom tilbage med fuldt liv, i stedet for at farme dybt på deres halvdel.' },
+    do: { ALL: 'When Dragon or Baron spawns within a minute: take no risks alone - recall in good time and come back with full HP, instead of farming deep on their half.' },
     src: { ALL: 'timing' } },
-  { key: 'sideAlone', kind: 'count', low: true, title: 'Bliv ikke alene i en sidelane sent', unit: 'dødsfald alene i en sidelane efter 20 min', roles: ALL_ROLES,
+  { key: 'sideAlone', kind: 'count', low: true, title: 'Do not stay alone in a side lane late', unit: 'deaths alone in a side lane after 20 min', roles: ALL_ROLES,
     get: (g) => ((g.review?.dur || 0) >= COACH_LATE_SEC && (g.review.deaths || []).every((d) => d.t < COACH_LATE_SEC || !(d.zone === 'Top' || d.zone === 'Bot') || typeof d.alone === 'boolean')
       ? g.review.deaths.filter((d) => d.alone).length : null),
-    do: { ALL: 'Efter 20 min: når Baron eller dragen er oppe, eller du ikke kan se mindst 3 fjender på kortet, så gå til holdet i midten i stedet for at skubbe en sidelane alene.',
-      TOP: 'Efter 20 min: split kun når du kan se fjenderne på kortet og har ward foran dig - ellers gå til holdet, før Baron eller dragen spawner.' },
+    do: { ALL: 'After 20 min: when Baron or Dragon is up, or you cannot see at least 3 enemies on the map, group with your team in mid instead of pushing a side lane alone.',
+      TOP: 'After 20 min: only split when you can see the enemies on the map and have wards ahead of you - otherwise group before Baron or Dragon spawns.' },
     src: { ALL: 'macro', TOP: 'split' } },
-  { key: 'outnumbered', kind: 'count', low: true, title: 'Undgå at blive fanget 1 mod 2', unit: 'dødsfald mod 2+ fjender', roles: ALL_ROLES,
+  { key: 'outnumbered', kind: 'count', low: true, title: 'Avoid getting caught 1v2', unit: 'deaths vs 2+ enemies', roles: ALL_ROLES,
     get: (g) => (Array.isArray(g.review?.deaths) ? g.review.deaths.filter((d) => d.n >= 2).length : null),
-    do: { ALL: 'Når 2 eller flere fjender ikke kan ses på kortet, så træk dig mod dit tårn eller holdet, før du farmer videre eller går ind i en busk.' },
+    do: { ALL: 'When 2 or more enemies are missing from the map, back off toward your turret or team before you keep farming or walk into a bush.' },
     src: { ALL: 'deaths' } },
-  { key: 'roam', kind: 'count', low: false, title: 'Roam mere', unit: 'kills/assists i andre lanes før 14 min', roles: ['MID', 'TOP', 'SUPPORT'],
+  { key: 'roam', kind: 'count', low: false, title: 'Roam more', unit: 'kills/assists in other lanes before 14 min', roles: ['MID', 'TOP', 'SUPPORT'],
     get: (g) => (Array.isArray(g.review?.roams) ? g.review.roams.length : null),
     do: {
-      MID: 'Skub bølgen ind under deres tårn (kanon-bølgen er et godt tidspunkt), og gå så bot eller top - bot hvis dragen snart spawner.',
-      TOP: 'Brug Teleport til en bot-gank eller drage-kamp, når den er klar og din bølge er skubbet.',
-      SUPPORT: 'Efter et skub i bot: gå med din jungler eller til mid, når din ADC er sikker eller recaller.',
+      MID: 'Shove the wave under their turret (the cannon wave is a good time), then go bot or top - bot if Dragon spawns soon.',
+      TOP: 'Use Teleport for a bot gank or Dragon fight when it is up and your wave is pushed.',
+      SUPPORT: 'After a push in bot: go with your jungler or to mid when your ADC is safe or recalling.',
     },
     src: { MID: 'midGuide', TOP: 'topTp', SUPPORT: 'midRoam' } },
-  { key: 'gank', kind: 'count', low: false, title: 'Gank lanes der kan følge op', unit: 'lykkede ganks før 10 min', roles: ['JUNGLE'],
+  { key: 'gank', kind: 'count', low: false, title: 'Gank lanes that can follow up', unit: 'successful ganks before 10 min', roles: ['JUNGLE'],
     extra: gankLanes,
     get: (g) => (Array.isArray(g.review?.ganks) && g.review.ganks.every((x) => typeof x.died === 'boolean') ? g.review.ganks.filter((x) => !x.died).length : null),
-    do: { JUNGLE: 'Gank den lane hvor din laner har CC og bølgen skubber mod jeres tårn - og gå videre til en anden lane, hvis din laner har lavt liv eller fjenden har en stor bølge.' },
+    do: { JUNGLE: 'Gank the lane where your laner has CC and the wave is pushing toward your turret - and move on to another lane if your laner is low or the enemy has a big wave.' },
     src: { JUNGLE: 'jgGuide' } },
-  { key: 'jgDuel', kind: 'count', low: false, title: 'Vind duellen mod deres jungler', unit: 'CS foran deres jungler ved 10 min', roles: ['JUNGLE'],
+  { key: 'jgDuel', kind: 'count', low: false, title: 'Win the duel vs their jungler', unit: 'CS ahead of their jungler at 10 min', roles: ['JUNGLE'],
     get: (g) => duelAt(g.review, 10)?.cs ?? null,
-    do: { JUNGLE: 'Øv din første clear i Practice Tool uden leash til den er færdig ca. 3:30, og lad ingen camps stå, når du går forbi dem - tag dem før du ganker.' },
+    do: { JUNGLE: 'Practice your first clear in Practice Tool without a leash until it finishes around 3:30, and leave no camps up as you pass them - take them before you gank.' },
     src: { JUNGLE: 'exyuClear' } },
-  { key: 'behindGank', kind: 'count', low: true, title: 'Gank ikke lanes der er bagud', unit: 'ganks i lanes 1.000+ g bagud', roles: ['JUNGLE'],
+  { key: 'behindGank', kind: 'count', low: true, title: 'Do not gank lanes that are behind', unit: 'ganks in lanes 1,000+ g behind', roles: ['JUNGLE'],
     get: (g) => behindGanks(g.review)?.length ?? null,
-    do: { JUNGLE: 'Tjek scoreboardet før et gank: er lanen 3+ kills bagud, så clear den side af junglen i stedet, og gank en lane der står lige eller er foran.' },
+    do: { JUNGLE: 'Check the scoreboard before a gank: if the lane is 3+ kills behind, clear that side of the jungle instead and gank a lane that is even or ahead.' },
     src: { JUNGLE: 'exyuGank' } },
-  { key: 'freeObj', kind: 'count', low: true, title: 'Byt når fjenden tager et objective', unit: 'store monstre fjenden fik gratis før 20 min', roles: ['JUNGLE'],
+  { key: 'freeObj', kind: 'count', low: true, title: 'Trade when the enemy takes an objective', unit: 'epic monsters the enemy got for free before 20 min', roles: ['JUNGLE'],
     get: (g) => freeEpics(g.review)?.length ?? null,
-    do: { JUNGLE: 'Når deres jungler viser sig ved dragen eller pitten, og I ikke kan nå det: tag det modsatte monster, et tårn eller deres camps i den anden side med det samme.' },
+    do: { JUNGLE: 'When their jungler shows at Dragon or the pit and your team cannot get there: take the opposite monster, a turret or their camps on the other side right away.' },
     src: { JUNGLE: 'jgMyths' } },
-  { key: 'planGank', kind: 'share', title: 'Gank de lanes der vinder', unit: 'ganks i lanes der vandt matchuppet', roles: ['JUNGLE'],
+  { key: 'planGank', kind: 'share', title: 'Gank the lanes that win', unit: 'ganks in lanes that won their matchup', roles: ['JUNGLE'],
     get: (g) => { const p = g.jgPlan?.play; const gk = g.review?.ganks; return p?.length && Array.isArray(gk) && gk.length ? { hit: gk.filter((x) => p.includes(x.lane)).length, of: gk.length } : null; },
-    do: { JUNGLE: 'Læs jungle-planen i champion select, og læg dine første ganks i de lanes den siger vinder matchuppet.' },
+    do: { JUNGLE: 'Read the jungle plan in champion select, and put your first ganks in the lanes it says win their matchup.' },
     src: { JUNGLE: 'jgMyths' } },
-  { key: 'convert', kind: 'count', low: false, title: 'Omsæt din føring', unit: 'tårne og store monstre til dit hold 10-20 min (når du var foran ved 10)', roles: ALL_ROLES,
+  { key: 'convert', kind: 'count', low: false, title: 'Convert your lead', unit: 'turrets and epic monsters for your team 10-20 min (when you were ahead at 10)', roles: ALL_ROLES,
     get: (g) => {
       const r = g.review; const a = r?.at?.[10]?.gold;
       if (typeof a !== 'number' || a <= 0 || (r.dur || 0) < COACH_LATE_SEC || !Array.isArray(r.objectives)) return null;
       const towers = r.objectives.filter((o) => o.k === 'TOWER' && o.mine && o.t >= 600 && o.t < COACH_LATE_SEC).length;
       return towers + epicTakes(r, EPIC_MONSTERS).filter((o) => o.mine && o.t >= 600 && o.t < COACH_LATE_SEC).length;
     },
-    do: { ALL: 'Når du er foran efter lanen, så slå tårnet i din lane (pladerne er permanente og giver 120 g) og gå med holdet til næste drage i stedet for at jagte kills alene.' },
+    do: { ALL: 'When you are ahead after laning, hit the turret in your lane (plates are permanent and give 120 g) and group for the next Dragon instead of chasing kills alone.' },
     src: { ALL: 'sins' } },
 ];
 const adviceDo = (a, role) => a.do[role] || a.do.ALL || Object.values(a.do)[0];
@@ -4061,8 +4061,8 @@ const coachValue = (a, g) => { const v = a.get(g); return v == null ? null : a.k
 function coachGroup(position, championId) {
   const role = srGames().filter((g) => g.position === position && coachReady(g));
   const champ = championId ? role.filter((g) => g.championId === Number(championId)) : [];
-  if (champ.length >= COACH_MIN_GAMES) return { games: champ, scope: `dine ${champ[0].champion} ${position}-kampe` };
-  return { games: role, scope: `dine ${position}-kampe` };
+  if (champ.length >= COACH_MIN_GAMES) return { games: champ, scope: `your ${champ[0].champion} ${position} games` };
+  return { games: role, scope: `your ${position} games` };
 }
 
 // Ét råd målt i gruppen: median-split (sejre på hver side) + samlede tal i sejre og nederlag.
@@ -4085,19 +4085,19 @@ function coachSplit(a, games, exclude = null) {
   const cost = bad.length >= 3 && good.length >= 3 ? winsOf(good) / good.length - winsOf(bad) / bad.length : null;
   return { a, med, n: xs.length, worse, bad: bad.length, badWins: winsOf(bad), good: good.length, goodWins: winsOf(good), wins: won.length, losses: lost.length, agg, agrees, cost, values: xs };
 }
-const cpct = (x) => `${Math.round(x * 100)} %`;
+const cpct = (x) => `${Math.round(x * 100)}%`;
 // "Du var ved 4 af 17 drager i dine nederlag mod 11 af 15 i sejrene" / "6 i 9 nederlag mod 1 i 8 sejre".
 function coachEvidence(s) {
   const { a, agg } = s;
-  if (a.kind === 'share') return `Du var ved ${agg.lossHit} af ${agg.lossOf} ${a.unit} i dine nederlag mod ${agg.winHit} af ${agg.winOf} i dine sejre.`;
+  if (a.kind === 'share') return `You were at ${agg.lossHit} of ${agg.lossOf} ${a.unit} in your losses vs ${agg.winHit} of ${agg.winOf} in your wins.`;
   const per = (n, k) => decs(n / k);
-  return `${a.unit[0].toUpperCase()}${a.unit.slice(1)}: ${agg.lossSum} i ${s.losses} nederlag (${per(agg.lossSum, s.losses)} pr. kamp) mod ${agg.winSum} i ${s.wins} sejre (${per(agg.winSum, s.wins)} pr. kamp).`;
+  return `${a.unit[0].toUpperCase()}${a.unit.slice(1)}: ${agg.lossSum} in ${s.losses} losses (${per(agg.lossSum, s.losses)} per game) vs ${agg.winSum} in ${s.wins} wins (${per(agg.winSum, s.wins)} per game).`;
 }
 function coachSplitText(s) {
   const { a } = s;
   const med = a.kind === 'share' ? cpct(s.med) : decs(s.med);
-  const side = a.kind === 'share' || !a.low ? 'under' : 'over';
-  return `Kampe ${side} din median (${med}): ${s.badWins} af ${s.bad} sejre - ellers ${s.goodWins} af ${s.good}.`;
+  const side = a.kind === 'share' || !a.low ? 'below' : 'above';
+  return `Games ${side} your median (${med}): ${s.badWins} of ${s.bad} won - otherwise ${s.goodWins} of ${s.good}.`;
 }
 function adviceItem(s, role, scope) {
   const src = adviceSrc(s.a, role);
@@ -4118,10 +4118,10 @@ function coachFor(position, championId = null) {
 // Kampens tal for ét råd ("I denne kamp: 0 af 3 drager").
 function coachGameText(a, g) {
   const v = a.get(g);
-  if (a.kind === 'share') return `I denne kamp var du ved ${v.hit} af ${v.of} ${a.unit}.`;
-  if (a.key === 'jgDuel') return `I denne kamp var du ${gnum(v)} CS ${v < 0 ? 'efter' : 'foran'} deres jungler ved 10 min.`;
-  if (a.key === 'convert') return `I denne kamp var du foran ved 10 min (+${gnum(g.review.at[10].gold)} g), og dit hold tog ${v} tårne/store monstre mellem 10 og 20 min.`;
-  return `I denne kamp: ${v} ${a.unit}.`;
+  if (a.kind === 'share') return `This game you were at ${v.hit} of ${v.of} ${a.unit}.`;
+  if (a.key === 'jgDuel') return `This game you were ${gnum(v)} CS ${v < 0 ? 'behind' : 'ahead of'} their jungler at 10 min.`;
+  if (a.key === 'convert') return `This game you were ahead at 10 min (+${gnum(g.review.at[10].gold)} g), and your team took ${v} turrets/epic monsters between 10 and 20 min.`;
+  return `This game: ${v} ${a.unit}.`;
 }
 // Efter kampen: op til 3 råd hvor kampen lå på den dårlige side af din median.
 function coachGame(g) {
@@ -4143,11 +4143,11 @@ function coachGame(g) {
 
 // Det der ikke kan måles fra klientens timeline (én position pr. minut, kun kills/bygninger/monstre).
 const COACH_UNMEASURED = [
-  'Teleport-brug (timelinen viser ikke summoner spells)',
-  'facecheck af buske og vision før du går ind (ingen ward-events i timelinen)',
-  'tracking af fjendens jungler og lane-prio (kun én position pr. minut)',
-  'om du viser dig på kortet uden grund som jungler (kun én position pr. minut, ingen ward-events)',
-  'recall-timing (kun omtrent: du kan stå i base på et minut-billede)',
+  'Teleport usage (the timeline does not show summoner spells)',
+  'facechecking bushes and vision before you go in (no ward events in the timeline)',
+  'tracking the enemy jungler and lane priority (only one position per minute)',
+  'whether you show on the map for no reason as jungler (only one position per minute, no ward events)',
+  'recall timing (only roughly: you may be in base on a once-per-minute snapshot)',
 ];
 
 // Kortet "Din coach": din mest spillede rolle (seneste 20 kampe) og de andre roller med antal.
@@ -4200,9 +4200,9 @@ function obsConnect() {
   if (!obsWanted() || obs.ws || Date.now() < obs.nextTry) return;
   clearTimeout(obs.closeTimer);
   obs.nextTry = Date.now() + 60000; // højst ét forsøg i minuttet, og kun én statuslinje
-  if (typeof WebSocket !== 'function') { setObsStatus('OBS-klip: denne version af programmet mangler WebSocket.'); return; }
+  if (typeof WebSocket !== 'function') { setObsStatus('OBS clips: this version of the app is missing WebSocket.'); return; }
   let ws;
-  try { ws = new WebSocket(obsUrl()); } catch { setObsStatus(`OBS svarer ikke (${obsUrl()}).`); return; }
+  try { ws = new WebSocket(obsUrl()); } catch { setObsStatus(`OBS is not responding (${obsUrl()}).`); return; }
   obs.ws = ws;
   obs.ready = false;
   ws.onerror = () => {};
@@ -4211,12 +4211,12 @@ function obsConnect() {
     obs.ws = null;
     obs.ready = false;
     obs.prepared = false;
-    for (const p of obs.pending.values()) p.reject(new Error('OBS-forbindelsen lukkede'));
+    for (const p of obs.pending.values()) p.reject(new Error('the OBS connection closed'));
     obs.pending.clear();
     if (!obsWanted()) return;
-    if (e?.code === 4009) setObsStatus('OBS afviste adgangskoden - tjek "obsPassword" i config.json.');
-    else if (!was) setObsStatus(`OBS svarer ikke (${obsUrl()}) - start OBS og slå WebSocket-serveren til. Prøver igen om lidt.`);
-    else setObsStatus('Forbindelsen til OBS blev afbrudt - prøver igen om lidt.');
+    if (e?.code === 4009) setObsStatus('OBS rejected the password - check "obsPassword" in config.json.');
+    else if (!was) setObsStatus(`OBS is not responding (${obsUrl()}) - start OBS and enable the WebSocket server. Retrying shortly.`);
+    else setObsStatus('The connection to OBS was lost - retrying shortly.');
   };
   ws.onmessage = (ev) => {
     let m;
@@ -4226,7 +4226,7 @@ function obsConnect() {
       const identify = { rpcVersion: 1, eventSubscriptions: 0 };
       if (auth) {
         const pw = String(app.cfg.obsPassword || '');
-        if (!pw) { setObsStatus('OBS kræver en adgangskode - skriv den i config.json som "obsPassword".'); ws.close(); return; }
+        if (!pw) { setObsStatus('OBS requires a password - put it in config.json as "obsPassword".'); ws.close(); return; }
         const b64 = (s) => createHash('sha256').update(s).digest('base64');
         identify.authentication = b64(b64(pw + auth.salt) + auth.challenge);
       }
@@ -4241,16 +4241,16 @@ function obsConnect() {
       obs.pending.delete(m.d.requestId);
       clearTimeout(p.timer);
       if (m.d.requestStatus?.result) p.resolve(m.d.responseData || {});
-      else p.reject(Object.assign(new Error(m.d.requestStatus?.comment || `kode ${m.d.requestStatus?.code}`), { code: m.d.requestStatus?.code }));
+      else p.reject(Object.assign(new Error(m.d.requestStatus?.comment || `code ${m.d.requestStatus?.code}`), { code: m.d.requestStatus?.code }));
     }
   };
 }
 
 function obsRequest(requestType, requestData) {
   return new Promise((resolve, reject) => {
-    if (!obs.ws || !obs.ready) return reject(new Error('OBS er ikke forbundet'));
+    if (!obs.ws || !obs.ready) return reject(new Error('OBS is not connected'));
     const requestId = `lrh-${++obs.seq}`;
-    const timer = setTimeout(() => { obs.pending.delete(requestId); reject(new Error('OBS svarede ikke')); }, 10000);
+    const timer = setTimeout(() => { obs.pending.delete(requestId); reject(new Error('OBS did not respond')); }, 10000);
     obs.pending.set(requestId, { resolve, reject, timer });
     obs.ws.send(JSON.stringify({ op: 6, d: { requestType, requestId, ...(requestData ? { requestData } : {}) } }));
   });
@@ -4266,21 +4266,21 @@ async function obsPrepare() {
       const st = await obsRequest('GetReplayBufferStatus');
       if (!st.outputActive) {
         await obsRequest('StartReplayBuffer');
-        log('OBS: replay buffer startet.');
+        log('OBS: replay buffer started.');
       }
       try { obs.lastPath = (await obsRequest('GetLastReplayBufferReplay')).savedReplayPath || null; } catch {}
-      doing.push('dine dødsfald gemmes som klip');
+      doing.push('your deaths are saved as clips');
     } catch (e) {
-      failed = `OBS: replay bufferen kunne ikke startes (${e.message}) - slå den til i OBS: Indstillinger -> Output -> Replay Buffer.`;
+      failed = `OBS: the replay buffer could not be started (${e.message}) - enable it in OBS: Settings -> Output -> Replay Buffer.`;
     }
   }
   if (app.cfg.recordGames) {
     const r = await obsStartRecording();
-    if (r === true) doing.push('kampen optages');
+    if (r === true) doing.push('the game is being recorded');
     else if (r) failed = failed ? `${failed} ${r}` : r;
   }
   await obsRememberDir().catch(() => {});
-  setObsStatus(failed || `OBS forbundet - ${doing.join(' og ')}.`);
+  setObsStatus(failed || `OBS connected - ${doing.join(' and ')}.`);
 }
 
 // ---------- Optag hele kampen (kun med recordGames: true) ----------
@@ -4289,13 +4289,13 @@ async function obsPrepare() {
 // Returnerer true (optager), eller en tekst om hvorfor ikke.
 async function obsStartRecording() {
   const g = app.game;
-  if (!g || !app.live) return 'OBS: ingen kamp at optage.';
-  if (g.rec) return g.rec.external ? 'OBS optog allerede, da kampen startede - programmet starter og stopper ikke din egen optagelse.' : true;
+  if (!g || !app.live) return 'OBS: no game to record.';
+  if (g.rec) return g.rec.external ? 'OBS was already recording when the game started - the app does not start or stop your own recording.' : true;
   try {
     const st = await obsRequest('GetRecordStatus');
     if (st.outputActive) {
       g.rec = { external: true };
-      return 'OBS optog allerede, da kampen startede - programmet starter og stopper ikke din egen optagelse.';
+      return 'OBS was already recording when the game started - the app does not start or stop your own recording.';
     }
     await obsRequest('StartRecord');
     const L = app.live;
@@ -4303,10 +4303,10 @@ async function obsStartRecording() {
     g.rec = { startedAt: Date.now(), t0: Math.round(t0 * 10) / 10 };
     history.pendingRecording = { ...g.rec, champ: g.championKey };
     saveHistory();
-    log(`OBS: optager kampen (fra ${mmss(t0)}).`);
+    log(`OBS: recording the game (from ${mmss(t0)}).`);
     return true;
   } catch (e) {
-    return `OBS: optagelsen kunne ikke startes (${e.message}).`;
+    return `OBS: the recording could not be started (${e.message}).`;
   }
 }
 
@@ -4320,10 +4320,10 @@ async function obsStopRecording() {
   try {
     const r = await obsRequest('StopRecord');
     const file = typeof r.outputPath === 'string' && r.outputPath ? r.outputPath : null;
-    log(file ? `OBS: optagelsen er gemt (${path.basename(file)}).` : 'OBS: optagelsen er stoppet.');
+    log(file ? `OBS: recording saved (${path.basename(file)}).` : 'OBS: recording stopped.');
     return file;
   } catch (e) {
-    log(`OBS: optagelsen kunne ikke stoppes (${e.message}) - stop den selv i OBS.`);
+    log(`OBS: the recording could not be stopped (${e.message}) - stop it yourself in OBS.`);
     return null;
   }
 }
@@ -4332,7 +4332,7 @@ function obsClipDeath(g, death) {
   if (!app.cfg.obsClips) return;
   setTimeout(async () => {
     if (!obs.ready) {
-      log(`OBS: dødsfaldet ${mmss(death.t)} kunne ikke klippes - OBS er ikke forbundet.`);
+      log(`OBS: the death at ${mmss(death.t)} could not be clipped - OBS is not connected.`);
       return;
     }
     try {
@@ -4347,7 +4347,7 @@ function obsClipDeath(g, death) {
           death.clip = p;
           // Nåede "Find klip" at finde filen først, står den nu kun ved dødsfaldet (programmets egen tid er mest præcis).
           for (const x of history.games) if (Array.isArray(x.clipLog)) x.clipLog = x.clipLog.filter((c) => c.file !== p);
-          log(`OBS: klip af dødsfaldet ${mmss(death.t)} gemt (${path.basename(p)}).`);
+          log(`OBS: clip of the death at ${mmss(death.t)} saved (${path.basename(p)}).`);
           // Gem med det samme: er kampen allerede gemt, står klippet i den (samme objekt). Ellers i pendingClips,
           // så en genstart midt i kampen ikke mister det (kobles til kampen, når den er gemt - se recoverClips).
           if (app.game === g) history.pendingClips.push({ file: p, t: death.t, at: death.at || Date.now(), gameId: g.gameId || null, killer: death.killer || null });
@@ -4356,9 +4356,9 @@ function obsClipDeath(g, death) {
           return;
         }
       }
-      log(`OBS: klippet af dødsfaldet ${mmss(death.t)} blev ikke færdigt i tide - "Find klip til mine kampe" kobler det bagefter.`);
+      log(`OBS: the clip of the death at ${mmss(death.t)} was not finished in time - "Find clips for my games" links it afterwards.`);
     } catch (e) {
-      log(`OBS: klippet kunne ikke gemmes (${e.message}).`);
+      log(`OBS: the clip could not be saved (${e.message}).`);
     }
   }, OBS_CLIP_DELAY);
 }
@@ -4520,11 +4520,11 @@ function listClipFiles(dirs) {
 }
 
 const CLIP_HOW = {
-  live: 'gemt under kampen',
-  order: 'samme antal klip og dødsfald - parret i tidsorden',
-  anchor: 'ud fra programmets egne klip i samme kamp',
-  offset: 'ud fra tidsforskellen mellem klippene og dødsfaldene',
-  none: 'kunne ikke afgøre hvilke dødsfald - vist som andre klip',
+  live: 'saved during the game',
+  order: 'same number of clips and deaths - paired in time order',
+  anchor: 'based on the app\'s own clips in the same game',
+  offset: 'based on the time offset between the clips and the deaths',
+  none: 'could not tell which deaths - shown as other clips',
 };
 
 // Kobl klip uden kamp til dine kampe og gem det i history.json med det samme. Synkron (ingen netværk).
@@ -4587,8 +4587,8 @@ function recoverClips(extraDirs = []) {
   }
   if (changed) saveHistory();
   for (const x of res.games) {
-    log(`Klip fundet til ${x.champion} (${new Date(x.date).toLocaleString('da-DK')}): ${x.paired} af ${x.files} koblet til et dødsfald` +
-      ` (${CLIP_HOW[x.how] || x.how})${x.other ? `, ${x.other} vist som andre klip fra kampen` : ''}.`);
+    log(`Clips found for ${x.champion} (${new Date(x.date).toLocaleString('en-US')}): ${x.paired} of ${x.files} linked to a death` +
+      ` (${CLIP_HOW[x.how] || x.how})${x.other ? `, ${x.other} shown as other clips from the game` : ''}.`);
   }
   return res;
 }
@@ -4681,16 +4681,16 @@ const REPLAY_API = (() => {
 })();
 const replayApi = (method, p, body) => localJson(REPLAY_API.protocol, REPLAY_API.port, method, p, {}, body, 3000);
 const REPLAY_BUSY = {
-  ChampSelect: 'Ikke under champion select.', InProgress: 'Ikke mens du er i kamp.', GameStart: 'Ikke mens en kamp starter.',
-  Reconnect: 'Ikke mens du er i kamp.', Matchmaking: 'Ikke mens du står i kø.', ReadyCheck: 'Ikke mens du står i kø.',
+  ChampSelect: 'Not during champion select.', InProgress: 'Not while you are in a game.', GameStart: 'Not while a game is starting.',
+  Reconnect: 'Not while you are in a game.', Matchmaking: 'Not while you are in queue.', ReadyCheck: 'Not while you are in queue.',
 };
 const REPLAY_FAIL = {
-  incompatible: 'Replayet er fra en anden patch og kan ikke afspilles i denne klient.',
-  missingOrExpired: 'Riot har ikke replayet længere (udløbet).',
-  lost: 'Replayet er gået tabt hos Riot.',
-  unsupported: 'Replays understøttes ikke for denne kamp.',
-  maxLimitReached: 'Klienten har for mange replays - slet nogle i replay-mappen.',
-  error: 'Klienten kunne ikke hente replayet.',
+  incompatible: 'The replay is from another patch and cannot be played in this client.',
+  missingOrExpired: 'Riot no longer has the replay (expired).',
+  lost: 'The replay was lost on Riot\'s side.',
+  unsupported: 'Replays are not supported for this game.',
+  maxLimitReached: 'The client has too many replays - delete some in the replay folder.',
+  error: 'The client could not download the replay.',
 };
 const majorMinor = (v) => { const m = /^(\d+)\.(\d+)/.exec(String(v || '')); return m ? `${m[1]}.${m[2]}` : null; };
 
@@ -4763,12 +4763,12 @@ async function gameProcessRunning() {
 // Fra: den værdi der stod før (eller linjen fjernes, hvis den ikke fandtes).
 async function setReplayJump(on) {
   const phase = app.client ? await lcu(app.client, 'GET', '/lol-gameflow/v1/gameflow-phase').catch(() => null) : null;
-  if (['ChampSelect', 'InProgress', 'GameStart', 'Reconnect'].includes(phase)) return { ok: false, error: 'Ikke under champion select eller kamp - prøv igen bagefter.' };
-  if (await gameProcessRunning()) return { ok: false, error: 'Luk spillet eller replayet først (spillet skriver selv game.cfg, når det lukker).' };
+  if (['ChampSelect', 'InProgress', 'GameStart', 'Reconnect'].includes(phase)) return { ok: false, error: 'Not during champion select or a game - try again afterwards.' };
+  if (await gameProcessRunning()) return { ok: false, error: 'Close the game or replay first (the game writes game.cfg itself when it closes).' };
   const file = gameCfgPath();
-  if (!file) return { ok: false, error: "League's game.cfg blev ikke fundet. Start League-klienten, så finder programmet installationsmappen." };
+  if (!file) return { ok: false, error: "League's game.cfg was not found. Start the League client so the app can find the install folder." };
   let text;
-  try { text = fs.readFileSync(file, 'utf8'); } catch (e) { return { ok: false, error: `game.cfg kunne ikke læses (${e.message}).` }; }
+  try { text = fs.readFileSync(file, 'utf8'); } catch (e) { return { ok: false, error: `game.cfg could not be read (${e.message}).` }; }
   const cur = cfgReplayValue(text);
   try {
     if (on) {
@@ -4781,7 +4781,7 @@ async function setReplayJump(on) {
       app.cfg.replayApiBefore = before;
       saveConfigValue('replayApiBefore', before);
       saveConfigValue('replayJump', true);
-      log(`Replay-spring slået til: EnableReplayApi=1 under [General] i ${file} (backup: ${path.basename(backup)}).`);
+      log(`Replay jump enabled: EnableReplayApi=1 under [General] in ${file} (backup: ${path.basename(backup)}).`);
       replayCfgState(true);
       return { ok: true, file, backup };
     }
@@ -4792,11 +4792,11 @@ async function setReplayJump(on) {
     delete app.cfg.replayApiBefore;
     saveConfigValue('replayJump', false);
     saveConfigValue('replayApiBefore', undefined);
-    log(`Replay-spring slået fra: EnableReplayApi sat tilbage til ${before == null ? '(ingen linje)' : before} i ${file}.`);
+    log(`Replay jump disabled: EnableReplayApi set back to ${before == null ? '(no line)' : before} in ${file}.`);
     replayCfgState(true);
     return { ok: true, file };
   } catch (e) {
-    return { ok: false, error: `game.cfg kunne ikke ændres (${e.message}).` };
+    return { ok: false, error: `game.cfg could not be changed (${e.message}).` };
   }
 }
 
@@ -4813,13 +4813,13 @@ async function refreshReplayEnv(force = false) {
 
 // Hvorfor knappen er slået fra lige nu (null = den virker).
 function replayBlock() {
-  if (!app.client) return 'League-klienten kører ikke.';
+  if (!app.client) return 'The League client is not running.';
   if (REPLAY_BUSY[app.phase]) return REPLAY_BUSY[app.phase];
   const c = app.replayEnv?.conf;
-  if (c?.isPatching) return 'Klienten er ved at opdatere.';
-  if (c && c.isReplaysEnabled === false) return 'Replays er slået fra i League-klienten.';
-  if (c?.isPlayingGame) return 'Spillet kører allerede.';
-  if (app.replayJob && !app.replayJob.done && !app.replayJob.error) return 'Et replay er ved at starte.';
+  if (c?.isPatching) return 'The client is updating.';
+  if (c && c.isReplaysEnabled === false) return 'Replays are disabled in the League client.';
+  if (c?.isPlayingGame) return 'The game is already running.';
+  if (app.replayJob && !app.replayJob.done && !app.replayJob.error) return 'A replay is starting.';
   return null;
 }
 
@@ -4827,10 +4827,10 @@ function replayBlock() {
 const gameVersionOf = (g) => g.review?.gv || history.recent.find((x) => x.id === g.gameId)?.gv || null;
 // Kan netop denne kamp ses som replay? (Replays kan kun afspilles på samme patch som kampen.)
 function replayFor(g) {
-  if (!g?.gameId) return { ok: false, reason: 'Kampens id kendes ikke, så replayet kan ikke findes.' };
+  if (!g?.gameId) return { ok: false, reason: 'The game ID is unknown, so the replay cannot be found.' };
   const gv = majorMinor(gameVersionOf(g));
   const cv = majorMinor(app.replayEnv?.conf?.gameVersion);
-  if (gv && cv && gv !== cv) return { ok: false, gameId: g.gameId, reason: `Kampen er fra patch ${gv} - klienten er på ${cv}. Replays kan kun ses på samme patch.` };
+  if (gv && cv && gv !== cv) return { ok: false, gameId: g.gameId, reason: `The game is from patch ${gv} - the client is on ${cv}. Replays can only be watched on the same patch.` };
   const pf = g.review?.pf; const dir = app.replayEnv?.dir;
   let local = false;
   try { local = Boolean(pf && dir && fs.existsSync(path.join(dir, `${pf}-${g.gameId}.rofl`))); } catch {}
@@ -4855,27 +4855,27 @@ function replayView() {
 // Start replayet af en af dine egne kampe og hop til t - REPLAY_LEAD_SEC (kun med replay-spring slået til).
 async function startReplay(gameId, t) {
   const g = srGames().find((x) => x.gameId === gameId);
-  if (!g) return { ok: false, error: 'Kampen findes ikke i din historik.' };
-  if (!app.client) return { ok: false, error: 'League-klienten kører ikke.' };
+  if (!g) return { ok: false, error: 'The game is not in your history.' };
+  if (!app.client) return { ok: false, error: 'The League client is not running.' };
   app.phase = await lcu(app.client, 'GET', '/lol-gameflow/v1/gameflow-phase').catch(() => app.phase);
   await refreshReplayEnv(true);
   const block = replayBlock();
   if (block) return { ok: false, error: block };
   const conf = app.replayEnv?.conf;
-  if (!conf) return { ok: false, error: 'Klienten svarer ikke på replay-forespørgsler.' };
+  if (!conf) return { ok: false, error: 'The client is not responding to replay requests.' };
   const r = replayFor(g);
   if (!r.ok) return { ok: false, error: r.reason };
   const jump = replayCfgState(true).on;
   const sameReplay = conf.isPlayingReplay && app.replayCurrent === gameId;
-  if (conf.isPlayingReplay && !(jump && sameReplay)) return { ok: false, error: 'Et replay kører allerede - luk det først.' };
-  const job = { gameId, t, target: Math.max(0, Math.round(t) - REPLAY_LEAD_SEC), step: 'Forbereder replayet...', error: null, done: false };
+  if (conf.isPlayingReplay && !(jump && sameReplay)) return { ok: false, error: 'A replay is already running - close it first.' };
+  const job = { gameId, t, target: Math.max(0, Math.round(t) - REPLAY_LEAD_SEC), step: 'Preparing the replay...', error: null, done: false };
   app.replayJob = job;
-  runReplayJob(job, sameReplay, jump).catch((e) => { job.error = `Replayet kunne ikke startes (${String(e.message).slice(0, 160)}).`; log(`Replay: ${job.error}`); broadcast(); });
+  runReplayJob(job, sameReplay, jump).catch((e) => { job.error = `The replay could not be started (${String(e.message).slice(0, 160)}).`; log(`Replay: ${job.error}`); broadcast(); });
   broadcast();
   return { ok: true };
 }
 
-const REPLAY_CAMERA_FAIL = 'Kameraet kunne ikke låses - klik på din champion i replayet.';
+const REPLAY_CAMERA_FAIL = 'Could not lock the camera - click your champion in the replay.';
 const REPLAY_CAMERA_ROUNDS = 6;
 const camKey = (s) => String(s || '').normalize('NFKC').toLowerCase().replace(/[\s'._-]/g, '');
 // Hvem er du i kampen? Kampens data (puuid -> Riot ID + champion), derefter replayets egen spillerliste.
@@ -4911,12 +4911,12 @@ async function replayIdentity(job) {
   const names = [me?.riotId || riotId, me?.riotIdGameName || riot?.gameName, me?.summonerName, riot?.summonerName].filter(Boolean);
   const candidates = [...new Set([...(dup ? [] : champs.slice(0, 1)), ...names.slice(0, 2)].filter(Boolean))];
   const expected = new Set([...names, ...(dup ? [] : champs)].map(camKey).filter(Boolean));
-  return { candidates, expected, label: me?.championName || ddc?.name || (riot?.gameName ?? 'din champion') };
+  return { candidates, expected, label: me?.championName || ddc?.name || (riot?.gameName ?? 'your champion') };
 }
 // Lås kameraet på din champion EFTER springet (et spring rydder valget) og bekræft det ved at læse /replay/render.
 async function lockReplayCamera(job) {
   const who = await replayIdentity(job);
-  if (!who.candidates.length) return { ok: false, why: 'din champion blev ikke fundet i kampens data' };
+  if (!who.candidates.length) return { ok: false, why: 'your champion was not found in the game data' };
   const pause = Math.max(50, Math.round(REPLAY_POLL_MS / 2));
   const lockedNow = async () => {
     const r = await replayApi('GET', '/replay/render').catch(() => null);
@@ -4935,8 +4935,8 @@ async function lockReplayCamera(job) {
     }
     await sleep(pause);
   }
-  const got = last && !last.error ? `selectionName "${last.selectionName ?? ''}", cameraAttached ${last.cameraAttached}` : (last?.error || 'intet svar');
-  return { ok: false, why: `prøvede ${who.candidates.join(', ')} - spillet svarede ${got}` };
+  const got = last && !last.error ? `selectionName "${last.selectionName ?? ''}", cameraAttached ${last.cameraAttached}` : (last?.error || 'no response');
+  return { ok: false, why: `tried ${who.candidates.join(', ')} - the game answered ${got}` };
 }
 
 async function runReplayJob(job, alreadyPlaying, jump) {
@@ -4948,8 +4948,8 @@ async function runReplayJob(job, alreadyPlaying, jump) {
     let posts = 0; let ready = false;
     for (let i = 0; i < REPLAY_DOWNLOAD_TRIES && !ready; i++) {
       if (i) await sleep(REPLAY_POLL_MS);
-      if (!app.client) return fail('League-klienten lukkede.');
-      if (i % 5 === 0) { const b = await busyNow(); if (b) return fail(`Stoppet: ${b}`); }
+      if (!app.client) return fail('The League client closed.');
+      if (i % 5 === 0) { const b = await busyNow(); if (b) return fail(`Stopped: ${b}`); }
       let meta;
       try { meta = await lcu(app.client, 'GET', `/lol-replays/v1/metadata/${job.gameId}`); } catch (e) { meta = e.status === 404 ? null : undefined; }
       const state = meta?.state;
@@ -4958,32 +4958,32 @@ async function runReplayJob(job, alreadyPlaying, jump) {
       if (meta === null || state === 'download' || state === 'retryDownload') {
         if (posts < 3) {
           posts++;
-          set('Henter replayet fra Riot...');
+          set('Downloading the replay from Riot...');
           await lcu(app.client, 'POST', `/lol-replays/v1/rofls/${job.gameId}/download`, { componentType: REPLAY_COMPONENT });
         }
         continue;
       }
       if (state === 'downloading') {
         const p = meta.downloadProgress;
-        set(`Henter replayet...${typeof p === 'number' && p >= 0 && p <= 100 ? ` ${p} %` : ''}`);
-      } else if (meta) set('Klienten tjekker replayet...');
+        set(`Downloading the replay...${typeof p === 'number' && p >= 0 && p <= 100 ? ` ${p}%` : ''}`);
+      } else if (meta) set('The client is checking the replay...');
     }
-    if (!ready) return fail('Klienten blev ikke klar med replayet inden for 2 minutter. Kampen er måske for gammel, eller Riot har ikke replayet.');
+    if (!ready) return fail('The client did not get the replay ready within 2 minutes. The game may be too old, or Riot does not have the replay.');
     const b = await busyNow();
-    if (b) return fail(`Stoppet: ${b}`);
+    if (b) return fail(`Stopped: ${b}`);
     // 2) Start replayet i spillet.
-    set('Starter replayet i League...');
+    set('Starting the replay in League...');
     await lcu(app.client, 'POST', `/lol-replays/v1/rofls/${job.gameId}/watch`, { componentType: REPLAY_COMPONENT });
     app.replayWatching = true;
     app.replayCurrent = job.gameId;
-    log(`Replay: kamp ${job.gameId} startet${jump ? ` - hopper til ${mmss(job.target)}` : ''}.`);
+    log(`Replay: game ${job.gameId} started${jump ? ` - jumping to ${mmss(job.target)}` : ''}.`);
   }
   if (!jump) {
     job.done = true;
-    return set(`Replayet starter. Spol selv til ${mmss(job.target)} (${REPLAY_LEAD_SEC} sek. før ${mmss(job.t)}) - eller slå "Replay-spring" til, så hopper programmet selv.`);
+    return set(`The replay is starting. Skip to ${mmss(job.target)} yourself (${REPLAY_LEAD_SEC} sec before ${mmss(job.t)}) - or turn on "Replay jump" and the app jumps for you.`);
   }
   // 3) Vent på Replay API'et (spillet indlæser replayet), og sæt tiden.
-  set('Venter på at replayet er indlæst...');
+  set('Waiting for the replay to load...');
   let pb = null;
   for (let i = 0; i < REPLAY_LOAD_TRIES && !pb; i++) {
     if (i) await sleep(REPLAY_POLL_MS);
@@ -4991,7 +4991,7 @@ async function runReplayJob(job, alreadyPlaying, jump) {
     const x = await replayApi('GET', '/replay/playback').catch(() => null);
     if (x && typeof x.length === 'number' && x.length > 0) pb = x;
   }
-  if (!pb) return fail(`Replayet startede, men Replay API'et svarede ikke inden for 3 minutter. Står "EnableReplayApi=1" stadig i game.cfg? Spol selv til ${mmss(job.target)}.`);
+  if (!pb) return fail(`The replay started, but the Replay API did not respond within 3 minutes. Is "EnableReplayApi=1" still in game.cfg? Skip to ${mmss(job.target)} yourself.`);
   const target = Math.min(job.target, Math.floor(pb.length));
   for (let k = 0; k < 3; k++) {
     await replayApi('POST', '/replay/playback', { time: target, paused: false }).catch(() => null);
@@ -4999,18 +4999,18 @@ async function runReplayJob(job, alreadyPlaying, jump) {
       await sleep(REPLAY_POLL_MS);
       const now = await replayApi('GET', '/replay/playback').catch(() => null);
       if (now && !now.seeking && typeof now.time === 'number' && now.time >= target - 5 && now.time <= target + 30) {
-        log(`Replay: står på ${mmss(target)}.`);
-        const at = `Replayet står på ${mmss(target)} - ${REPLAY_LEAD_SEC} sek. før ${mmss(job.t)}.`;
-        set(`${at} Låser kameraet på din champion...`);
+        log(`Replay: at ${mmss(target)}.`);
+        const at = `The replay is at ${mmss(target)} - ${REPLAY_LEAD_SEC} sec before ${mmss(job.t)}.`;
+        set(`${at} Locking the camera on your champion...`);
         const lock = await lockReplayCamera(job).catch((e) => ({ ok: false, why: e.message }));
         job.camera = lock.ok ? 'locked' : 'failed';
         job.done = true;
-        log(lock.ok ? `Replay: kameraet følger ${lock.name}.` : `Replay: kameraet kunne ikke låses (${lock.why}).`);
-        return set(lock.ok ? `${at} Kameraet følger ${lock.label}.` : `${at} ${REPLAY_CAMERA_FAIL}`);
+        log(lock.ok ? `Replay: the camera follows ${lock.name}.` : `Replay: the camera could not be locked (${lock.why}).`);
+        return set(lock.ok ? `${at} The camera follows ${lock.label}.` : `${at} ${REPLAY_CAMERA_FAIL}`);
       }
     }
   }
-  return fail(`Replayet kører, men springet til ${mmss(target)} blev ikke bekræftet af spillet. Spol selv til ${mmss(target)}.`);
+  return fail(`The replay is running, but the game did not confirm the jump to ${mmss(target)}. Skip to ${mmss(target)} yourself.`);
 }
 
 // Kører et replay lige nu? (Så live-løkken ikke tager replayet for en kamp.) Kun når der ikke allerede er en kamp.
@@ -5048,25 +5048,25 @@ function adviceMoments(a, g) {
       const takes = epicTakes(r, EPIC_MONSTERS);
       return objDeaths(r).map((d) => {
         const o = takes.find((x) => !x.mine && x.t >= d.t && x.t <= d.t + d.dead);
-        return death(d, `Død ${mmss(d.t)}${o ? ` - fjenden tog ${OBJECTIVE_NAMES[o.k] || o.k} ${mmss(o.t)}, mens du var død` : ''}`);
+        return death(d, `Died ${mmss(d.t)}${o ? ` - enemy took ${OBJECTIVE_NAMES[o.k] || o.k} ${mmss(o.t)} while you were dead` : ''}`);
       });
     }
-    case 'outnumbered': return deaths.filter((d) => d.n >= 2).map((d) => death(d, `Død ${mmss(d.t)} mod ${d.n}`));
-    case 'sideAlone': return deaths.filter((d) => d.alone).map((d) => death(d, `Død ${mmss(d.t)} alene i ${d.zone === 'Top' ? 'top' : 'bot'}-lanen`));
+    case 'outnumbered': return deaths.filter((d) => d.n >= 2).map((d) => death(d, `Died ${mmss(d.t)} vs ${d.n}`));
+    case 'sideAlone': return deaths.filter((d) => d.alone).map((d) => death(d, `Died ${mmss(d.t)} alone in ${d.zone === 'Top' ? 'top' : 'bot'} lane`));
     case 'dragon':
     case 'topside':
       return epicTakes(r, a.key === 'dragon' ? ['DRAGON'] : TOPSIDE).filter((o) => !o.near)
-        .map((o) => ({ t: o.t, what: `${capFirst(OBJECTIVE_NAMES[o.k] || o.k)} ${mmss(o.t)} uden dig - ${o.mine ? 'dit hold' : 'fjenden'} tog den`, killer: null, clip: null }));
+        .map((o) => ({ t: o.t, what: `${capFirst(OBJECTIVE_NAMES[o.k] || o.k)} ${mmss(o.t)} without you - ${o.mine ? 'your team' : 'the enemy'} took it`, killer: null, clip: null }));
     case 'behindGank':
-      return (behindGanks(r) || []).map((x) => ({ t: x.t, what: `Gank i ${x.lane} ${mmss(x.t)} - lanen var ${gnum(-x.lg)} g bagud`, killer: null, clip: null }));
+      return (behindGanks(r) || []).map((x) => ({ t: x.t, what: `Gank ${x.lane} ${mmss(x.t)} - lane was ${gnum(-x.lg)} g behind`, killer: null, clip: null }));
     case 'freeObj':
-      return (freeEpics(r) || []).map((o) => ({ t: o.t, what: `Fjenden tog ${OBJECTIVE_NAMES[o.k] || o.k} ${mmss(o.t)} - jeres hold fik intet imens`, killer: null, clip: null }));
+      return (freeEpics(r) || []).map((o) => ({ t: o.t, what: `Enemy took ${OBJECTIVE_NAMES[o.k] || o.k} ${mmss(o.t)} - your team got nothing meanwhile`, killer: null, clip: null }));
     case 'planGank':
-      return (r.ganks || []).filter((x) => g.jgPlan?.play && !g.jgPlan.play.includes(x.lane)).map((x) => ({ t: x.t, what: `Gank i ${x.lane} ${mmss(x.t)} - planen sagde ${g.jgPlan.play.join(' og ').toLowerCase()}`, killer: null, clip: null }));
+      return (r.ganks || []).filter((x) => g.jgPlan?.play && !g.jgPlan.play.includes(x.lane)).map((x) => ({ t: x.t, what: `Gank ${x.lane} ${mmss(x.t)} - the plan said ${g.jgPlan.play.join(' and ').toLowerCase()}`, killer: null, clip: null }));
     case 'gank':
       return (r.ganks || []).filter((x) => x.died).map((x) => {
         const d = deaths.find((y) => y.t >= x.t && y.t <= x.t + GANK_FIGHT_SEC);
-        return { t: x.t, what: `Gank i ${x.lane} ${mmss(x.t)} - du døde ${d ? mmss(d.t) : 'lige efter'}`, killer: d ? killer(d) : null, clip: d ? clipAt(g, d.t) : null };
+        return { t: x.t, what: `Gank ${x.lane} ${mmss(x.t)} - you died ${d ? mmss(d.t) : 'right after'}`, killer: d ? killer(d) : null, clip: d ? clipAt(g, d.t) : null };
       });
     default: return [];
   }
@@ -5098,7 +5098,7 @@ const POOL_FEW = 20;     // under iTeros ca. 20 kampe står "få kampe"
 const POOL_SPREAD = 20;  // spredning: forskellige champions i dine sidste 20 kampe i rollen
 const POOL_FORM = 5;     // form: dine sidste 5 kampe på championen
 const POOL_SOURCES = [
-  { name: 'iTero (1M+ solo queue-kampe omkring Gold, patch 13.7): win rate krydser 50 % ved ca. 12.000 mastery-point = ca. 20 kampe på en champion; under 10.000 ligger den omkring 44 %', url: MASTERY_URL },
+  { name: 'iTero (1M+ solo queue games around Gold, patch 13.7): win rate crosses 50% at about 12,000 mastery points = about 20 games on a champion; below 10,000 it sits around 44%', url: MASTERY_URL },
 ];
 // Rangering: nederste grænse af et 95 %-interval for din win rate (Wilson) - så 1 af 1 ikke slår 9 af 15.
 function wilsonLow(w, n, z = 1.96) {
@@ -5144,7 +5144,7 @@ function championPoolView() {
     roles: roles.map((r) => ({
       role: r.role, games: r.games, last: r.last, distinct: r.distinct,
       topVsRest: r.rest.games >= 3 && r.inTop.games >= 3
-        ? `Dine 2 mest spillede ${r.role}-champions: ${r.inTop.wins} af ${r.inTop.games} sejre - alle andre: ${r.rest.wins} af ${r.rest.games}` : null,
+        ? `Your 2 most played ${r.role} champions: ${r.inTop.wins} of ${r.inTop.games} wins - all others: ${r.rest.wins} of ${r.rest.games}` : null,
       best: r.list.filter((x) => x.wins > 0).slice(0, 3).map((x) => x.id),
       champions: r.list.map((x) => ({ ...champView(x.id), games: x.games, wins: x.wins, form: x.form, few: x.games < POOL_FEW, mastery: masteryOf(x.id) })),
     })),
@@ -5160,7 +5160,7 @@ function poolPick(championId, position) {
   if (!app.cfg.championPool || !(championId > 0)) return null;
   const name = dd.champions[championId]?.name || `Champion ${championId}`;
   const m = masteryOf(championId);
-  const mastery = m?.points != null ? `${gnum(m.points)} mastery-point` : null;
+  const mastery = m?.points != null ? `${gnum(m.points)} mastery points` : null;
   const roles = poolRoles();
   const elsewhere = srGames().filter((g) => g.championId === championId && knownResult(g) && g.position !== position).length;
   const clientGames = history.recent.filter((x) => x.champ === championId).length;
@@ -5168,21 +5168,21 @@ function poolPick(championId, position) {
   const me = r?.list.find((x) => x.id === championId);
   if (!position) return null;
   if (!me) {
-    return { championId, isNew: true, text: `Ny champion for dig: 0 kampe i rollen ${position}`,
-      extra: [mastery, elsewhere ? `${elsewhere} kampe i andre roller` : null, clientGames ? `${clientGames} i klientens kamphistorik (alle roller)` : null].filter(Boolean).join(' · ') || null };
+    return { championId, isNew: true, text: `New champion for you: 0 games as ${position}`,
+      extra: [mastery, elsewhere ? `${elsewhere} games in other roles` : null, clientGames ? `${clientGames} in the client's match history (all roles)` : null].filter(Boolean).join(' · ') || null };
   }
   const best = r.list.filter((x) => x.wins > 0)[0];
   const isBest = best && best.id === championId;
-  const text = isBest ? `${name}: din bedste ${position}-champion (${me.wins} af ${me.games})`
-    : `${name}: ${me.wins} af ${me.games} i ${position} - nr. ${r.list.indexOf(me) + 1} af dine ${r.list.length} ${position}-champions` +
-      (best ? ` (bedste: ${dd.champions[best.id]?.name || best.id} ${best.wins} af ${best.games})` : '');
+  const text = isBest ? `${name}: your best ${position} champion (${me.wins} of ${me.games})`
+    : `${name}: ${me.wins} of ${me.games} in ${position} - #${r.list.indexOf(me) + 1} of your ${r.list.length} ${position} champions` +
+      (best ? ` (best: ${dd.champions[best.id]?.name || best.id} ${best.wins} of ${best.games})` : '');
   return { championId, isBest: Boolean(isBest), few: me.games < POOL_FEW, text,
-    extra: [me.games < POOL_FEW ? `få kampe (under ${POOL_FEW})` : null, mastery].filter(Boolean).join(' · ') || null };
+    extra: [me.games < POOL_FEW ? `few games (under ${POOL_FEW})` : null, mastery].filter(Boolean).join(' · ') || null };
 }
 
 // ---------- Opdateringer ----------
 
-const VERSION = '1.41.0';
+const VERSION = '1.42.0';
 const UPDATE_URL = process.env.LOL_HELPER_UPDATE_URL || 'https://api.github.com/repos/tvg-invest/lol-rune-helper/releases/latest';
 const UPDATE_ASSET = { win32: 'LoL-Rune-Helper.exe', darwin: 'LoL-Rune-Helper-mac' }[process.platform];
 
@@ -5210,7 +5210,7 @@ async function checkUpdate() {
     const latest = String(rel.tag_name || '').replace(/^v/, '');
     const asset = (rel.assets || []).find((a) => a.name === UPDATE_ASSET);
     if (latest && newer(latest, VERSION) && asset) {
-      if (app.update?.version !== latest) log(`Ny version ${latest} er klar - klik "Opdater" i vinduet.`);
+      if (app.update?.version !== latest) log(`New version ${latest} is ready - click "Update now" in the window.`);
       // GitHub giver størrelse og sha256 ("digest": "sha256:...") for hvert asset - tjekkes før filen startes.
       app.update = {
         version: latest,
@@ -5231,7 +5231,7 @@ async function checkUpdate() {
 // Kører programmet fra en zip-fil (Stifinder/7-Zip/WinRAR pakker det ud i en midlertidig mappe)?
 // Så forsvinder config, opdatering og autostart, når den midlertidige mappe ryddes.
 const RUNS_FROM_ZIP = /[\\/](Temp\d+_[^\\/]+\.zip|7zO[0-9a-f]+|Rar\$[^\\/]*)([\\/]|$)/i.test(APP_DIR);
-const ZIP_HINT = 'Programmet kører inde fra zip-filen. Pak zip-filen ud først (højreklik -> Udpak alle) og start det derfra.';
+const ZIP_HINT = 'The app is running from inside the zip file. Extract the zip file first (right-click -> Extract All) and start it from there.';
 
 let updateRunning = false;
 const UPDATE_PIDFILE = path.join(APP_DIR, 'update.pid'); // den nye version skriver sit pid her (Windows: startes via cmd)
@@ -5240,15 +5240,15 @@ const UPDATE_PIDFILE = path.join(APP_DIR, 'update.pid'); // den nye version skri
 function updateFailed(e) {
   if (app.update) app.update.error = e.message;
   updateCheck.ok = false;
-  updateCheck.error = `Opdatering mislykkedes: ${e.message}`;
-  log(`Fejl: opdatering mislykkedes: ${e.message}`);
+  updateCheck.error = `Update failed: ${e.message}`;
+  log(`Error: update failed: ${e.message}`);
 }
 
 async function applyUpdate() {
-  if (!IS_SEA) throw new Error('Kører fra kildekode - hent ny kode i stedet');
+  if (!IS_SEA) throw new Error('Running from source code - pull the new code instead');
   if (RUNS_FROM_ZIP) throw new Error(ZIP_HINT);
-  if (!app.update?.url) throw new Error('Ingen opdatering');
-  if (updateRunning) throw Object.assign(new Error('Opdateringen er allerede i gang'), { busy: true });
+  if (!app.update?.url) throw new Error('No update available');
+  if (updateRunning) throw Object.assign(new Error('The update is already running'), { busy: true });
   updateRunning = true;
   if (app.update) app.update.error = null;
   try {
@@ -5260,17 +5260,17 @@ async function applyUpdate() {
 
 async function installUpdate() {
   const { version, url, size, sha256 } = app.update;
-  log(`Henter version ${version}...`);
+  log(`Downloading version ${version}...`);
   const res = await fetch(url, { headers: { 'User-Agent': 'lol-rune-helper' }, signal: AbortSignal.timeout(300000) });
-  if (!res.ok) throw new Error(`Download fejlede: ${res.status}`);
+  if (!res.ok) throw new Error(`Download failed: ${res.status}`);
   const buf = Buffer.from(await res.arrayBuffer());
-  if (buf.length < 10 * 1024 * 1024) throw new Error('Filen er for lille - afbryder');
-  if (size && buf.length !== size) throw new Error(`Filen har forkert størrelse (${buf.length} i stedet for ${size} bytes) - afbryder`);
+  if (buf.length < 10 * 1024 * 1024) throw new Error('The file is too small - aborting');
+  if (size && buf.length !== size) throw new Error(`The file has the wrong size (${buf.length} instead of ${size} bytes) - aborting`);
   if (sha256) {
     const got = createHash('sha256').update(buf).digest('hex');
-    if (got !== sha256) throw new Error('Filens kontrolsum (sha256) passer ikke med udgivelsen - afbryder');
+    if (got !== sha256) throw new Error('The file checksum (sha256) does not match the release - aborting');
   }
-  if (process.platform === 'win32' && buf.subarray(0, 2).toString('latin1') !== 'MZ') throw new Error('Filen er ikke et Windows-program - afbryder');
+  if (process.platform === 'win32' && buf.subarray(0, 2).toString('latin1') !== 'MZ') throw new Error('The file is not a Windows program - aborting');
   const exe = process.execPath;
   const exeNew = `${exe}.new`;
   const exeOld = `${exe}.old`;
@@ -5291,10 +5291,10 @@ async function installUpdate() {
   const rollback = () => {
     // Slet aldrig programfilen, hvis der ikke er en backup at lægge tilbage.
     if (!fs.existsSync(exeOld)) {
-      log(`Kunne ikke lægge den gamle version tilbage: ${path.basename(exeOld)} findes ikke - beholder den nuværende fil`);
+      log(`Could not restore the old version: ${path.basename(exeOld)} does not exist - keeping the current file`);
       return;
     }
-    try { fs.rmSync(exe, { force: true }); fs.renameSync(exeOld, exe); } catch (e) { log(`Kunne ikke lægge den gamle version tilbage: ${e.message}`); }
+    try { fs.rmSync(exe, { force: true }); fs.renameSync(exeOld, exe); } catch (e) { log(`Could not restore the old version: ${e.message}`); }
   };
 
   // Start den nye version. Den venter selv på, at porten bliver ledig.
@@ -5316,14 +5316,14 @@ async function installUpdate() {
   });
   if (!started) {
     rollback();
-    throw new Error('Den nye version kunne ikke starte - beholder den gamle');
+    throw new Error('The new version could not start - keeping the old one');
   }
   child.unref();
   let childExited = false;
   if (process.platform !== 'win32') child.once('exit', () => { childExited = true; });
 
   // Frigør porten og vent på, at den nye version svarer. Kommer den ikke op, rulles tilbage.
-  log(`Starter version ${version}...`);
+  log(`Starting version ${version}...`);
   const port = app.server.address().port;
   for (const client of sseClients) client.end();
   await new Promise((resolve) => { app.server.close(() => resolve()); app.server.closeAllConnections(); });
@@ -5338,7 +5338,7 @@ async function installUpdate() {
     } catch {}
   }
   if (healthy) {
-    console.log(`[${time()}] Version ${version} kører - lukker den gamle.`);
+    console.log(`[${time()}] Version ${version} is running - closing the old one.`);
     setTimeout(() => process.exit(0), 100);
     return;
   }
@@ -5353,11 +5353,11 @@ async function installUpdate() {
   fs.rmSync(UPDATE_PIDFILE, { force: true });
   rollback();
   await new Promise((resolve) => {
-    app.server.once('error', (e) => { log(`Kunne ikke åbne vinduet igen: ${e.message}`); resolve(); });
+    app.server.once('error', (e) => { log(`Could not reopen the window: ${e.message}`); resolve(); });
     app.server.listen(port, app.remote.enabled ? '0.0.0.0' : '127.0.0.1', resolve);
   });
   claimInstanceLock(app.cfg.port, port);
-  throw new Error(`version ${version} startede ikke korrekt${childExited ? ' (lukkede med det samme)' : ''} - beholder ${VERSION}`);
+  throw new Error(`version ${version} did not start correctly${childExited ? ' (closed immediately)' : ''} - keeping ${VERSION}`);
 }
 
 // ---------- Live i kampen ----------
@@ -5719,7 +5719,7 @@ function liveAdvice(build, me, enemy, gold, mapNumber, ctx = {}) {
   const swapOut = full
     ? completedOwned.filter((id) => !isBoots(dd.items[id])).sort((a, b) => (pop.get(a) || 0) - (pop.get(b) || 0))[0]
     : null;
-  const ordinal = (n) => `${n}.`;
+  const ordinal = (n) => `${n}${n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'}`;
   const nonBootsDone = completedOwned.filter((id) => !isBoots(dd.items[id]));
   const next = nextInBuild(build, nonBootsDone);
   // Tidlig komponent som mange core-kombinationer starter med (fx Dark Seal på Evelynn): et valg før første færdige item.
@@ -5779,36 +5779,36 @@ function liveAdvice(build, me, enemy, gold, mapNumber, ctx = {}) {
     let strong = false;
     if (inProgress) {
       score += 40 + 60 * (paid / it.gold);
-      reasons.push(`Du er i gang: har ${used.map(itemName).join(', ')} (${pct(paid / it.gold)} af prisen)`);
+      reasons.push(`In progress: you have ${used.map(itemName).join(', ')} (${pct(paid / it.gold)} of the cost)`);
     }
-    if (it.antiheal && enemy.healers.length) { score += 30 + 15 * enemy.healers.length; strong = true; enemyReason(`Anti-heal mod ${names(enemy.healers)}`); }
-    if (it.tags.includes('ArmorPenetration') && iAmAD && enemy.armorHeavy) { score += 35; strong = true; enemyReason(`${names(enemy.armorStackers)} bygger armor`); }
-    if (it.tags.includes('MagicPenetration') && !iAmAD && enemy.mrHeavy) { score += 35; strong = true; enemyReason(`${names(enemy.mrStackers)} bygger magic resist`); }
+    if (it.antiheal && enemy.healers.length) { score += 30 + 15 * enemy.healers.length; strong = true; enemyReason(`Anti-heal vs ${names(enemy.healers)}`); }
+    if (it.tags.includes('ArmorPenetration') && iAmAD && enemy.armorHeavy) { score += 35; strong = true; enemyReason(`${names(enemy.armorStackers)} stacking armor`); }
+    if (it.tags.includes('MagicPenetration') && !iAmAD && enemy.mrHeavy) { score += 35; strong = true; enemyReason(`${names(enemy.mrStackers)} stacking magic resist`); }
     const fedAD = enemy.fed.find((p) => p.dmg.ad >= 0.6);
     const fedAP = enemy.fed.find((p) => p.dmg.ap >= 0.6);
     // Med enemyAlerts: "X er fed (KDA) og laver AD-skade"; ellers kun fakta fra TAB (KDA + skadetype ud fra items).
     const fedText = (p, kind) => (app.cfg.enemyAlerts
-      ? `${p.champ?.name || p.name} er fed (${kda(p)}) og laver ${kind}-skade`
-      : `${p.champ?.name || p.name}: ${kda(p)}, ${pct(kind === 'AD' ? p.dmg.ad : p.dmg.ap)} ${kind}-skade`);
+      ? `${p.champ?.name || p.name} is fed (${kda(p)}) and deals ${kind} damage`
+      : `${p.champ?.name || p.name}: ${kda(p)}, ${pct(kind === 'AD' ? p.dmg.ad : p.dmg.ap)} ${kind} damage`);
     if (it.tags.includes('Armor') && fedAD) { score += 30; strong = true; enemyReason(fedText(fedAD, 'AD')); }
     if (it.tags.includes('SpellBlock') && fedAP) { score += 30; strong = true; enemyReason(fedText(fedAP, 'AP')); }
-    if (it.tags.includes('Armor') && enemy.adShare >= 0.65) { score += 15; enemyReason(`${pct(enemy.adShare)} af deres trussel er AD`); }
-    if (it.tags.includes('SpellBlock') && enemy.apShare >= 0.55) { score += 15; enemyReason(`${pct(enemy.apShare)} af deres trussel er AP`); }
-    if (vs) { score += Math.min(30, 15 * vs.ratio); strong = true; reasons.push(`Bygges oftere mod ${ctx.oppName} (${pct(vs.vs)} mod ${pct(vs.general)} generelt)`); }
+    if (it.tags.includes('Armor') && enemy.adShare >= 0.65) { score += 15; enemyReason(`${pct(enemy.adShare)} of their threat is AD`); }
+    if (it.tags.includes('SpellBlock') && enemy.apShare >= 0.55) { score += 15; enemyReason(`${pct(enemy.apShare)} of their threat is AP`); }
+    if (vs) { score += Math.min(30, 15 * vs.ratio); strong = true; reasons.push(`Built more often vs ${ctx.oppName} (${pct(vs.vs)} vs ${pct(vs.general)} overall)`); }
     const adapted = strong;
     if (first) {
       score += 45 * first.share;
-      reasons.push(`${pct(first.share)} af core-kombinationerne (${first.total.toLocaleString('da-DK')} kampe) starter med ${it.name}`);
+      reasons.push(`${pct(first.share)} of core builds (${first.total.toLocaleString('en-US')} games) start with ${it.name}`);
     }
     // Byggerækkefølge: typisk næste item efter dem du har.
     const share = next ? next.share(id) : 0;
     if (share > 0) {
       score += 45 * share;
-      const after = nonBootsDone.length ? ` efter ${nonBootsDone.map(itemName).join(' + ')}` : '';
+      const after = nonBootsDone.length ? ` after ${nonBootsDone.map(itemName).join(' + ')}` : '';
       // Efter "Du er i gang", hvis det står der - ellers først.
-      reasons.splice(inProgress ? 1 : 0, 0, `Typisk ${ordinal(next.slot)} item${after} (${pct(share)} af ${next.total.toLocaleString('da-DK')} kampe)`);
+      reasons.splice(inProgress ? 1 : 0, 0, `Usually the ${ordinal(next.slot)} item${after} (${pct(share)} of ${next.total.toLocaleString('en-US')} games)`);
     }
-    if (!reasons.length) reasons.push(`Fast del af buildet (${pct(Math.min(Math.max(popularity, 0), 1))} køber det)`);
+    if (!reasons.length) reasons.push(`Core part of the build (${pct(Math.min(Math.max(popularity, 0), 1))} buy it)`);
     let budget = gold;
     let sell = null;
     let swap = null;
@@ -5817,21 +5817,21 @@ function liveAdvice(build, me, enemy, gold, mapNumber, ctx = {}) {
       if (!adapted || !swapOut) continue;
       swap = swapOut;
       budget += dd.items[swapOut].sell;
-      reasons.unshift(`Fuldt build: mulighed for at bytte ${itemName(swapOut)} ud (sælges for ${dd.items[swapOut].sell} g)`);
+      reasons.unshift(`Full build: option to swap out ${itemName(swapOut)} (sells for ${dd.items[swapOut].sell} g)`);
     } else if (!used.length && freeSlots === 0) {
       // Nyt item uden ejede dele kræver en ledig plads.
       if (!sellable.length) continue;
       sell = sellable[0];
       budget += dd.items[sell].sell;
-      reasons.push(`Kræver en ledig plads, fx ved salg af ${itemName(sell)} (+${dd.items[sell].sell} g)`);
+      reasons.push(`Needs a free slot, e.g. by selling ${itemName(sell)} (+${dd.items[sell].sell} g)`);
     }
     // En del fylder en plads: kun forslag om del hvis der er plads.
     const part = cost > budget && freeSlots > 0 && !full ? affordablePart(id, owned, gold) : null;
     // Til overlay/stemme: første begrundelse om dit eget build (ikke om modstanderne). Findes ingen, er forslaget
     // der kun pga. modstandernes tilstand -> "quiet": ingen stemme, bip, blink eller overlay-begrundelse.
     // Med enemyAlerts tæller modstander-begrundelserne med (overlay, stemme, bip) som før.
-    const ownReasons = reasons.filter((r) => (app.cfg.enemyAlerts || !enemyTexts.has(r)) && !r.startsWith('Fuldt build') && !r.startsWith('Kræver en ledig plads'));
-    const overlayReason = ownReasons.find((r) => !r.startsWith('Du er i gang')) || null;
+    const ownReasons = reasons.filter((r) => (app.cfg.enemyAlerts || !enemyTexts.has(r)) && !r.startsWith('Full build') && !r.startsWith('Needs a free slot'));
+    const overlayReason = ownReasons.find((r) => !r.startsWith('In progress')) || null;
     const quiet = ownReasons.length === 0;
     scored.push({ id, score, reasons, cost, canAfford: cost <= budget, part, adapted, inProgress, used, sell, swap, nextShare: share, overlayReason, quiet });
   }
@@ -5889,12 +5889,12 @@ function speakNext() {
   const next = speech.queue.shift();
   if (!next) return;
   speech.busy = true;
-  log(`Stemme: ${next.text}`);
+  log(`Voice: ${next.text}`);
   sayNow(next.text, (err, stdout) => {
     speech.busy = false;
     if (err) {
-      const msg = err.killed ? 'tog for lang tid' : String(err.message).split('\n')[0];
-      if (!speech.errors.has(msg)) { speech.errors.add(msg); log(`Stemmen fejlede: ${msg}`); }
+      const msg = err.killed ? 'took too long' : String(err.message).split('\n')[0];
+      if (!speech.errors.has(msg)) { speech.errors.add(msg); log(`Voice failed: ${msg}`); }
     }
     const m = /VOICE=(.*)\|(.*)/.exec(stdout || '');
     if (m) logVoice(m[1].trim(), m[2].trim());
@@ -5902,20 +5902,22 @@ function speakNext() {
   });
 }
 
-// Hvilken stemme der læser op - logges én gang, så man kan se hvis der ikke er en dansk.
+// Hvilken stemme der læser op - logges én gang, så man kan se hvis der ikke er en engelsk.
 function logVoice(name, culture) {
   if (speech.voiceLogged) return;
   speech.voiceLogged = true;
-  if (/^da/i.test(culture)) log(`Talesyntese: bruger ${name} (${culture}).`);
-  else log(`Talesyntese: ingen dansk stemme fundet - bruger ${name || 'standardstemmen'}${culture ? ` (${culture})` : ''}. Beskederne er på dansk.`);
+  if (/^en/i.test(culture)) log(`Text-to-speech: using ${name} (${culture}).`);
+  else log(`Text-to-speech: no English voice found - using ${name || 'the default voice'}${culture ? ` (${culture})` : ''}. Messages are in English.`);
 }
 
 // Windows' indbyggede talesyntese; teksten via miljøvariabel, så anførselstegn i navne er sikre.
-// Vælger en dansk stemme (da-DK) hvis der er en, ellers standardstemmen.
+// Vælger en engelsk stemme (en-US, ellers en-*) hvis der er en, ellers standardstemmen.
 const WIN_SAY = [
   'Add-Type -AssemblyName System.Speech',
   '$s = New-Object System.Speech.Synthesis.SpeechSynthesizer',
-  "$v = $s.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.Name -eq 'da-DK' } | Select-Object -First 1",
+  '$vs = @($s.GetInstalledVoices() | Where-Object { $_.Enabled })',
+  "$v = $vs | Where-Object { $_.VoiceInfo.Culture.Name -eq 'en-US' } | Select-Object -First 1",
+  "if (-not $v) { $v = $vs | Where-Object { $_.VoiceInfo.Culture.Name -like 'en-*' } | Select-Object -First 1 }",
   'if ($v) { $s.SelectVoice($v.VoiceInfo.Name) }',
   "Write-Output ('VOICE=' + $s.Voice.Name + '|' + $s.Voice.Culture.Name)",
   '$s.Rate = 1',
@@ -5929,12 +5931,16 @@ function sayNow(text, done) {
     return execFile('powershell.exe', ['-NoProfile', '-Command', WIN_SAY], { ...opts, env: { ...process.env, LRH_SAY: text } }, done);
   }
   if (process.platform === 'darwin') {
-    // macOS: find en dansk stemme (fx Sara) første gang.
+    // macOS: find en engelsk stemme (helst Samantha / en_US, ikke novelty-stemmer) første gang.
     if (speech.macVoice === undefined) {
       return execFile('say', ['-v', '?'], opts, (err, out) => {
-        const m = /^(.+?)\s+da_DK\b/m.exec(err ? '' : out || '');
-        speech.macVoice = m ? m[1].trim() : null;
-        logVoice(speech.macVoice || '', m ? 'da_DK' : '');
+        const voices = [...(err ? '' : out || '').matchAll(/^(.+?)\s+(en_[A-Z]{2})\b/gm)].map((x) => ({ name: x[1].trim(), culture: x[2] }));
+        const novelty = /^(Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Pipe Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Deranged|Hysterical|Junior|Ralph|Fred|Kathy|Princess)\b/;
+        const pick = voices.find((x) => /^Samantha\b/.test(x.name))
+          || voices.find((x) => x.culture === 'en_US' && !novelty.test(x.name))
+          || voices.find((x) => !novelty.test(x.name)) || null;
+        speech.macVoice = pick ? pick.name : null;
+        logVoice(speech.macVoice || '', pick ? pick.culture : '');
         sayNow(text, done);
       });
     }
@@ -5964,7 +5970,7 @@ function announce(L) {
     const planReady = !oppKey || app.plan?.oppKey === String(oppKey);
     if (planReady || Date.now() - app.starterAnnounced > 5000) {
       app.starterAnnounced = true;
-      speak('start', `Start: ${st.items.map((i) => `${i.count > 1 ? `${i.count} ` : ''}${itemName(i.id)}`).join(' og ')}`);
+      speak('start', `Start: ${st.items.map((i) => `${i.count > 1 ? `${i.count} ` : ''}${itemName(i.id)}`).join(' and ')}`);
     }
   }
   const fed = new Set(L.enemy.fed.map((p) => p.champ?.name || p.name));
@@ -5979,9 +5985,9 @@ function announce(L) {
   // "X er fed" (kun med enemyAlerts): nye modstandere med høj KDA siden sidst.
   if (app.cfg.enemyAlerts) {
     const newFed = [...fed].filter((n) => !v.fed?.has(n));
-    if (newFed.length) say('fed', `${newFed.join(' og ')} er fed${enemyWincon && newFed.includes(enemyWincon) ? ` - ${newFed.length > 1 ? `${enemyWincon} er ` : ''}deres wincon` : ''}`);
+    if (newFed.length) say('fed', `${newFed.join(' and ')} ${newFed.length > 1 ? 'are' : 'is'} fed${enemyWincon && newFed.includes(enemyWincon) ? ` - ${newFed.length > 1 ? `${enemyWincon} is ` : ''}their wincon` : ''}`);
     // Tidlig advarsel: deres wincon går fra jævn/bagud til foran (fed siges ovenfor).
-    if (winconState === 'ahead' && ['even', 'behind'].includes(v.winconState)) say('wincon', `${enemyWincon}, deres wincon, er ved at komme foran`);
+    if (winconState === 'ahead' && ['even', 'behind'].includes(v.winconState)) say('wincon', `${enemyWincon}, their wincon, is getting ahead`);
   }
   // "Råd til": et forslag du ikke længere har råd til, må siges igen senere. Et der bare falder ud af listen, glemmes ikke.
   for (const a of L.advice) if (!a.canAfford) v.afford.delete(a.id);
@@ -5989,24 +5995,24 @@ function announce(L) {
   // Kun det vigtigste forslag (de står i prioriteret rækkefølge) - kort besked midt i en kamp.
   // Blev beskeden ikke sagt (samme slags for nylig), prøves den igen næste gang.
   // Med live-coachen som en direkte besked (du har allerede guldet - tiden i basen er det eneste der koster).
-  const affordText = (id) => (app.cfg.liveCoach && !L.me.isDead ? `Gå hjem og køb ${itemName(id)}` : `Råd til ${itemName(id)}`);
+  const affordText = (id) => (app.cfg.liveCoach && !L.me.isDead ? `Recall and buy ${itemName(id)}` : `Can afford ${itemName(id)}`);
   if (newAfford.length && say('afford', affordText(newAfford[0]))) newAfford.forEach((id) => v.afford.add(id));
   announceObjectives(L, say);
   // Dit eget level 6 (egen tilstand - tilladt). Evelynn får også camouflage.
   let level6 = false;
   if (v.level < 6 && L.me.level >= 6) {
     level6 = true;
-    say('level6', L.me.champ?.id === 'Evelynn' ? 'Level 6 - camouflage og R' : 'Level 6 - R');
+    say('level6', L.me.champ?.id === 'Evelynn' ? 'Level 6 - camouflage and R' : 'Level 6 - R');
   }
   let skillNext = L.skill.next ? v.skillNext : null;
   if (L.skill.next && !v.skillNext) {
     // "Level 6 - R" dækker allerede R-pointet.
-    if ((level6 && L.skill.next === 'R') || say('skill', `Level op: ${L.skill.next}`)) skillNext = L.skill.next;
+    if ((level6 && L.skill.next === 'R') || say('skill', `Level up: ${L.skill.next}`)) skillNext = L.skill.next;
   }
   // Dit eget power spike: et item fra dit core build er færdigt (egen tilstand - tilladt). Ét ad gangen.
   const newCore = core.filter((c) => !v.core.includes(c));
   const done = core.filter((c) => v.core.includes(c));
-  if (newCore.length && say('core', `${itemName(newCore[0])} færdig - ${done.length + 1} af ${coreList.length} i dit core build`)) done.push(newCore[0]);
+  if (newCore.length && say('core', `${itemName(newCore[0])} done - ${done.length + 1} of ${coreList.length} in your core build`)) done.push(newCore[0]);
   app.voice = { afford: v.afford, skillNext, core: done, level: L.me.level, fed, winconState: winconState || v.winconState };
 }
 
@@ -6026,7 +6032,7 @@ async function updateLive(data) {
       try {
         build = (await getBuild(app.cfg, Number(champ.key), LIVE_POSITION[meRaw.position] || null, data.gameData?.gameMode, data.gameData?.mapNumber)).build;
       } catch (e) {
-        if (app.liveBuild?.championKey !== champ.key) log(`Kunne ikke hente build til live-forslag (prøver igen): ${e.message}`);
+        if (app.liveBuild?.championKey !== champ.key) log(`Could not fetch build for live suggestions (retrying): ${e.message}`);
       }
     }
     app.liveBuild = { championKey: champ.key, build, retryAt: Date.now() + 30000 };
@@ -6050,7 +6056,7 @@ async function updateLive(data) {
       if (obs.ready && !obs.prepared) obsPrepare().catch(() => {}); // forbindelsen fandtes allerede (fx fra "Find klip")
     }
   }
-  if (first && app.live) log(`Live: ${champ.name} - forslag og scoreboard vises i vinduet.`);
+  if (first && app.live) log(`Live: ${champ.name} - suggestions and scoreboard are shown in the window.`);
   broadcast();
 }
 
@@ -6062,7 +6068,7 @@ async function liveLoop() {
     try {
       data = await liveGet('/liveclientdata/allgamedata');
       gone = 0;
-      if (app.reconnecting) { app.reconnecting = false; log('Spillet er tilbage - fortsætter samme kamp.'); }
+      if (app.reconnecting) { app.reconnecting = false; log('Game is back - continuing the same game.'); }
     } catch (e) {
       // Kun "porten er lukket" eller 404 betyder at spillet er væk; en timeout er bare et hak.
       if (e.code === 'ECONNREFUSED' || e.status === 404) gone++;
@@ -6071,10 +6077,10 @@ async function liveLoop() {
     }
     const replaying = data?.allPlayers?.length && app.replayTest ? await replayRunning() : false;
     if (replaying) {
-      try { runReplayTest(data); } catch (e) { log(`Replay-test fejlede: ${e.message}`); }
+      try { runReplayTest(data); } catch (e) { log(`Replay test failed: ${e.message}`); }
     } else if (app.replayTest?.started && !app.live) {
       aiLiveSummary(app.coach);
-      log('Replay-test: replayet er slut.');
+      log('Replay test: the replay has ended.');
       app.coach = null;
       app.replayTest = { started: false };
       broadcast();
@@ -6083,7 +6089,7 @@ async function liveLoop() {
       try {
         await updateLive(data);
       } catch (e) {
-        log(`Fejl i live-data: ${e.message}`); // fejl i vores egen behandling afslutter ikke kampen
+        log(`Error in live data: ${e.message}`); // fejl i vores egen behandling afslutter ikke kampen
       }
     }
     // Spillet er væk. Men står klienten stadig "i kamp" (crash/genforbindelse) og er GameEnd ikke set,
@@ -6091,7 +6097,7 @@ async function liveLoop() {
     const phase = app.live && gone >= 2 && app.client && !app.game?.result
       ? await lcu(app.client, 'GET', '/lol-gameflow/v1/gameflow-phase').catch(() => null) : null;
     if (app.live && gone >= 2 && ['InProgress', 'Reconnect', 'GameStart'].includes(phase)) {
-      if (!app.reconnecting) { app.reconnecting = true; log('Spillet svarer ikke - venter på at du genforbinder.'); }
+      if (!app.reconnecting) { app.reconnecting = true; log('Game is not responding - waiting for you to reconnect.'); }
     } else if (app.live && gone >= 2) {
       app.reconnecting = false;
       app.live = null;
@@ -6101,7 +6107,7 @@ async function liveLoop() {
       aiLiveSummary(app.coach);
       app.coach = null;
       app.objSpoken = null;
-      log('Kampen er slut.');
+      log('The game is over.');
       finishGame();
       broadcast();
     }
@@ -6143,7 +6149,7 @@ const COACH_REPEAT = { lowhp: 25, mana: 60, ace: 40, numbers: 30, down: 30, oppd
   jgsafe: 40, jgmissing: 120, jgdead: 60, jgfirst: 9999, spike: 30, item: 60, respawn: 60, ward: 120, oracle: 9999, tower: 30, inhib: 60,
   baron: 120, soul: 120, fight: 180, shutdown: 120, death: 20, ai: 20, recall: 90, unspent: 120, killrecall: 60, oppgone: 45, afterobj: 60,
   push7: 9999, plates: 120, champ: 9999, seal: 9999, jgplan: 60, jgobj: 90 };
-const objThe = (o) => (o.name.toLowerCase() === 'drage' ? 'dragen' : o.name);
+const objThe = (o) => (/^(dragon|drake)$/i.test(o.name) ? 'Dragon' : o.name);
 const LANE_OF_POS = { TOP: 'top', MIDDLE: 'mid', BOTTOM: 'bot', UTILITY: 'bot' };
 const LANE_NAME = { top: 'top', mid: 'mid', bot: 'bot' };
 const isPlayer = (p, name) => Boolean(name) && (p.key === name || p.name === name || p.key.split('#')[0] === name);
@@ -6179,12 +6185,12 @@ function parseBuilding(code) {
   const c = String(code || '');
   let m = /^(Turret|Barracks)_T([12])_([LCR])(?:_(\d\d))?/.exec(c);
   if (m) return { kind: m[1] === 'Turret' ? 'turret' : 'inhib', owner: m[2] === '1' ? 'ORDER' : 'CHAOS', lane: { L: 'top', C: 'mid', R: 'bot' }[m[3]],
-    outer: m[4] === '03', tier: m[4] ? ({ '03': 'ydre', '02': 'indre', '01': 'base' }[m[4]] || null) : null };
+    outer: m[4] === '03', tier: m[4] ? ({ '03': 'outer', '02': 'inner', '01': 'base' }[m[4]] || null) : null };
   m = /^(Turret|Barracks)_T(Order|Chaos)(?:_L(\d))?(?:_P(\d))?/i.exec(c);
   if (m) {
     const turret = /^turret$/i.test(m[1]);
     return { kind: turret ? 'turret' : 'inhib', owner: m[2].toUpperCase(), lane: turret ? ({ 0: 'bot', 1: 'mid', 2: 'top' }[m[3]] || null) : null,
-      outer: turret && m[4] === '3', tier: turret && m[4] === '3' ? 'ydre' : null };
+      outer: turret && m[4] === '3', tier: turret && m[4] === '3' ? 'outer' : null };
   }
   return null;
 }
@@ -6215,23 +6221,23 @@ const CHAMP_COACH = {
   Nidalee: (L, { t }) => {
     const me = L.me;
     const out = [];
-    if (me.level === 10) out.push({ id: 'nid10', text: 'Nidalee level 10: tag ikke kampen nu - din cougar bliver først stærkere ved 11', prio: 66 });
-    if (me.level === 11) out.push({ id: 'nid11', text: 'Nidalee level 11: cougar-evnerne er stærkere nu - søg kampe og invadér', prio: 60 });
-    if (me.itemIds.includes(LICH_BANE) && hasTier2Boots(me)) out.push({ id: 'nidlich', text: 'Lich Bane og støvler: dit store spike - spil meget aggressivt nu', prio: 62 });
-    if (t >= 25 * 60) out.push({ id: 'nid25', text: 'Efter 25 min falder Nidalee af: spil forfra-bagud, hold E-healen på din ADC og poke med spyd før kampen', prio: 34 });
+    if (me.level === 10) out.push({ id: 'nid10', text: 'Nidalee level 10: don\'t take fights now - your cougar only gets stronger at 11', prio: 66 });
+    if (me.level === 11) out.push({ id: 'nid11', text: 'Nidalee level 11: cougar abilities are stronger now - look for fights and invade', prio: 60 });
+    if (me.itemIds.includes(LICH_BANE) && hasTier2Boots(me)) out.push({ id: 'nidlich', text: 'Lich Bane and boots: your big spike - play very aggressive now', prio: 62 });
+    if (t >= 25 * 60) out.push({ id: 'nid25', text: 'After 25 min Nidalee falls off: play front-to-back, keep E heal on your ADC and poke with spears before fights', prio: 34 });
     return out;
   },
 };
 // Champion-noter til AI-coachen (samme kilder) - kun champions Skill Capped har konkrete råd om.
 const CHAMP_NOTES = {
-  Nidalee: 'Nidalee jungle (Skill Capped): max Q > E > W; cougar skalerer med R (6/11/16) - kæmp ikke ved level 10, kæmp ved 11-12. '
-    + 'Clear: "Q in, leap out" (afslut campen med cougar Q og pounce til næste camp - pounce nulstilles til 2,5 sek. ved camp-kill). Kast spydet fra max range ved 0:54. '
-    + 'Spyd: korte sikre spyd frem for max-range - pointen er Hunted-mærket. Runer: Conqueror (brawler) + Sudden Impact (Q og så pounce før en kamp). '
-    + 'Items: Dark Seal tidligt, Lich Bane -> Sorcerer\'s Shoes -> Rocketbelt (Helia hvis bagud); Lich Bane + støvler = spil meget aggressivt. '
-    + 'Snowball eller intet: hun skal vinde tidligt (invader) og falder af efter ca. 25 min - spil så forfra-bagud og heal ADC\'en med E. '
-    + 'Kendt fejl: invadere med meget ubrugt guld uden at tjekke om deres jungler lige har fået et item.',
-  Leblanc: 'LeBlanc (Skill Capped): Electrocute; trade når den er klar (Q -> W -> auto, W tilbage). Skub ikke med W. Level 7-10: normal W slår hårdere end ult-W. Gå hjem efter solo-kill.',
-  Ahri: 'Ahri (Skill Capped): Deathfire Touch; W ved max range; gem W til at undvige; level 3 med 2 point i Q rydder casters -> skub og gratis recall/roam.',
+  Nidalee: 'Nidalee jungle (Skill Capped): max Q > E > W; cougar scales with R (6/11/16) - don\'t fight at level 10, fight at 11-12. '
+    + 'Clear: "Q in, leap out" (finish the camp with cougar Q and pounce to the next camp - pounce resets to 2.5 sec on camp kill). Throw the spear from max range at 0:54. '
+    + 'Spears: short safe spears over max range - the point is the Hunted mark. Runes: Conqueror (brawler) + Sudden Impact (Q then pounce before a fight). '
+    + 'Items: Dark Seal early, Lich Bane -> Sorcerer\'s Shoes -> Rocketbelt (Helia if behind); Lich Bane + boots = play very aggressive. '
+    + 'Snowball or nothing: she must win early (invade) and falls off after about 25 min - then play front-to-back and heal the ADC with E. '
+    + 'Common mistake: invading with lots of unspent gold without checking if their jungler just got an item.',
+  Leblanc: 'LeBlanc (Skill Capped): Electrocute; trade when it is up (Q -> W -> auto, W back). Don\'t push with W. Level 7-10: normal W hits harder than ult W. Recall after a solo kill.',
+  Ahri: 'Ahri (Skill Capped): Deathfire Touch; W at max range; save W to dodge; level 3 with 2 points in Q clears casters -> push and free recall/roam.',
 };
 
 // Råd lige nu, vigtigste først: { key, id, text, prio }. id = hvad der tæller som "samme råd".
@@ -6261,12 +6267,12 @@ function liveCoachCalls(L) {
   const champId = me.champ?.id || '';
 
   // --- Overlev ---
-  if (alive && L.hp != null && L.hp < COACH_LOW_HP) add('lowhp', 'Lavt liv - gå tilbage nu', 100);
-  else if (alive && L.mana != null && L.mana < COACH_LOW_MANA) add('mana', L.gold >= 900 ? 'Lavt mana - skub bølgen ind under deres tårn og gå hjem og køb' : 'Lavt mana - skub bølgen og gå hjem', 58);
+  if (alive && L.hp != null && L.hp < COACH_LOW_HP) add('lowhp', 'Low HP - back off now', 100);
+  else if (alive && L.mana != null && L.mana < COACH_LOW_MANA) add('mana', L.gold >= 900 ? 'Low mana - shove the wave under their tower, then recall and buy' : 'Low mana - push the wave and recall', 58);
 
   // --- Antal: døde modstandere giver et vindue - døde holdkammerater betyder at du skal væk ---
   if (L.enemies.length >= 5 && enemiesDown === L.enemies.length) {
-    add('ace', target ? `Ace - tag ${objThe(target)} og gå mod deres base` : 'Ace - gå mod deres base og tag tårne nu', 95);
+    add('ace', target ? `Ace - take ${objThe(target)} and head for their base` : 'Ace - head for their base and take towers now', 95);
   } else if (enemiesDown >= 2 && enemiesDown > alliesDown) {
     // Skill Cappeds "gratis Baron": kun når deres jungler er død, eller I har 2+ flere i live i mindst 20 sek.
     // (Baron tæller som en 6. fjende). Ellers dragen/et tårn i stedet.
@@ -6274,10 +6280,10 @@ function liveCoachCalls(L) {
       - L.allies.filter((p) => p.isDead && p.respawn >= COACH_BARON_DOWN_SEC).length;
     const baronFree = (J?.jg.isDead && J.jg.respawn >= COACH_BARON_DOWN_SEC) || longDown >= 2;
     const pick = target?.key === 'baron' && !baronFree ? ready.find((o) => o.key !== 'baron') || null : target;
-    if (pick) add('numbers', `${enemiesDown} fjender er døde - tag ${objThe(pick)} nu`, 90, `numbers:${pick.key}`);
-    else if (sr) add('numbers', `${enemiesDown} fjender er døde - pres et tårn nu`, 80);
+    if (pick) add('numbers', `${enemiesDown} enemies are dead - take ${objThe(pick)} now`, 90, `numbers:${pick.key}`);
+    else if (sr) add('numbers', `${enemiesDown} enemies are dead - push a tower now`, 80);
   } else if (alive && alliesDown >= 2 && alliesDown > enemiesDown) {
-    add('down', `I er ${alliesDown - enemiesDown} færre - træk dig tilbage og tag ingen kamp`, 85);
+    add('down', `You are ${alliesDown - enemiesDown} down - back off and take no fights`, 85);
   }
 
   // --- Store buffs og strukturer (de sidste par minutter) ---
@@ -6285,21 +6291,21 @@ function liveCoachCalls(L) {
     if (t - e.EventTime > 150) continue;
     const ours = L.allies.some((p) => isPlayer(p, e.KillerName));
     if (e.EventName === 'BaronKill') {
-      add('baron', ours ? 'I har Baron - pres to lanes på én gang, og hold jer tæt nok til at kunne kæmpe'
-        : 'De har Baron - forsvar under tårnene, ryd bølgerne, og tag ingen kamp ude på kortet', 79, `baron:${e.EventTime}`);
+      add('baron', ours ? 'You have Baron - push two lanes at once, and stay close enough to fight'
+        : 'They have Baron - defend under towers, clear waves, and take no fights out on the map', 79, `baron:${e.EventTime}`);
     } else if (e.EventName === 'DragonKill' && /elder/i.test(e.DragonType || '')) {
-      add('baron', ours ? 'I har Elder - søg kampen nu, mens den varer' : 'De har Elder - undgå kamp, til den er væk', 81, `elder:${e.EventTime}`);
+      add('baron', ours ? 'You have Elder - force fights now while it lasts' : 'They have Elder - avoid fights until it runs out', 81, `elder:${e.EventTime}`);
     }
   }
   for (const s of structureEvents(L)) {
     if (t - s.t > 90) continue;
     const theirs = s.owner !== myTeam; // det faldne tårn/inhibitor var deres
     if (s.kind === 'inhib') {
-      add('inhib', theirs ? 'Deres inhibitor er nede - pres de andre lanes og tag Baron eller drage, mens super-minions presser'
-        : 'Jeres inhibitor er nede - ryd super-minions, og tag ingen kamp ude på kortet', 77, `inhib:${s.id}`);
+      add('inhib', theirs ? 'Their inhibitor is down - push the other lanes and take Baron or Dragon while super minions push'
+        : 'Your inhibitor is down - clear super minions, and take no fights out on the map', 77, `inhib:${s.id}`);
     } else if (s.outer && myLane && s.lane === myLane && !jungle) {
-      add('tower', theirs ? `Dit tårn-mål i ${s.lane} er taget - rotér mod ${next ? objThe(next) : 'mid'} og pres næste tårn med holdet`
-        : `Dit ydre tårn i ${s.lane} er faldet - flyt dig ind mod holdet, og farm ikke alene derude`, 56, `tower:${s.id}`);
+      add('tower', theirs ? `Their ${s.lane} outer tower is down - rotate to ${next ? objThe(next) : 'mid'} and push the next tower with your team`
+        : `Your ${s.lane} outer tower fell - move toward your team, and don't farm alone out there`, 56, `tower:${s.id}`);
     }
   }
   // Sjæl-point: den næste drage afgør meget.
@@ -6308,7 +6314,7 @@ function liveCoachCalls(L) {
     const mine = L.score[myTeam]?.dragons || 0;
     const theirs = L.score[myTeam === 'ORDER' ? 'CHAOS' : 'ORDER']?.dragons || 0;
     if (mine === 3 || theirs === 3) {
-      add('soul', `${mine === 3 && theirs === 3 ? 'Begge hold' : mine === 3 ? 'I' : 'De'} er på sjæl-point - den næste drage er den vigtigste i kampen: vær der først`, 76, `soul:${dragonSoon.at}`);
+      add('soul', `${mine === 3 && theirs === 3 ? 'Both teams are' : mine === 3 ? 'You are' : 'They are'} at soul point - the next Dragon is the most important in the game: be there first`, 76, `soul:${dragonSoon.at}`);
     }
   }
 
@@ -6317,58 +6323,58 @@ function liveCoachCalls(L) {
   if (soon && alive) {
     const diff = L.allies.reduce((s, p) => s + p.itemGold, 0) - L.enemies.reduce((s, p) => s + p.itemGold, 0);
     // Skill Capped: saml jer ikke et helt minut før - skub bølgen (mid først) og gå hjem/køb, så I kommer frisk.
-    const text = diff >= COACH_TEAM_LEAD ? `${soon.name} om 1 minut - I er foran: skub din bølge nu, og vær ved ${objThe(soon)} lige før den kommer`
-      : diff <= -COACH_TEAM_LEAD ? `${soon.name} om 1 minut - I er bagud: giv den, hvis de står klar, og tag bølger og tårne i den anden side`
-      : `${soon.name} om 1 minut - skub din bølge først, gå så mod ${objThe(soon)}`;
+    const text = diff >= COACH_TEAM_LEAD ? `${soon.name} in 1 minute - you're ahead: push your wave now, and be at ${objThe(soon)} just before it spawns`
+      : diff <= -COACH_TEAM_LEAD ? `${soon.name} in 1 minute - you're behind: give it if they're set up, and take waves and towers on the other side`
+      : `${soon.name} in 1 minute - push your wave first, then go to ${objThe(soon)}`;
     add('obj', text, 75, `obj:${soon.key}@${soon.at}`);
     // Vision før objectivet.
-    if (t >= 360 && L.gold >= 75 && !me.itemIds.includes(CONTROL_WARD)) add('ward', `Køb en Control Ward til ${objThe(soon)}`, 48, `ward:${soon.at}`);
+    if (t >= 360 && L.gold >= 75 && !me.itemIds.includes(CONTROL_WARD)) add('ward', `Buy a Control Ward for ${objThe(soon)}`, 48, `ward:${soon.at}`);
   }
   // Død lige nu: brug tiden.
   // Kun når objectivet er oppe eller kommer inden for ca. 45 sek. efter du er i live - ellers er det bedre at farme. Junglere
   // clearer camps på vejen (programmet kan ikke se, hvilke camps der er oppe).
-  if (me.isDead && me.respawn > 0 && me.respawn <= 10 && next && (next.up || next.in - me.respawn <= 45)) add('respawn', `Du er i live om ${Math.ceil(me.respawn)} sek. - køb og ${me.position === 'JUNGLE' ? `clear camps på vej mod ${objThe(next)}` : `gå mod ${objThe(next)}`}`, 74, `respawn:${next.at}`);
+  if (me.isDead && me.respawn > 0 && me.respawn <= 10 && next && (next.up || next.in - me.respawn <= 45)) add('respawn', `You respawn in ${Math.ceil(me.respawn)} sec - buy and ${me.position === 'JUNGLE' ? `clear camps on the way to ${objThe(next)}` : `go to ${objThe(next)}`}`, 74, `respawn:${next.at}`);
 
   // --- 5 mod 5: hvem vinder en kamp lige nu? (efter laning) ---
   if (!laning && alive && enemiesDown === 0 && alliesDown === 0) {
     const diff = power(L.allies) - power(L.enemies);
-    if (diff >= COACH_FIGHT_LEAD) add('fight', `I vinder 5 mod 5 lige nu - søg kampen ved ${next ? objThe(next) : 'næste tårn'}`, 62);
-    else if (diff <= -COACH_FIGHT_LEAD) add('fight', 'I taber 5 mod 5 lige nu - undgå kamp, farm sikkert og vent på deres fejl', 61);
+    if (diff >= COACH_FIGHT_LEAD) add('fight', `You win a 5v5 right now - look for the fight at ${next ? objThe(next) : 'the next tower'}`, 62);
+    else if (diff <= -COACH_FIGHT_LEAD) add('fight', 'You lose a 5v5 right now - avoid fights, farm safely and wait for their mistake', 61);
   }
 
   // --- Deres jungler ---
   if (J && laning) {
     if (J.jg.isDead && J.jg.respawn >= 15) {
-      add('jgdead', jungle ? `Deres jungler er død - invadér hans jungle${next ? ` eller tag ${objThe(next)}` : ''}` : 'Deres jungler er død - pres hårdt i din lane nu',
+      add('jgdead', jungle ? `Their jungler is dead - invade their jungle${next ? ` or take ${objThe(next)}` : ''}` : 'Their jungler is dead - push hard in your lane now',
         72, `jgdead:${Math.round((t + J.jg.respawn) / 5)}`);
     } else if (J.seen?.lane && J.ago <= COACH_JG_FRESH) {
       if (jungle) {
-        const other = J.seen.lane === 'top' ? 'bot-siden og dragen' : 'top-siden og voidgrubs/Herald';
-        add('jgsafe', `Deres jungler er ${J.seen.lane} - tag ${other}`, 60, `jgsafe:${J.seen.t}`);
+        const other = J.seen.lane === 'top' ? 'bot side and Dragon' : 'top side and Void Grubs/Herald';
+        add('jgsafe', `Their jungler is ${J.seen.lane} - take ${other}`, 60, `jgsafe:${J.seen.t}`);
       } else if (myLane && J.seen.lane !== myLane && alive) {
-        add('jgsafe', `Deres jungler var ${J.seen.lane} for ${Math.round(J.ago)} sek. siden - du er sikker: pres din bølge`, 55, `jgsafe:${J.seen.t}`);
+        add('jgsafe', `Their jungler was ${J.seen.lane} ${Math.round(J.ago)} sec ago - you're safe: push your wave`, 55, `jgsafe:${J.seen.t}`);
       }
     } else if (!jungle && alive && t >= COACH_GANK_WINDOW[0]) {
       const since = J.seen ? J.ago : t - 90; // junglerne starter 1:30
-      if (!J.seen && t >= COACH_GANK_WINDOW[0] && t <= COACH_GANK_WINDOW[1]) add('jgfirst', 'Første gank-vindue (2:30-3:30) - spil sikkert, og ward floden', 50, 'jgfirst');
-      else if (since >= COACH_JG_MISSING) add('jgmissing', `Deres jungler er ikke set i ${mmss(since)} - spil sikkert, og skub ikke uden ward`, 35, `jgmissing:${Math.floor(since / 120)}`);
+      if (!J.seen && t >= COACH_GANK_WINDOW[0] && t <= COACH_GANK_WINDOW[1]) add('jgfirst', 'First gank window (2:30-3:30) - play safe, and ward the river', 50, 'jgfirst');
+      else if (since >= COACH_JG_MISSING) add('jgmissing', `Their jungler not seen for ${mmss(since)} - play safe, and don't push without a ward`, 35, `jgmissing:${Math.floor(since / 120)}`);
     }
   }
 
   // --- Laning mod din modstander ---
   if (opp && !jungle && alive && laning) {
-    if (opp.isDead && opp.respawn >= 10) add('oppdead', `${name(opp)} er død - skub bølgen og slå på tårnet`, 70, `oppdead:${Math.round((t + opp.respawn) / 5)}`);
+    if (opp.isDead && opp.respawn >= 10) add('oppdead', `${name(opp)} is dead - push the wave and hit the tower`, 70, `oppdead:${Math.round((t + opp.respawn) / 5)}`);
     else if (!opp.isDead) {
       // Power spikes: level 2, level 6 og færdige items.
-      if (t < 150 && me.level >= 2 && opp.level < 2) add('spike', 'Du er level 2 først - gå ind og trade nu', 68, 'lvl2-me');
-      else if (t < 150 && opp.level >= 2 && me.level < 2) add('spike', `${name(opp)} er level 2 først - træk dig tilbage, til du også er 2`, 66, 'lvl2-opp');
-      if (me.level >= 6 && opp.level < 6) add('spike', `Du har ult, ${name(opp)} har ikke - søg all-in nu`, 69, 'lvl6-me');
-      else if (opp.level >= 6 && me.level < 6) add('spike', `${name(opp)} har ult før dig - spil sikkert, til du er 6`, 67, 'lvl6-opp');
+      if (t < 150 && me.level >= 2 && opp.level < 2) add('spike', 'You hit level 2 first - go in and trade now', 68, 'lvl2-me');
+      else if (t < 150 && opp.level >= 2 && me.level < 2) add('spike', `${name(opp)} hit level 2 first - back off until you're 2 too`, 66, 'lvl2-opp');
+      if (me.level >= 6 && opp.level < 6) add('spike', `You have ult, ${name(opp)} doesn't - look for an all-in now`, 69, 'lvl6-me');
+      else if (opp.level >= 6 && me.level < 6) add('spike', `${name(opp)} has ult before you - play safe until you're 6`, 67, 'lvl6-opp');
       const ci = completedCount(me) - completedCount(opp);
-      if (ci > 0) add('item', `Du har et færdigt item mere end ${name(opp)} - tag trades nu`, 52, `item-me:${completedCount(me)}`);
-      else if (ci < 0) add('item', `${name(opp)} har et færdigt item mere - undgå lange trades`, 51, `item-opp:${completedCount(opp)}`);
+      if (ci > 0) add('item', `You have one more finished item than ${name(opp)} - take trades now`, 52, `item-me:${completedCount(me)}`);
+      else if (ci < 0) add('item', `${name(opp)} has one more finished item - avoid long trades`, 51, `item-opp:${completedCount(opp)}`);
       const bal = balanceOf(me, opp, name(opp));
-      if (bal.side === 'opp') add('behind', `Du er bagud mod ${name(opp)} - farm under tårnet og kæmp ikke uden din jungler`, 40);
+      if (bal.side === 'opp') add('behind', `You're behind ${name(opp)} - farm under tower and don't fight without your jungler`, 40);
     }
   }
   const lead = leadAdvice(L, objs);
@@ -6380,72 +6386,72 @@ function liveCoachCalls(L) {
   if (alive && !jungle && laning) {
     // Efter et solo-kill i laning (level 6 eller lavere): gå hjem i stedet for at grådig-pushe.
     if (lastKill && t - lastKill.EventTime <= 10 && me.level <= 6 && opp && isPlayer(opp, lastKill.VictimName)) {
-      add('killrecall', `Du dræbte ${name(opp)} - skub bølgen og gå hjem nu, så du ikke giver føringen væk`, 71, `killrecall:${lastKill.EventTime}`);
+      add('killrecall', `You killed ${name(opp)} - push the wave and recall now, so you don't give the lead away`, 71, `killrecall:${lastKill.EventTime}`);
     } else if (oppDeadLong && L.gold >= 800) {
       // 8-sekunders-reglen (mid ca. 4 sek.): hans respawn + gåturen er din gratis recall.
-      add('oppgone', `${name(opp)} er væk i ${Math.round(opp.respawn)} sek. - skub bølgen og gå hjem nu (gratis recall)`, 70.5, `oppgone:${Math.round((t + opp.respawn) / 5)}`);
+      add('oppgone', `${name(opp)} is gone for ${Math.round(opp.respawn)} sec - push the wave and recall now (free recall)`, 70.5, `oppgone:${Math.round((t + opp.respawn) / 5)}`);
     }
   }
   if (alive && laning && L.gold >= COACH_RECALL_GOLD && ((L.hp != null && L.hp < 0.6) || (L.mana != null && L.mana < 0.35))) {
-    add('recall', `Du har ${L.gold.toLocaleString('da-DK')} g og mangler liv/mana - skub bølgen og gå hjem og køb`, 57, `recall:${Math.floor(t / 60)}`);
+    add('recall', `You have ${L.gold.toLocaleString('en-US')} g and are low on HP/mana - push the wave, recall and buy`, 57, `recall:${Math.floor(t / 60)}`);
   }
   if (alive && !laning && L.gold >= COACH_UNSPENT_GOLD) {
-    add('unspent', `Du går rundt med ${L.gold.toLocaleString('da-DK')} g - gå hjem og køb, før næste kamp`, 59, `unspent:${Math.floor(t / 90)}`);
+    add('unspent', `You're holding ${L.gold.toLocaleString('en-US')} g - recall and buy before the next fight`, 59, `unspent:${Math.floor(t / 90)}`);
   }
   // Kæmp ikke lige efter et objective - skub bølger eller gå hjem (fjenden har brugt tiden til at samle sig).
   const lastObj = [...(L.events || [])].reverse().find((e) => ['DragonKill', 'BaronKill', 'HeraldKill', 'HordeKill'].includes(e.EventName));
   if (alive && lastObj && t - lastObj.EventTime <= 20 && L.allies.some((p) => isPlayer(p, lastObj.KillerName)) && lastObj.EventName !== 'BaronKill') {
-    add('afterobj', 'I tog den - kæmp ikke nu: skub bølgerne eller gå hjem', 63, `afterobj:${lastObj.EventTime}`);
+    add('afterobj', 'You took it - don\'t fight now: push the waves or recall', 63, `afterobj:${lastObj.EventTime}`);
   }
-  if (alive && myLane === 'mid' && laning && me.level >= 7) add('push7', 'Level 7: frys ikke mere - skub bølgen hurtigt, og brug tiden på ward eller roam', 33, 'push7');
+  if (alive && myLane === 'mid' && laning && me.level >= 7) add('push7', 'Level 7: stop freezing - push the wave fast, and use the time to ward or roam', 33, 'push7');
   if (alive && !jungle && t < COACH_LANE_END && t >= 300 && oppDeadLong && opp.respawn >= 15) {
-    add('plates', 'Plates falder 14:00 - slå på tårnet, mens han er død', 49, `plates:${Math.round((t + opp.respawn) / 5)}`);
+    add('plates', 'Plates fall at 14:00 - hit the tower while they\'re dead', 49, `plates:${Math.round((t + opp.respawn) / 5)}`);
   }
   // Jungle (Skill Capped S16): scuttle 2:55, 2. scuttle lige efter 5:00 (den mest værdifulde camp), farm ikke med
   // guld til et item (gå hjem), og drage frem for voidgrubs.
   if (alive && jungle && t < COACH_LANE_END) {
-    if (t >= 160 && t < 175) add('jgplan', 'Scuttle kommer 2:55 - afslut din clear og vær klar ved floden', 52, 'scuttle1');
-    if (t >= 285 && t < 300) add('jgplan', 'Anden scuttle kommer lige efter 5:00 - den mest værdifulde camp lige nu', 51, 'scuttle2');
-    if (L.gold >= COACH_RECALL_GOLD && t >= 240) add('jgplan', `Du har ${L.gold.toLocaleString('da-DK')} g - gå hjem og køb, før du clearer videre`, 56, `jgrecall:${Math.floor(t / 90)}`);
+    if (t >= 160 && t < 175) add('jgplan', 'Scuttle spawns at 2:55 - finish your clear and be ready at the river', 52, 'scuttle1');
+    if (t >= 285 && t < 300) add('jgplan', 'Second scuttle spawns right after 5:00 - the most valuable camp right now', 51, 'scuttle2');
+    if (L.gold >= COACH_RECALL_GOLD && t >= 240) add('jgplan', `You have ${L.gold.toLocaleString('en-US')} g - recall and buy before you keep clearing`, 56, `jgrecall:${Math.floor(t / 90)}`);
     const grubs = objs.find((o) => o.key === 'grubs' && (o.up || o.in <= 30));
     const drake = objs.find((o) => o.key === 'dragon' && (o.up || o.in <= 60));
-    if (grubs && drake) add('jgobj', 'Drage og voidgrubs samtidig: tag dragen - grubs er en luksus (Skill Capped S16)', 53, `jgobj:${drake.at}`);
+    if (grubs && drake) add('jgobj', 'Dragon and Void Grubs at the same time: take Dragon - grubs are a luxury (Skill Capped S16)', 53, `jgobj:${drake.at}`);
   }
   // Champion-råd fra Skill Cappeds guides.
   if (alive && COACH_DARK_SEAL.has(champId) && L.gold >= 350 && t < 900 && !me.itemIds.includes(DARK_SEAL) && !me.itemIds.includes(MEJAIS)) {
-    add('seal', 'Køb Dark Seal, næste gang du er hjemme (du har 350 g)', 32, 'seal');
+    add('seal', 'Buy Dark Seal next time you\'re in base (you have 350 g)', 32, 'seal');
   }
-  if (alive && champId === 'Leblanc' && me.level >= 7 && me.level <= 10) add('champ', 'LeBlanc level 7-10: din normale W slår hårdest - brug ult-W til at lukke afstanden', 31, 'lb7');
-  if (alive && champId === 'Leblanc' && me.level >= 11) add('champ', 'LeBlanc level 11: ult-W er stærkest igen', 31, 'lb11');
-  if (alive && champId === 'Ahri' && me.level === 3 && t < 300) add('champ', 'Ahri level 3: to Q rydder casters - skub bølgen og tag en gratis recall eller roam', 31, 'ahri3');
+  if (alive && champId === 'Leblanc' && me.level >= 7 && me.level <= 10) add('champ', 'LeBlanc level 7-10: your normal W hits hardest - use ult W to close the gap', 31, 'lb7');
+  if (alive && champId === 'Leblanc' && me.level >= 11) add('champ', 'LeBlanc level 11: ult W is strongest again', 31, 'lb11');
+  if (alive && champId === 'Ahri' && me.level === 3 && t < 300) add('champ', 'Ahri level 3: two Qs clear casters - push the wave and take a free recall or roam', 31, 'ahri3');
   const champTips = CHAMP_COACH[champId];
   if (alive && champTips) for (const tip of champTips(L, { t, laning, J, jungle })) add('champ', tip.text, tip.prio ?? 31, tip.id);
 
   // --- Shutdowns ---
   const fed = L.enemy?.fed?.[0];
-  if (fed && alive) add('fed', `${name(fed)} er fed - kæmp kun mod ${name(fed)} sammen med holdet`, 45, `fed:${name(fed)}`);
+  if (fed && alive) add('fed', `${name(fed)} is fed - only fight ${name(fed)} together with your team`, 45, `fed:${name(fed)}`);
   for (const p of L.enemies) {
     const n = killStreak(L, p);
-    if (n >= 3 && !p.isDead) { add('shutdown', `${name(p)} har ${n} kills i træk og er stor shutdown værd - fokusér ${name(p)} i næste kamp`, 47, `shut:${name(p)}:${n}`); break; }
+    if (n >= 3 && !p.isDead) { add('shutdown', `${name(p)} has ${n} kills in a row and a big shutdown - focus ${name(p)} in the next fight`, 47, `shut:${name(p)}:${n}`); break; }
   }
   const mine = killStreak(L, me);
-  if (mine >= 3 && alive) add('shutdown', 'Du er stor shutdown værd - spil sikkert og dø ikke for noget', 46, `myshut:${mine}`);
+  if (mine >= 3 && alive) add('shutdown', 'You have a big shutdown on you - play safe and don\'t die for nothing', 46, `myshut:${mine}`);
 
   // --- Lige død: hvad du skal gøre anderledes (kort, mens det er frisk) ---
   const myDeath = [...(L.events || [])].reverse().find((e) => e.EventName === 'ChampionKill' && isPlayer(me, e.VictimName));
   if (myDeath && t - myDeath.EventTime <= 8) {
     const n = (L.enemies.some((p) => isPlayer(p, myDeath.KillerName)) ? 1 : 0) + (myDeath.Assisters || []).length;
     const byJungler = J && (isPlayer(J.jg, myDeath.KillerName) || (myDeath.Assisters || []).some((a) => isPlayer(J.jg, a)));
-    const text = byJungler && myDeath.EventTime < COACH_LANE_END ? 'Død til gank - næste gang: ward floden og skub kun, når du ved hvor deres jungler er'
-      : n >= 3 ? `Død mod ${n} - gå ikke ind, før dit hold er der`
-      : opp && isPlayer(opp, myDeath.KillerName) && completedCount(opp) > completedCount(me) ? `Død 1 mod 1 mens ${name(opp)} havde mere item - vent på dit item, før du trader`
+    const text = byJungler && myDeath.EventTime < COACH_LANE_END ? 'Died to a gank - next time: ward the river and only push when you know where their jungler is'
+      : n >= 3 ? `Died vs ${n} - don't go in before your team is there`
+      : opp && isPlayer(opp, myDeath.KillerName) && completedCount(opp) > completedCount(me) ? `Died 1v1 while ${name(opp)} had more items - wait for your item before trading`
       : null;
     if (text) add('death', text, 73, `death:${myDeath.EventTime}`);
   }
 
   // --- Vision-trinket (jungle/support efter level 9) ---
   if (alive && me.level >= 9 && (jungle || me.position === 'UTILITY') && me.itemIds.includes(STEALTH_WARD) && !me.itemIds.includes(ORACLE_LENS)) {
-    add('oracle', 'Skift til Oracle Lens (rød trinket), næste gang du er hjemme', 30, 'oracle');
+    add('oracle', 'Switch to Oracle Lens (red trinket) next time you\'re in base', 30, 'oracle');
   }
   // AI-coachens seneste råd (hvis den er slået til) - står med i listen, mens det er frisk.
   const ai = app.coach?.ai;
@@ -6484,7 +6490,7 @@ function runReplayTest(data) {
   const lc = (x) => String(x || '').toLowerCase();
   const mine = m && data.allPlayers.find((p) => lc(p.riotIdGameName) === lc(m.gameName) && lc(p.riotIdTagLine) === lc(m.tagLine));
   if (!mine) {
-    if (!t.warned) { t.warned = true; log('Replay-test: fandt ikke din konto i replayet - det skal være en af dine egne kampe.'); }
+    if (!t.warned) { t.warned = true; log('Replay test: could not find your account in the replay - it must be one of your own games.'); }
     return;
   }
   // Neeko kan stå som den champion hun er forklædt som. I replayet (allerede spillet) bruges skin-navnet til at vise
@@ -6498,8 +6504,8 @@ function runReplayTest(data) {
   if (!L) return;
   L.gold = null;
   L.replay = true;
-  if (!t.started) { t.started = true; app.coach = null; t.file = path.join(path.dirname(HISTORY_FILE), `ai-replay-test-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`); log(`Replay-test (gemmes i ${path.basename(t.file)}): følger ${L.me.champ?.name || 'dig'} (${L.me.position || '?'}).`); }
-  if (t.lastTime != null && L.gameTime < t.lastTime - 5) { app.coach = null; log('Replay-test: spolet tilbage - starter forfra.'); }
+  if (!t.started) { t.started = true; app.coach = null; t.file = path.join(path.dirname(HISTORY_FILE), `ai-replay-test-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`); log(`Replay test (saved to ${path.basename(t.file)}): following ${L.me.champ?.name || 'you'} (${L.me.position || '?'}).`); }
+  if (t.lastTime != null && L.gameTime < t.lastTime - 5) { app.coach = null; log('Replay test: rewound - starting over.'); }
   t.lastTime = L.gameTime;
   runLiveCoach(L);
   broadcast();
@@ -6514,48 +6520,48 @@ const AI_LIVE_SCHEMA = {
   additionalProperties: false,
   required: ['skip', 'say', 'why', 'urgent'],
   properties: {
-    skip: { type: 'boolean', description: 'true hvis intet råd ændrer hvad spilleren skal gøre de næste 30-60 sek.' },
-    say: { type: 'string', description: 'Rådet der læses højt: én sætning på dansk, højst 14 ord, en konkret handling.' },
-    why: { type: 'string', description: 'Kort begrundelse ud fra tallene, højst 10 ord (vises i vinduet).' },
-    urgent: { type: 'boolean', description: 'true hvis det skal gøres inden for 10 sek.' },
+    skip: { type: 'boolean', description: 'true if no tip changes what the player should do in the next 30-60 sec.' },
+    say: { type: 'string', description: 'The tip read aloud: one sentence in English, at most 14 words, one concrete action.' },
+    why: { type: 'string', description: 'Short reason based on the numbers, at most 10 words (shown in the window).' },
+    urgent: { type: 'boolean', description: 'true if it must be done within 10 sec.' },
   },
 };
 // Skill Cappeds principper (genfortalt fra deres gratis videoer - docs/skill-capped-research.md). Bruges af AI-coachen
 // både efter kampen og live, så rådene følger samme skole som tjeklisten.
 const SC_PRINCIPLES = [
-  'Coach efter Skill Cappeds principper:',
-  '- Guld og stats vinder, ikke kills. At dø er fejl nr. 1 (man tjener intet mens man er død). Tænk i forventet værdi: en sikker bølge slår et usikkert kill.',
-  '- Al makro starter fra en skubbet bølge: skub før du roamer, før du går hjem og før hvert objective. En mistet bølge er det næstværste efter at dø.',
-  '- Recall-tjek: bølgen skubber mod dig, du har guld til et rigtigt item/komponent (mage ca. 1.300 g), og du ser på liv og mana for jer begge. En dårlig recall er bedre end at dø.',
-  '- 8-sekunders-reglen (mid ca. 4 sek.): når din modstander dør eller går hjem, er hans respawn + gåturen din gratis recall. Efter et solo-kill før level 6: gå hjem.',
-  '- Mid: slow push tidligt, skub hurtigt fra level 7 og brug tiden på ward eller roam. Roam kun til kampe din ankomst vender, og kun med bølgen skubbet.',
-  '- Deres jungler: spil sikkert 2:30-3:30 (første gank-vindue); hver camp er 4 CS; skub ikke forbi midten når han ikke er set.',
-  '- Objectives: saml jer ikke et helt minut før - skub mid først. "Gratis Baron" kun når deres jungler er død eller I er 2+ flere i 20+ sek. Kæmp ikke lige efter et objective. En enkelt drage er lidt værd uden for sjæl-point.',
-  '- Foran: kvæl i stedet for at tvinge, vent på item-spikes, kæmp ikke med ubrugt guld. Bagud: byt på den anden side af kortet i stedet for at gå ind i en tabt kamp.',
-  '- Teamfight: kæmp ikke i undertal; skab plads frem for maks skade; dræb deres front/peel før carryen.',
-  '- Afslut gennemgangen med ÉT konkret fokus ("hvornår skal jeg fryse?" - ikke "wave control").',
+  'Coach by Skill Capped\'s principles:',
+  '- Gold and stats win games, not kills. Dying is mistake no. 1 (you earn nothing while dead). Think in expected value: a safe wave beats a risky kill.',
+  '- All macro starts from a pushed wave: push before you roam, before you recall and before every objective. A lost wave is the second worst thing after dying.',
+  '- Recall check: the wave is pushing toward you, you have gold for a real item/component (mage approx. 1,300 g), and you check HP and mana for both of you. A bad recall beats dying.',
+  '- The 8-second rule (mid approx. 4 sec.): when your lane opponent dies or recalls, his respawn + walk back is your free recall. After a solo kill before level 6: recall.',
+  '- Mid: slow push early, fast push from level 7 and use the time to ward or roam. Only roam to fights your arrival turns, and only with the wave pushed.',
+  '- Enemy jungler: play safe 2:30-3:30 (first gank window); each camp is 4 CS; do not push past the middle when he is not seen.',
+  '- Objectives: do not group a full minute early - push mid first. "Free Baron" only when their jungler is dead or you are 2+ up for 20+ sec. Do not fight right after an objective. A single Drake is worth little outside of soul point.',
+  '- Ahead: choke the enemy instead of forcing, wait for item spikes, never fight with unspent gold. Behind: trade on the other side of the map instead of walking into a lost fight.',
+  '- Teamfight: never fight outnumbered; create space over max damage; kill their frontline/peel before the carry.',
+  '- End the review with ONE concrete focus ("when should I freeze?" - not "wave control").',
 ].join('\n');
 
 const AI_LIVE_SYSTEM = [
-  'Du er en Challenger League of Legends-spiller, der coacher en spiller live via stemme, mens han spiller. Du får kampens tilstand lige nu som JSON.',
-  'Svar med højst ét råd: det vigtigste spilleren skal gøre de næste 30-60 sekunder. Er der intet der ændrer hans næste handling, så sæt skip=true.',
-  'Rådet læses højt midt i kampen: én sætning på dansk, højst 14 ord, du-form, en konkret handling (fx "Skub bølgen og gå hjem nu - drage om 90 sek."). Ingen forklaring i selve rådet.',
-  'Gentag ikke et råd fra "senesteRaad", medmindre situationen er ændret.',
-  'Kort format: "Jax lvl13 2/5/2 147cs 6683g: items" = champion, level, KDA, CS, guld brugt på items (roller står under "hold" i den faste del); "DØD 42s" = død i 42 sek. I kill-feedet er (j) jeres hold, (d) deres hold og DIG spilleren selv. "guld" er det han kan bruge nu - et item koster dets fulde pris (Lich Bane ca. 2.900 g), så råd kun til at købe det han har råd til.',
-  'Dataene er spillets Live Client Data: levels, items, KDA, CS, hvem der er døde og hvor længe, kill-feedet (hvem dræbte hvem, med hjælpere), objectives og tårne. Der er INGEN positioner - deres junglers sted kendes kun fra "jungerSidstSet". Påstå aldrig at vide hvor nogen står.',
-  'Tænk som en Challenger-spiller:',
-  '- Bølger: skub bølgen ind under deres tårn før du går hjem eller roamer; frys tæt på dit tårn når du er foran og deres jungler er ukendt.',
-  '- Back-timing: gå hjem når du har guld til en vigtig komponent og bølgen er skubbet, og helst 60-90 sek. før et objective, så du kommer tilbage med fuldt liv og Control Ward.',
-  '- Objectives: vær ved dragen/Baron/voidgrubs 30-60 sek. før de spawner med prio i mid/bot; tag dem når fjender er døde eller set i den anden side; giv dem hvis I er bagud og de står klar, og tag noget andet i stedet (cross-map).',
-  '- Deres jungler: set i én side = den anden side er sikker; ikke set længe i laning = spil sikkert; død = pres eller invadér.',
-  '- Power spikes: level 2, 3 og 6, færdige items og ult. Kæmp når du har spiket og han ikke har; vent når det er omvendt.',
-  '- Efter laning: sidelanes med vision og info, saml jer til objectives, Baron efter et vundet fight eller en død carry; med Baron/Elder: pres to lanes, ingen unødvendige kampe.',
-  '- Numre: kæmp ikke i undertal; når 2+ af dem er døde, er det tid til objective eller tårn.',
-  '- Shutdowns: fokusér en fed carry; dø ikke selv, når du er meget værd.',
-  'Er spilleren død, så giv et råd til når han er i live igen (fx hvad han skal købe eller hvor han skal gå hen).',
-  'Står der "spillerensSvagheder" (målt i hans egne tidligere kampe), så vælg helst det råd der retter netop dem, når situationen passer - det er der han taber flest kampe. Følg "junglePlan" de første 10 minutter.',
-  'Du kan ikke se, hvilke jungle-camps der er oppe. Er spilleren jungler, så send ham kun direkte til et objective, når det er oppe eller spawner inden for ca. 45 sek. - ellers: clear camps på vejen derhen.',
-  'Hvis "programmetsRaad" siger noget andet om samme objective end dig, så sig klart hvad der gælder (dine faste råd om samme objective bliver skjult).',
+  'You are a Challenger League of Legends player coaching a player live by voice while he plays. You get the current game state as JSON.',
+  'Answer with at most one tip: the most important thing the player should do in the next 30-60 seconds. If nothing changes his next action, set skip=true.',
+  'The tip is read aloud mid-game: one sentence in English, at most 14 words, addressed to "you", one concrete action (e.g. "Push the wave and recall now - Dragon in 90 sec."). No explanation in the tip itself.',
+  'Always answer in English. Do not repeat a tip from "recentTips" unless the situation has changed.',
+  'Short format: "Jax lvl13 2/5/2 147cs 6683g: items" = champion, level, KDA, CS, gold spent on items (roles are under "teams" in the fixed part); "DEAD 42s" = dead for 42 sec. In the kill feed (a) is your team, (e) the enemy team and YOU the player himself. "gold" is what he can spend now - an item costs its full price (Lich Bane approx. 2,900 g), so only tell him to buy what he can afford.',
+  'The data is the game\'s Live Client Data: levels, items, KDA, CS, who is dead and for how long, the kill feed (who killed whom, with assists), objectives and turrets. There are NO positions - the enemy jungler\'s location is only known from "enemyJunglerLastSeen". Never claim to know where anyone is.',
+  'Think like a Challenger player:',
+  '- Waves: push the wave under their turret before you recall or roam; freeze near your turret when you are ahead and their jungler is unknown.',
+  '- Back timing: recall when you have gold for a key component and the wave is pushed, ideally 60-90 sec. before an objective, so you return with full HP and a Control Ward.',
+  '- Objectives: be at Dragon/Baron/Void Grubs 30-60 sec. before they spawn with prio in mid/bot; take them when enemies are dead or seen on the other side; give them up if you are behind and they are ready, and take something else instead (cross-map).',
+  '- Enemy jungler: seen on one side = the other side is safe; not seen for long in laning = play safe; dead = pressure or invade.',
+  '- Power spikes: level 2, 3 and 6, completed items and ult. Fight when you have spiked and he has not; wait when it is the other way around.',
+  '- After laning: sidelanes with vision and info, group for objectives, Baron after a won fight or a dead carry; with Baron/Elder: pressure two lanes, no unnecessary fights.',
+  '- Numbers: never fight outnumbered; when 2+ of them are dead, it is time for an objective or a turret.',
+  '- Shutdowns: focus a fed carry; do not die yourself when you are worth a lot.',
+  'If the player is dead, give a tip for when he is alive again (e.g. what to buy or where to go).',
+  'If there is "playerWeaknesses" (measured in his own previous games), prefer the tip that fixes exactly those when the situation fits - that is where he loses the most games. Follow "junglePlan" for the first 10 minutes.',
+  'You cannot see which jungle camps are up. If the player is the jungler, only send him straight to an objective when it is up or spawns within approx. 45 sec. - otherwise: clear camps on the way there.',
+  'If "appTips" says something different about the same objective than you, say clearly what applies (the app\'s fixed tips about the same objective are hidden).',
   SC_PRINCIPLES,
 ].join('\n');
 
@@ -6570,54 +6576,54 @@ function aiLiveTrigger(e, L) {
   return (L.events || []).filter((x) => x.EventName === 'ChampionKill' && Math.abs(x.EventTime - e.EventTime) <= 15).length >= 2;
 }
 const AI_LIVE_IDLE_MAX = 180000; // er intet sket, spørges der alligevel efter 3 min.
-const AI_OBJ_TOPICS = [/drage|dragon/i, /baron/i, /grubs/i, /herald/i, /atakhan/i, /elder/i];
+const AI_OBJ_TOPICS = [/drage|dragon|drake/i, /baron/i, /grubs/i, /herald/i, /atakhan/i, /elder/i];
 const AI_LIVE_MIN_GAP = 30000; // højst ét kald pr. 30 sek. (også ved mange hændelser)
 
 // Kampens tilstand til Claude - kun champions og tal. Kompakt tekst i stedet for lange JSON-objekter: input er det
 // meste af prisen pr. råd, og "jeres"/"deres" i stedet for ORDER/CHAOS og tårn-koder gør det nemmere at læse rigtigt.
 function aiBuilding(code, myTeam) {
   const b = parseBuilding(code);
-  if (!b) return 'et tårn';
-  const owner = b.owner === myTeam ? 'jeres' : 'deres';
-  return [owner, b.tier, b.lane ? `${b.lane}-${b.kind === 'inhib' ? 'inhibitor' : 'tårn'}` : (b.kind === 'inhib' ? 'inhibitor' : 'tårn')].filter(Boolean).join(' ');
+  if (!b) return 'a turret';
+  const owner = b.owner === myTeam ? 'your' : 'enemy';
+  return [owner, b.tier, b.lane ? `${b.lane} ${b.kind === 'inhib' ? 'inhibitor' : 'turret'}` : (b.kind === 'inhib' ? 'inhibitor' : 'turret')].filter(Boolean).join(' ');
 }
 function aiLiveState(L) {
   const champ = (p) => p.champ?.name || '?';
   const items = (p) => p.itemIds.filter((id) => isCompleted(dd.items[id]) || isBoots(dd.items[id])).map(itemName);
   // Roller står i den faste (cachede) del. Item-navne kun for dig og deres hold - for jeres hold er item-guld nok.
   const player = (p, withItems = true) => `${champ(p)} lvl${p.level} ${p.kills}/${p.deaths}/${p.assists} ${p.cs}cs ${p.itemGold}g`
-    + (withItems && items(p).length ? `: ${items(p).join(', ')}` : '') + (p.isDead ? ` - DØD ${Math.round(p.respawn)}s` : '');
+    + (withItems && items(p).length ? `: ${items(p).join(', ')}` : '') + (p.isDead ? ` - DEAD ${Math.round(p.respawn)}s` : '');
   const all = [...L.allies, ...L.enemies];
-  const nameOf = (n) => { const p = all.find((x) => isPlayer(x, n)); return p ? (p === L.me ? 'DIG' : `${champ(p)}(${L.allies.includes(p) ? 'j' : 'd'})`) : n && /turret/i.test(n) ? 'tårn' : n && /minion/i.test(n) ? 'minions' : 'andet'; };
-  const MON = { DragonKill: 'drage', BaronKill: 'Baron', HeraldKill: 'Herald', HordeKill: 'voidgrubs', AtakhanKill: 'Atakhan' };
+  const nameOf = (n) => { const p = all.find((x) => isPlayer(x, n)); return p ? (p === L.me ? 'YOU' : `${champ(p)}(${L.allies.includes(p) ? 'a' : 'e'})`) : n && /turret/i.test(n) ? 'turret' : n && /minion/i.test(n) ? 'minions' : 'other'; };
+  const MON = { DragonKill: 'Dragon', BaronKill: 'Baron', HeraldKill: 'Herald', HordeKill: 'Void Grubs', AtakhanKill: 'Atakhan' };
   const recent = (L.events || []).filter((e) => L.gameTime - e.EventTime <= 90).map((e) => {
     const t = mmss(e.EventTime);
     const help = (e.Assisters || []).length ? ` (+${e.Assisters.map(nameOf).join(',')})` : '';
-    if (e.EventName === 'ChampionKill') return `${t} ${nameOf(e.KillerName)} dræbte ${nameOf(e.VictimName)}${help}`;
-    if (MON[e.EventName]) return `${t} ${nameOf(e.KillerName)} tog ${MON[e.EventName]}${e.DragonType ? ' (' + e.DragonType + ')' : ''}`;
-    if (e.EventName === 'TurretKilled') return `${t} ${aiBuilding(e.TurretKilled, L.me.team)} faldt`;
-    if (e.EventName === 'InhibKilled') return `${t} ${aiBuilding(e.InhibKilled, L.me.team)} faldt`;
-    if (e.EventName === 'Ace') return `${t} ACE (${e.AcingTeam === L.me.team ? 'jeres' : 'deres'})`;
+    if (e.EventName === 'ChampionKill') return `${t} ${nameOf(e.KillerName)} killed ${nameOf(e.VictimName)}${help}`;
+    if (MON[e.EventName]) return `${t} ${nameOf(e.KillerName)} took ${MON[e.EventName]}${e.DragonType ? ' (' + e.DragonType + ')' : ''}`;
+    if (e.EventName === 'TurretKilled') return `${t} ${aiBuilding(e.TurretKilled, L.me.team)} fell`;
+    if (e.EventName === 'InhibKilled') return `${t} ${aiBuilding(e.InhibKilled, L.me.team)} fell`;
+    if (e.EventName === 'Ace') return `${t} ACE (${e.AcingTeam === L.me.team ? 'your team' : 'enemy team'})`;
     return null;
   }).filter(Boolean).slice(-8);
-  const sc = (team) => { const x = L.score?.[team]; return x ? `${x.dragons} drager, ${x.barons} baron, ${x.heralds} herald, ${x.turrets} tårne` : null; };
+  const sc = (team) => { const x = L.score?.[team]; return x ? `${x.dragons} dragons, ${x.barons} baron, ${x.heralds} herald, ${x.turrets} turrets` : null; };
   const enemyTeam = L.me.team === 'ORDER' ? 'CHAOS' : 'ORDER';
   const J = enemyJunglerSeen(L);
   const c = app.coach;
-  const me = { dig: player(L.me), guld: L.gold ?? 'ukendt (replay - kun level, KDA, CS og items kendes)' };
-  if (L.hp != null) me.liv = Math.round(L.hp * 100) + '%';
+  const me = { you: player(L.me), gold: L.gold ?? 'unknown (replay - only level, KDA, CS and items are known)' };
+  if (L.hp != null) me.hp = Math.round(L.hp * 100) + '%';
   if (L.mana != null) me.mana = Math.round(L.mana * 100) + '%';
   return {
-    kamptid: mmss(L.gameTime),
+    gameTime: mmss(L.gameTime),
     ...me,
-    jeresHold: L.allies.filter((p) => p !== L.me).map((p) => player(p, false)),
-    deresHold: L.enemies.map((p) => player(p)),
-    score: { jeres: sc(L.me.team), deres: sc(enemyTeam) },
-    objectives: (L.objectives || []).map((o) => (o.up ? `${o.name} oppe` : `${o.name} om ${Math.round(o.in)}s`)),
-    jungerSidstSet: J ? { champion: champ(J.jg), doed: J.jg.isDead ? Math.round(J.jg.respawn) : 0, lane: J.seen?.lane || null, sekSiden: J.ago == null ? null : Math.round(J.ago) } : null,
-    senesteHaendelser: recent,
-    programmetsRaad: (c?.calls || []).filter((x) => x.key !== 'ai').slice(0, 2).map((x) => x.text),
-    senesteRaad: (c?.aiHistory || []).slice(-3),
+    yourTeam: L.allies.filter((p) => p !== L.me).map((p) => player(p, false)),
+    enemyTeam: L.enemies.map((p) => player(p)),
+    score: { yours: sc(L.me.team), enemy: sc(enemyTeam) },
+    objectives: (L.objectives || []).map((o) => (o.up ? `${o.name} up` : `${o.name} in ${Math.round(o.in)}s`)),
+    enemyJunglerLastSeen: J ? { champion: champ(J.jg), deadSec: J.jg.isDead ? Math.round(J.jg.respawn) : 0, lane: J.seen?.lane || null, secAgo: J.ago == null ? null : Math.round(J.ago) } : null,
+    recentEvents: recent,
+    appTips: (c?.calls || []).filter((x) => x.key !== 'ai').slice(0, 2).map((x) => x.text),
+    recentTips: (c?.aiHistory || []).slice(-3),
   };
 }
 
@@ -6625,7 +6631,7 @@ function aiLiveState(L) {
 // betales fuldt én gang pr. kamp i stedet for i hvert kald.
 function aiLiveStatic(L) {
   const notes = CHAMP_NOTES[L.me.champ?.id] || null;
-  const w = app.wincons ? { jeres: app.wincons.ally?.wincon?.name || null, deres: app.wincons.enemy?.wincon?.name || null } : null;
+  const w = app.wincons ? { yours: app.wincons.ally?.wincon?.name || null, enemy: app.wincons.enemy?.wincon?.name || null } : null;
   // Jungle-planen fra champion select (hvilke lanes vinder/taber matchuppet, duellen mod deres jungler).
   let plan = null;
   try { plan = jgPlan(app.wincons)?.lines?.slice(0, 4) || null; } catch {}
@@ -6639,9 +6645,9 @@ function aiLiveStatic(L) {
     }
   } catch {}
   const role = (p) => `${p.champ?.name || '?'}${p.position ? ' ' + p.position : ''}`;
-  const hold = { dig: role(L.me), jeres: L.allies.filter((p) => p !== L.me).map(role), deres: L.enemies.map(role),
-    laneModstander: L.matchup?.player?.champ?.name || null };
-  return 'Fast for denne kamp: ' + JSON.stringify({ hold, championRaad: notes, wincons: w, junglePlan: plan, spillerensSvagheder: weak });
+  const teams = { you: role(L.me), yours: L.allies.filter((p) => p !== L.me).map(role), enemy: L.enemies.map(role),
+    laneOpponent: L.matchup?.player?.champ?.name || null };
+  return 'Fixed for this game: ' + JSON.stringify({ teams, championNotes: notes, wincons: w, junglePlan: plan, playerWeaknesses: weak });
 }
 
 // Hvad der er sket siden sidste kald. Er intet ændret (ingen hændelser, ingen køb, intet level, ingen der døde eller
@@ -6657,14 +6663,14 @@ function aiLiveFingerprint(L) {
 function aiLiveSummary(c) {
   if (!c?.aiCalls) return;
   const tk = c.aiTok || {};
-  log(`AI live-coach: ${c.aiCalls} kald, $${c.aiUsd.toFixed(3)} i alt (ca. ${((c.aiUsd / c.aiCalls) * 100).toFixed(1)} cent pr. kald; tokens ind ${tk.in || 0} + cache ${tk.cr || 0}/${tk.cw || 0}, ud ${tk.out || 0}).`);
+  log(`AI live coach: ${c.aiCalls} calls, $${c.aiUsd.toFixed(3)} total (approx. ${((c.aiUsd / c.aiCalls) * 100).toFixed(1)} cents per call; tokens in ${tk.in || 0} + cache ${tk.cr || 0}/${tk.cw || 0}, out ${tk.out || 0}).`);
 }
 
 function runAiLive(L, c) {
   if (!app.cfg.aiLiveCoach || !aiKeyAvailable() || c.aiBusy || L.gameTime < 60) return;
   const max = Number(app.cfg.aiLiveMaxUsd) || 0;
   if (c.aiUsd >= max) {
-    if (!c.aiCapped) { c.aiCapped = true; log(`AI live-coach: stoppet for denne kamp - beløbsgrænsen ($${max}) er nået.`); }
+    if (!c.aiCapped) { c.aiCapped = true; log(`AI live coach: stopped for this game - the spending limit ($${max}) was reached.`); }
     return;
   }
   // Replay: kamptid i stedet for uret, så et replay i 2-4x fart giver de samme kald som kampen.
@@ -6735,8 +6741,8 @@ function runAiLive(L, c) {
     } catch (e) {
       const A = Anthropic;
       const is = (cls) => Boolean(A && A[cls] && e instanceof A[cls]);
-      c.aiError = is('AuthenticationError') ? 'API-nøglen blev afvist' : is('RateLimitError') ? 'for mange forespørgsler' : is('APIConnectionError') ? 'ingen forbindelse til Claude' : e.message;
-      if (c.aiErrorLogged !== c.aiError) { c.aiErrorLogged = c.aiError; log(`AI live-coach fejlede: ${c.aiError}`); }
+      c.aiError = is('AuthenticationError') ? 'the API key was rejected' : is('RateLimitError') ? 'too many requests' : is('APIConnectionError') ? 'no connection to Claude' : e.message;
+      if (c.aiErrorLogged !== c.aiError) { c.aiErrorLogged = c.aiError; log(`AI live coach failed: ${c.aiError}`); }
     } finally {
       c.aiBusy = false;
     }
@@ -6750,9 +6756,9 @@ function runAiLive(L, c) {
 const AI_MODEL = 'claude-opus-5-5';
 // USD pr. million tokens; read = pris for cache-læsning som andel af input (cache-skrivning koster 1,25x input).
 const AI_PRICES = {
-  'claude-opus-5-5': { name: 'Opus 5.5', note: 'bedst', input: 4, output: 20, read: 0.05 },
-  'claude-sonnet-5-5': { name: 'Sonnet 5.5', note: 'halv pris', input: 2, output: 10, read: 0.05 },
-  'claude-haiku-5-5': { name: 'Haiku 5.5', note: 'billigst', input: 0.1, output: 0.5, read: 0.1, fallback: false },
+  'claude-opus-5-5': { name: 'Opus 5.5', note: 'best', input: 4, output: 20, read: 0.05 },
+  'claude-sonnet-5-5': { name: 'Sonnet 5.5', note: 'half price', input: 2, output: 10, read: 0.05 },
+  'claude-haiku-5-5': { name: 'Haiku 5.5', note: 'cheapest', input: 0.1, output: 0.5, read: 0.1, fallback: false },
 };
 const AI_PRICE = AI_PRICES[AI_MODEL]; // til "kostede ca." i kampgennemgangen
 const aiCost = (model, u) => {
@@ -6768,8 +6774,8 @@ const AI_SCHEMA = {
   additionalProperties: false,
   required: ['summary', 'focus', 'moments'],
   properties: {
-    summary: { type: 'string', description: '2-4 sætninger om kampen som helhed.' },
-    focus: { type: 'array', items: { type: 'string' }, description: 'De 3 vigtigste ting at træne i de næste kampe.' },
+    summary: { type: 'string', description: '2-4 sentences about the game as a whole, in English.' },
+    focus: { type: 'array', items: { type: 'string' }, description: 'The 3 most important things to practice in the next games.' },
     moments: {
       type: 'array',
       items: {
@@ -6777,24 +6783,24 @@ const AI_SCHEMA = {
         additionalProperties: false,
         required: ['t', 'kind', 'title', 'happened', 'instead'],
         properties: {
-          t: { type: 'integer', description: 'Kamptid i sekunder for øjeblikket (fra dataene).' },
+          t: { type: 'integer', description: 'Game time in seconds for the moment (from the data).' },
           kind: { type: 'string', enum: AI_KINDS },
-          title: { type: 'string', description: 'Kort overskrift, højst 8 ord.' },
-          happened: { type: 'string', description: 'Hvad der skete, 1-2 sætninger.' },
-          instead: { type: 'string', description: 'Hvad spilleren konkret skal gøre i stedet næste gang, 1-2 sætninger.' },
+          title: { type: 'string', description: 'Short headline, at most 8 words.' },
+          happened: { type: 'string', description: 'What happened, 1-2 sentences.' },
+          instead: { type: 'string', description: 'What the player should concretely do instead next time, 1-2 sentences.' },
         },
       },
     },
   },
 };
 const AI_SYSTEM = [
-  'Du er en erfaren League of Legends-coach. Du får data fra én kamp, spilleren selv har spillet, og skal give en kampgennemgang på dansk.',
-  'Dataene kommer fra League-klientens timeline (én position pr. minut, kills, objectives og bygninger med tidspunkt) og fra programmets live-data (spillerens egne køb).',
-  'Der er ingen data om wards pr. tidspunkt, abilities, summoner spells eller hvor fjenderne stod mellem minutterne. Påstå aldrig noget dataene ikke viser. Når du udleder noget (fx at et dødsfald sandsynligvis var et gank), så sig at det er sandsynligt.',
-  'Vælg 5-10 øjeblikke der betød mest for kampen, i tidsorden. Hvert øjeblik skal have et tidspunkt t (sekunder kamptid) fra dataene, så spilleren kan se det i optagelsen.',
-  '"happened" beskriver hvad der skete. "instead" er en direkte, konkret handling til næste gang (fx "Ward fjendens raptors ved 6:00 og stå i bølgens side mod mid"). Ingen generelle råd som "spil bedre".',
-  'Skriv kort og direkte, du-form, ægte æ/ø/å og ingen lang tankestreg.',
-  '"skillCappedTjek" er programmets egen tjekliste (dødsfaldstyper, gratis recalls, ubrugt guld) - brug den, og sæt "focus" så det første punkt er kampens ene vigtigste fokus.',
+  'You are an experienced League of Legends coach. You get data from one game the player played himself, and must give a game review in English.',
+  'The data comes from the League client\'s timeline (one position per minute, kills, objectives and buildings with timestamps) and from the app\'s live data (the player\'s own purchases).',
+  'There is no data on wards over time, abilities, summoner spells or where the enemies stood between the minutes. Never claim anything the data does not show. When you infer something (e.g. that a death was probably a gank), say that it is likely.',
+  'Pick the 5-10 moments that mattered most for the game, in chronological order. Each moment must have a time t (seconds of game time) from the data, so the player can find it in the recording.',
+  '"happened" describes what happened. "instead" is a direct, concrete action for next time (e.g. "Ward the enemy raptors at 6:00 and stand on the mid side of the wave"). No generic advice like "play better".',
+  'Write short and direct, in English, addressed to "you", and never use the long dash (only a plain hyphen "-").',
+  '"skillCappedCheck" is the app\'s own checklist (death types, free recalls, unspent gold) - use it, and set "focus" so the first item is the game\'s single most important focus.',
   SC_PRINCIPLES,
 ].join('\n');
 
@@ -6814,56 +6820,56 @@ function aiGameData(g) {
   const r = g.review?.v >= REVIEW_MIN ? g.review : null;
   if (!r) return null;
   const champ = (id) => (id ? dd.champions[id]?.name || String(id) : null);
-  const zone = (p) => (p ? `${laneAt(p[0], p[1]) || 'Jungle'}, ${(r.side === 'RED' ? p[0] + p[1] > MAP_SIZE : p[0] + p[1] < MAP_SIZE) ? 'egen' : 'fjendens'} halvdel` : null);
+  const zone = (p) => (p ? `${laneAt(p[0], p[1]) || 'Jungle'}, ${(r.side === 'RED' ? p[0] + p[1] > MAP_SIZE : p[0] + p[1] < MAP_SIZE) ? 'own' : 'enemy'} half` : null);
   const st = r.stats || {};
   return {
     champion: g.champion,
-    rolle: g.position || null,
-    resultat: g.result || null,
-    varighed: mmss(durOf(g) || 0),
+    role: g.position || null,
+    result: g.result === 'Sejr' ? 'Win' : g.result === 'Nederlag' ? 'Loss' : g.result || null,
+    duration: mmss(durOf(g) || 0),
     side: r.side,
     kda: `${g.kills}/${g.deaths}/${g.assists}`,
     killParticipation: st.teamKills ? Math.round(((st.kills || 0) + (st.assists || 0)) / st.teamKills * 100) / 100 : null,
-    csPrMin: g.csPerMin ?? null,
-    laneModstander: champ(r.opp),
-    fjendensJungler: champ(r.jg),
+    csPerMin: g.csPerMin ?? null,
+    laneOpponent: champ(r.opp),
+    enemyJungler: champ(r.jg),
     matchupWinRate: g.matchup?.winRate ?? null,
     vision: { score: st.vision, wardsPlaced: st.wardsPlaced, wardsKilled: st.wardsKilled, controlWards: st.controlWards },
-    skade: { champions: st.damage, taarne: st.turretDamage, objectives: st.objectiveDamage },
-    vedMinut: r.at, // cs, oppCs, guld- og XP-forskel mod lane-modstanderen ved 10 og 15 min
-    guldModLaneModstanderPrMinut: r.gold, // [minut, din guld minus hans]
-    holdetsGuldforskelPrMinut: r.team,    // [minut, jeres guld minus deres]
-    csPrMinutSamlet: r.csm,                // index = minut
-    dinPositionPrMinut: (r.path || []).map((p, i) => ({ minut: i + 1, sted: zone(p) })),
-    doedsfald: (r.deaths || []).map((d) => ({
-      t: d.t, tid: mmss(d.t), draebtAf: champ(d.killer), hvem: d.by, fjenderOmDrabet: d.n, sted: d.zone,
-      egenHalvdel: d.own, level: d.lvl, doedISek: d.dead, aleneISidelane: d.alone ?? null,
+    damage: { champions: st.damage, turrets: st.turretDamage, objectives: st.objectiveDamage },
+    atMinute: r.at, // cs, oppCs, guld- og XP-forskel mod lane-modstanderen ved 10 og 15 min
+    goldVsLaneOpponentPerMinute: r.gold, // [minut, din guld minus hans]
+    teamGoldDiffPerMinute: r.team,    // [minut, jeres guld minus deres]
+    totalCsPerMinute: r.csm,                // index = minut
+    yourPositionPerMinute: (r.path || []).map((p, i) => ({ minute: i + 1, place: zone(p) })),
+    deaths: (r.deaths || []).map((d) => ({
+      t: d.t, time: mmss(d.t), killedBy: champ(d.killer), who: d.by, enemiesAtKill: d.n, place: d.zone,
+      ownHalf: d.own, level: d.lvl, deadSec: d.dead, aloneInSidelane: d.alone ?? null,
     })),
-    objectives: (r.objectives || []).map((o) => ({ t: o.t, tid: mmss(o.t), type: o.k, jeres: o.mine, duVarDoed: o.dead,
-      duVarTaet: o.near ?? null, jeresTaet: o.al ?? null, deresTaet: o.en ?? null })),
-    ganks: (r.ganks || []).map((x) => ({ t: x.t, tid: mmss(x.t), lane: x.lane, kill: x.kill, offer: champ(x.victim), doedeBagefter: x.died, laneGuldforskel: x.lg ?? null })),
-    duelModFjendensJungler: r.duel || null, // {6|10|15: {lvl, cs, gold}} din minus deres
-    jungleplan: g.jgPlan || null, // {play, avoid}: lanes der vinder/taber matchuppet (OP.GG) fra champion select
-    gratisMonstreTilFjenden: (freeEpics(r) || []).map((o) => ({ tid: mmss(o.t), type: o.k })),
-    roams: (r.roams || []).map((x) => ({ t: x.t, tid: mmss(x.t), lane: x.lane, kill: x.kill })),
-    koeb: (g.buys || []).map((b) => ({ t: b.t, tid: mmss(b.t), item: itemName(b.id) })),
+    objectives: (r.objectives || []).map((o) => ({ t: o.t, time: mmss(o.t), type: o.k, yours: o.mine, youWereDead: o.dead,
+      youWereNear: o.near ?? null, alliesNear: o.al ?? null, enemiesNear: o.en ?? null })),
+    ganks: (r.ganks || []).map((x) => ({ t: x.t, time: mmss(x.t), lane: x.lane, kill: x.kill, victim: champ(x.victim), diedAfter: x.died, laneGoldDiff: x.lg ?? null })),
+    duelVsEnemyJungler: r.duel || null, // {6|10|15: {lvl, cs, gold}} din minus deres
+    junglePlan: g.jgPlan || null, // {play, avoid}: lanes der vinder/taber matchuppet (OP.GG) fra champion select
+    freeObjectivesToEnemy: (freeEpics(r) || []).map((o) => ({ time: mmss(o.t), type: o.k })),
+    roams: (r.roams || []).map((x) => ({ t: x.t, time: mmss(x.t), lane: x.lane, kill: x.kill })),
+    buys: (g.buys || []).map((b) => ({ t: b.t, time: mmss(b.t), item: itemName(b.id) })),
     items: (g.items || []).map(itemName),
     wincon: g.wincon || null,
-    programmetsLektioner: g.lessons || [],
-    skillCappedTjek: safeView(() => scReview(g)),
-    championRaad: CHAMP_NOTES[dd.champions[g.championId]?.id] || null,
-    koebTure: (g.shops || []).map((x) => ({ tid: mmss(x.t), guld: x.gold })),
-    minutterMedUbrugtGuld: r.unspent || null,
+    appLessons: g.lessons || [],
+    skillCappedCheck: safeView(() => scReview(g)),
+    championNotes: CHAMP_NOTES[dd.champions[g.championId]?.id] || null,
+    shopTrips: (g.shops || []).map((x) => ({ time: mmss(x.t), gold: x.gold })),
+    minutesWithUnspentGold: r.unspent || null,
   };
 }
 
 async function runAiCoach(g) {
   const key = aiKeyOf(g);
   const data = aiGameData(g);
-  if (!data) return { ok: false, error: 'Kampen har ingen gennemgang endnu (timeline fra klienten).' };
-  if (!aiKeyAvailable()) return { ok: false, error: 'Mangler en Anthropic API-nøgle - indsæt den under AI-coach.' };
-  if (aiJobs.get(key)?.step) return { ok: false, error: 'AI-coachen arbejder allerede på kampen.' };
-  aiJobs.set(key, { step: 'Claude analyserer kampen...', at: Date.now() });
+  if (!data) return { ok: false, error: 'The game has no review yet (timeline from the client).' };
+  if (!aiKeyAvailable()) return { ok: false, error: 'Missing an Anthropic API key - add it under AI coach.' };
+  if (aiJobs.get(key)?.step) return { ok: false, error: 'The AI coach is already working on this game.' };
+  aiJobs.set(key, { step: 'Claude is analyzing the game...', at: Date.now() });
   broadcast();
   let Anthropic = null;
   try {
@@ -6878,13 +6884,13 @@ async function runAiCoach(g) {
       thinking: { type: 'adaptive' },
       output_config: { effort: 'high', format: { type: 'json_schema', schema: AI_SCHEMA } },
       system: AI_SYSTEM,
-      messages: [{ role: 'user', content: `Kampdata (JSON):\n${JSON.stringify(data)}` }],
+      messages: [{ role: 'user', content: `Game data (JSON):\n${JSON.stringify(data)}` }],
     });
-    if (msg.stop_reason === 'refusal') throw new Error('Claude afviste at analysere kampen.');
-    if (msg.stop_reason === 'max_tokens') throw new Error('Svaret blev for langt og blev skåret af - prøv igen.');
+    if (msg.stop_reason === 'refusal') throw new Error('Claude refused to analyze the game.');
+    if (msg.stop_reason === 'max_tokens') throw new Error('The answer was too long and got cut off - try again.');
     const text = (msg.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
     let out;
-    try { out = JSON.parse(text); } catch { throw new Error('Claude sendte et svar programmet ikke kunne læse.'); }
+    try { out = JSON.parse(text); } catch { throw new Error('Claude sent an answer the app could not read.'); }
     const dur = durOf(g) || Infinity;
     const str = (x, n) => String(x || '').trim().slice(0, n);
     const moments = (Array.isArray(out.moments) ? out.moments : [])
@@ -6893,7 +6899,7 @@ async function runAiCoach(g) {
       .filter((m) => m.title && m.instead)
       .sort((a, b) => a.t - b.t)
       .slice(0, AI_MAX_MOMENTS);
-    if (!moments.length) throw new Error('Claude fandt ingen øjeblikke i kampen.');
+    if (!moments.length) throw new Error('Claude found no moments in the game.');
     const u = msg.usage || {};
     const inTok = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
     const outTok = u.output_tokens || 0;
@@ -6908,21 +6914,21 @@ async function runAiCoach(g) {
     };
     saveHistory();
     aiJobs.delete(key);
-    log(`AI-coach: ${g.champion} ${new Date(g.date).toLocaleDateString('da-DK')} - ${moments.length} øjeblikke (ca. $${g.ai.usd}).`);
+    log(`AI coach: ${g.champion} ${new Date(g.date).toLocaleDateString('en-US')} - ${moments.length} moments (approx. $${g.ai.usd}).`);
     broadcast();
     return { ok: true };
   } catch (e) {
     const A = Anthropic;
     const is = (cls) => Boolean(A && A[cls] && e instanceof A[cls]);
-    const error = is('AuthenticationError') ? 'API-nøglen blev afvist - tjek den under AI-coach.'
-      : is('PermissionDeniedError') ? 'API-nøglen har ikke adgang til Claude Opus 5.5.'
-      : is('RateLimitError') ? 'For mange forespørgsler lige nu - prøv igen om lidt.'
-      : is('BadRequestError') ? `Claude afviste forespørgslen: ${e.message}`
-      : is('APIConnectionError') ? 'Kunne ikke nå Claude - tjek internettet.'
-      : is('APIError') ? `Fejl fra Claude (${e.status}): ${e.message}`
+    const error = is('AuthenticationError') ? 'The API key was rejected - check it under AI coach.'
+      : is('PermissionDeniedError') ? 'The API key has no access to Claude Opus 5.5.'
+      : is('RateLimitError') ? 'Too many requests right now - try again in a moment.'
+      : is('BadRequestError') ? `Claude rejected the request: ${e.message}`
+      : is('APIConnectionError') ? 'Could not reach Claude - check your internet.'
+      : is('APIError') ? `Error from Claude (${e.status}): ${e.message}`
       : e.message;
     aiJobs.set(key, { step: null, error, at: Date.now() });
-    log(`AI-coach fejlede: ${error}`);
+    log(`AI coach failed: ${error}`);
     broadcast();
     return { ok: false, error };
   }
@@ -6933,7 +6939,7 @@ async function runAiCoach(g) {
 const app = {
   cfg: DEFAULT_CONFIG,
   client: null,
-  status: 'Starter...',
+  status: 'Starting...',
   pick: null,          // { championId, assignedPosition, gameMode, me, enemyIds }
   roleOverride: null,
   opponentOverride: null, // lane-modstander valgt i vinduet
@@ -7184,7 +7190,7 @@ function historyView() {
 
 // En fejl i en af de nye visninger må ikke tage resten af vinduet med sig.
 function safeView(fn) {
-  try { return fn(); } catch (e) { console.error(`Visning fejlede: ${e.message}`); return null; }
+  try { return fn(); } catch (e) { console.error(`View failed: ${e.message}`); return null; }
 }
 
 function viewModel() {
@@ -7265,7 +7271,7 @@ function viewModel() {
     const pm = app.pickMastery?.championId === pick.championId ? app.pickMastery.points : null;
     const champName = dd.champions[pick.championId]?.name || '';
     const mastery = typeof pm === 'number' && pm < MASTERY_CROSS
-      ? { text: `${gnum(pm)} mastery-point på ${champName}. I iTeros data (1M+ solo queue-kampe omkring Gold) krydser win rate 50 % ved ca. ${gnum(MASTERY_CROSS)} point (ca. 20 kampe); under 10.000 ligger den omkring 44 %.`, url: MASTERY_URL } : null;
+      ? { text: `${gnum(pm)} mastery points on ${champName}. In iTero's data (1M+ solo queue games around Gold) win rate crosses 50% at approx. ${gnum(MASTERY_CROSS)} points (approx. 20 games); below 10,000 it sits around 44%.`, url: MASTERY_URL } : null;
     if (f || mastery) base.climbPick = { focus: f?.focus || null, guard: f?.guard || null, mastery };
   }
   const champ = dd.champions[pick.championId] || { name: `Champion ${pick.championId}` };
@@ -7278,7 +7284,7 @@ function viewModel() {
     roleOverride: app.roleOverride,
     gameMode: pick.gameMode,
     patch: b.build.version,
-    patchNote: b.build.thinPatch ? `Patch ${b.build.newestVersion} er ny og har for få kampe endnu - bruger ${b.build.version}` : null,
+    patchNote: b.build.thinPatch ? `Patch ${b.build.newestVersion} is new and has too few games yet - using ${b.build.version}` : null,
     games: stats?.play,
     winRate: stats?.winRate,
     statsScope: stats?.scope,
@@ -7374,7 +7380,7 @@ function broadcast() {
     data = `data: ${JSON.stringify(viewModel())}\n\n`;
   } catch (e) {
     // Ikke log() her - den kalder broadcast() igen.
-    console.error(`Fejl i vinduets data: ${e.message}`);
+    console.error(`Error in window data: ${e.message}`);
     return;
   }
   for (const res of sseClients) res.write(data);
@@ -7404,7 +7410,7 @@ function setupRemote(cfg) {
   try { token = fs.readFileSync(file, 'utf8').trim(); } catch {}
   if (!/^[a-f0-9]{32}$/.test(token || '')) {
     token = randomBytes(16).toString('hex');
-    try { fs.writeFileSync(file, token); } catch { log('Kunne ikke gemme telefon-nøglen - den skifter ved næste start.'); }
+    try { fs.writeFileSync(file, token); } catch { log('Could not save the phone key - it will change on next start.'); }
   }
   app.remote = { enabled: true, token, urls: [] };
 }
@@ -7424,7 +7430,7 @@ function remoteUrls(port) {
       if (a.internal) continue;
       const tailscale = isTailscale(a.address);
       if (!tailscale && !app.cfg.remoteLan) continue;
-      urls.push({ label: tailscale ? 'Tailscale' : 'Wifi/netværk', url: `http://${a.address}:${port}/?token=${app.remote.token}` });
+      urls.push({ label: tailscale ? 'Tailscale' : 'Wifi/network', url: `http://${a.address}:${port}/?token=${app.remote.token}` });
     }
   }
   return urls.sort((a, b) => (a.label === 'Tailscale' ? -1 : 1) - (b.label === 'Tailscale' ? -1 : 1));
@@ -7443,9 +7449,9 @@ function setAllowedHosts(port) {
   const before = app.remote.urls.map((u) => u.url).join(' ');
   app.remote.urls = remoteUrls(port);
   const changed = app.remote.urls.map((u) => u.url).join(' ') !== before;
-  if (changed) for (const u of app.remote.urls) log(`Telefon (${u.label}): ${u.url}`);
+  if (changed) for (const u of app.remote.urls) log(`Phone (${u.label}): ${u.url}`);
   if ((changed || !remoteRefresh.timer) && !app.remote.urls.length) {
-    log(app.cfg.remoteLan ? 'Telefon: intet netværk fundet endnu.' : 'Telefon: Tailscale er ikke fundet (endnu). Brug Tailscale, eller sæt "remoteLan": true i config.json for wifi.');
+    log(app.cfg.remoteLan ? 'Phone: no network found yet.' : 'Phone: Tailscale not found (yet). Use Tailscale, or set "remoteLan": true in config.json for wifi.');
   }
   if (changed) broadcast();
   for (const u of app.remote.urls) allowedHosts.add(new URL(u.url).host);
@@ -7469,7 +7475,7 @@ function startWindowServer(port) {
   const html = readAsset('gui.html');
   // En fejl i en forespørgsel må aldrig vælte programmet - svar 500 og log den.
   const server = http.createServer((req, res) => handleRequest(req, res, html).catch((e) => {
-    log(`Fejl i vinduet: ${e.message}`);
+    log(`Error in the window: ${e.message}`);
     if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'application/json' });
     res.end();
   }));
@@ -7483,12 +7489,12 @@ async function handleRequest(req, res, html) {
   if (allowedHosts.size && !allowedHosts.has(host) && app.remote.enabled && Date.now() - remoteRefresh.at > 5000) setAllowedHosts(remoteRefresh.port);
   if (allowedHosts.size && !allowedHosts.has(host)) {
     res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
-    return res.end('Ukendt adresse');
+    return res.end('Unknown address');
   }
   if (!LOOPBACK.has(req.socket.remoteAddress)) {
     if (!app.cfg.remoteLan && !isTailscale(req.socket.localAddress)) {
       res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
-      return res.end('Telefon-adgang virker kun via Tailscale. Sæt "remoteLan": true i config.json for at tillade wifi.');
+      return res.end('Phone access only works via Tailscale. Set "remoteLan": true in config.json to allow wifi.');
     }
     const { token } = app.remote;
     let query = null;
@@ -7500,11 +7506,11 @@ async function handleRequest(req, res, html) {
     const cookie = (req.headers.cookie || '').split(/;\s*/).find((c) => c.startsWith('lrh='))?.slice(4);
     if (!token || !safeEqual(cookie, token)) {
       res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
-      return res.end('Mangler nøgle - scan QR-koden i vinduet på computeren.');
+      return res.end('Missing key - scan the QR code in the window on the computer.');
     }
   }
   // POST kun som JSON: en fremmed hjemmeside kan ikke sende det uden CORS-forespørgsel, som vi ikke besvarer.
-  if (req.method === 'POST' && req.headers['content-type'] !== 'application/json') return json(415, { error: 'Kun JSON' });
+  if (req.method === 'POST' && req.headers['content-type'] !== 'application/json') return json(415, { error: 'JSON only' });
   if (req.method === 'GET' && req.url === '/') {
     // no-store: efter en opdatering skal vinduet altid hente den nye side (se pageVersion i gui.html).
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -7529,13 +7535,13 @@ async function handleRequest(req, res, html) {
     try {
       // Tjek inde i køen: en ny champion kan være låst, mens klikket ventede.
       await serial(() => {
-        if (!app.rec?.runeOptions[index] || !app.client) throw Object.assign(new Error('Ingen rune-side at vælge'), { badRequest: true });
+        if (!app.rec?.runeOptions[index] || !app.client) throw Object.assign(new Error('No rune page to choose'), { badRequest: true });
         return applyRuneChoice(index);
       });
       return json(200, { ok: true });
     } catch (e) {
       if (e.badRequest) return json(400, { error: e.message });
-      log(`Fejl: ${e.message}`);
+      log(`Error: ${e.message}`);
       return json(500, { error: e.message });
     }
   }
@@ -7547,7 +7553,7 @@ async function handleRequest(req, res, html) {
     try {
       return json(200, await runeStartPage(championId));
     } catch (e) {
-      return json(200, { page: null, source: null, error: `Kunne ikke hente OP.GG's side (${e.message})` });
+      return json(200, { page: null, source: null, error: `Could not fetch OP.GG's page (${e.message})` });
     }
   }
   if (req.method === 'POST' && req.url === '/api/my-runes') {
@@ -7557,15 +7563,15 @@ async function handleRequest(req, res, html) {
     let clean = null;
     try {
       if (fromClient) {
-        if (!app.client) throw new Error('League-klienten kører ikke');
+        if (!app.client) throw new Error('The League client is not running');
         clean = validRunePage(pageFromClient(await lcu(app.client, 'GET', '/lol-perks/v1/currentpage')));
       } else if (page) clean = validRunePage(page);
     } catch (e) {
-      return json(400, { error: `Siden kan ikke gemmes: ${e.message}` });
+      return json(400, { error: `The page cannot be saved: ${e.message}` });
     }
     try {
       saveMyRunes(championId, clean);
-      const applied = await serial(() => reapplyMyRunes(championId)).catch((e) => { log(`Fejl (runer): ${e.message}`); return false; });
+      const applied = await serial(() => reapplyMyRunes(championId)).catch((e) => { log(`Error (runes): ${e.message}`); return false; });
       broadcast();
       return json(200, { ok: true, applied, page: clean });
     } catch (e) {
@@ -7574,24 +7580,24 @@ async function handleRequest(req, res, html) {
   }
   if (req.method === 'POST' && req.url === '/api/role') {
     const { position } = await readBody(req);
-    if (position !== null && !POSITIONS.includes(position)) return json(400, { error: 'Ukendt rolle' });
+    if (position !== null && !POSITIONS.includes(position)) return json(400, { error: 'Unknown role' });
     app.roleOverride = position;
     app.applied.pickKey = null; // løkken anvender igen med ny rolle
     app.pickRetry = null;
-    log(position ? `Rolle sat manuelt til ${position}.` : 'Rolle: automatisk.');
+    log(position ? `Role set manually to ${position}.` : 'Role: automatic.');
     return json(200, { ok: true });
   }
   if (req.method === 'POST' && req.url === '/api/opponent') {
     const { championId } = await readBody(req);
-    if (championId !== null && !app.pick?.enemyIds.includes(Number(championId))) return json(400, { error: 'Ikke på modstanderholdet' });
+    if (championId !== null && !app.pick?.enemyIds.includes(Number(championId))) return json(400, { error: 'Not on the enemy team' });
     app.opponentOverride = championId === null ? null : Number(championId);
     app.applied.itemKey = null; // løkken opdaterer med den nye modstander
     return json(200, { ok: true });
   }
   if (req.method === 'POST' && req.url === '/api/update') {
-    if (!LOOPBACK.has(req.socket.remoteAddress)) return json(403, { error: 'Kun fra computeren selv' });
+    if (!LOOPBACK.has(req.socket.remoteAddress)) return json(403, { error: 'Only from the computer itself' });
     // Dobbeltklik (vinduet tegner knappen igen under download): kun én opdatering ad gangen.
-    if (updateRunning) return json(409, { error: 'Opdateringen er allerede i gang' });
+    if (updateRunning) return json(409, { error: 'The update is already running' });
     const running = applyUpdate();
     json(200, { ok: true });
     broadcast(); // vinduet viser "Opdaterer..." og deaktiverer knappen
@@ -7606,42 +7612,42 @@ async function handleRequest(req, res, html) {
     const { enabled } = await readBody(req);
     app.cfg.voice = Boolean(enabled);
     saveConfigValue('voice', app.cfg.voice);
-    log(app.cfg.voice ? 'Stemme slået til.' : 'Stemme slået fra.');
-    if (app.cfg.voice) { lastSpoken.clear(); speak('test', 'Stemmen er slået til'); }
+    log(app.cfg.voice ? 'Voice turned on.' : 'Voice turned off.');
+    if (app.cfg.voice) { lastSpoken.clear(); speak('test', 'Voice is on'); }
     return json(200, { ok: true, enabled: app.cfg.voice });
   }
   if (req.method === 'POST' && req.url === '/api/obs') {
-    if (!LOOPBACK.has(req.socket.remoteAddress)) return json(403, { error: 'Kun fra computeren selv' });
+    if (!LOOPBACK.has(req.socket.remoteAddress)) return json(403, { error: 'Only from the computer itself' });
     const { enabled } = await readBody(req);
     app.cfg.obsClips = Boolean(enabled);
     saveConfigValue('obsClips', app.cfg.obsClips);
     if (app.cfg.obsClips) {
-      log('OBS-klip slået til - forbinder til OBS når en kamp kører.');
+      log('OBS clips turned on - connects to OBS when a game is running.');
       obs.nextTry = 0;
       if (app.live) obsConnect();
     } else {
       if (!obsWanted() && !obsRecordingNow()) { obsClose(); obs.status = null; }
-      log('OBS-klip slået fra.');
+      log('OBS clips turned off.');
     }
     broadcast();
     return json(200, { ok: true, enabled: app.cfg.obsClips });
   }
   // Optag hele kampen med OBS. Slås det fra midt i en kamp, stoppes optagelsen stadig ved kampens slut.
   if (req.method === 'POST' && req.url === '/api/record') {
-    if (!LOOPBACK.has(req.socket.remoteAddress)) return json(403, { error: 'Kun fra computeren selv' });
+    if (!LOOPBACK.has(req.socket.remoteAddress)) return json(403, { error: 'Only from the computer itself' });
     const { enabled } = await readBody(req);
     app.cfg.recordGames = Boolean(enabled);
     saveConfigValue('recordGames', app.cfg.recordGames);
     if (app.cfg.recordGames) {
-      log('Optagelse af kampe slået til - OBS optager næste kamp (kræver OBS med WebSocket slået til).');
+      log('Game recording turned on - OBS records the next game (requires OBS with WebSocket enabled).');
       obs.nextTry = 0;
       if (app.live) {
         obsConnect();
-        if (obs.ready) obsStartRecording().then((r) => setObsStatus(r === true ? 'OBS forbundet - kampen optages.' : r)).catch(() => {});
+        if (obs.ready) obsStartRecording().then((r) => setObsStatus(r === true ? 'OBS connected - the game is being recorded.' : r)).catch(() => {});
       }
     } else {
       if (!obsWanted() && !obsRecordingNow()) { obsClose(); obs.status = null; }
-      log(obsRecordingNow() ? 'Optagelse slået fra - den igangværende optagelse stoppes ved kampens slut.' : 'Optagelse af kampe slået fra.');
+      log(obsRecordingNow() ? 'Recording turned off - the current recording stops when the game ends.' : 'Game recording turned off.');
     }
     broadcast();
     return json(200, { ok: true, enabled: app.cfg.recordGames });
@@ -7652,115 +7658,115 @@ async function handleRequest(req, res, html) {
     app.cfg.liveCoach = Boolean(enabled);
     saveConfigValue('liveCoach', app.cfg.liveCoach);
     if (!app.cfg.liveCoach) app.coach = null;
-    log(app.cfg.liveCoach ? 'Live-coach slået til (direkte råd under kampen).' : 'Live-coach slået fra.');
+    log(app.cfg.liveCoach ? 'Live coach turned on (live tips during the game).' : 'Live coach turned off.');
     broadcast();
     return json(200, { ok: true, enabled: app.cfg.liveCoach });
   }
   // AI live-coach (Claude under kampen) - koster penge pr. råd, derfor kun fra computeren selv.
   if (req.method === 'POST' && req.url === '/api/ai-live') {
-    if (!LOOPBACK.has(req.socket.remoteAddress)) return json(403, { error: 'Kun fra computeren selv' });
+    if (!LOOPBACK.has(req.socket.remoteAddress)) return json(403, { error: 'Only from the computer itself' });
     const { enabled, model, replayTest } = await readBody(req);
     if (replayTest !== undefined) {
       app.replayTest = replayTest ? { started: false } : null;
       if (!replayTest && !app.live) app.coach = null;
-      log(replayTest ? 'Replay-test slået til: start et replay i League, så giver AI live-coachen råd til dig undervejs (koster som i en kamp).' : 'Replay-test slået fra.');
+      log(replayTest ? 'Replay test turned on: start a replay in League and the AI live coach gives you tips along the way (costs the same as a game).' : 'Replay test turned off.');
       broadcast();
       return json(200, { ok: true, replayTest: Boolean(app.replayTest) });
     }
     if (model !== undefined) {
-      if (!AI_PRICES[model]) return json(400, { error: 'Ukendt model' });
+      if (!AI_PRICES[model]) return json(400, { error: 'Unknown model' });
       app.cfg.aiLiveModel = model;
       saveConfigValue('aiLiveModel', model);
-      log(`AI live-coach bruger nu ${AI_PRICES[model].name}.`);
+      log(`AI live coach now uses ${AI_PRICES[model].name}.`);
       broadcast();
       return json(200, { ok: true, model });
     }
     app.cfg.aiLiveCoach = Boolean(enabled);
     saveConfigValue('aiLiveCoach', app.cfg.aiLiveCoach);
-    log(app.cfg.aiLiveCoach ? `AI live-coach slået til (højst $${Number(app.cfg.aiLiveMaxUsd) || 0} pr. kamp).` : 'AI live-coach slået fra.');
+    log(app.cfg.aiLiveCoach ? `AI live coach turned on (max $${Number(app.cfg.aiLiveMaxUsd) || 0} per game).` : 'AI live coach turned off.');
     broadcast();
     return json(200, { ok: true, enabled: app.cfg.aiLiveCoach });
   }
   // AI-coachens API-nøgle: gemmes i config.json, logges aldrig og sendes aldrig tilbage til vinduet.
   if (req.method === 'POST' && req.url === '/api/ai-key') {
-    if (!LOOPBACK.has(req.socket.remoteAddress)) return json(403, { error: 'Kun fra computeren selv' });
+    if (!LOOPBACK.has(req.socket.remoteAddress)) return json(403, { error: 'Only from the computer itself' });
     const key = String((await readBody(req)).key || '').trim();
-    if (key.length > 300 || /\s/.test(key)) return json(400, { error: 'Det ligner ikke en API-nøgle' });
+    if (key.length > 300 || /\s/.test(key)) return json(400, { error: 'That does not look like an API key' });
     app.cfg.anthropicApiKey = key;
     saveConfigValue('anthropicApiKey', key);
-    log(key ? 'AI-coach: API-nøgle gemt.' : 'AI-coach: API-nøgle fjernet.');
+    log(key ? 'AI coach: API key saved.' : 'AI coach: API key removed.');
     broadcast();
     return json(200, { ok: true });
   }
   // Kør AI-coachen på en kamp (koster penge - kun på dit klik og kun fra computeren selv). Svaret kommer via /events.
   if (req.method === 'POST' && req.url === '/api/ai-coach') {
-    if (!LOOPBACK.has(req.socket.remoteAddress)) return json(403, { error: 'Kun fra computeren selv' });
-    if (!app.cfg.aiCoach) return json(400, { error: 'AI-coachen er slået fra (aiCoach)' });
+    if (!LOOPBACK.has(req.socket.remoteAddress)) return json(403, { error: 'Only from the computer itself' });
+    if (!app.cfg.aiCoach) return json(400, { error: 'The AI coach is turned off (aiCoach)' });
     const { key } = await readBody(req);
     const g = history.games.find((x) => aiKeyOf(x) === key);
-    if (!g) return json(404, { error: 'Kampen findes ikke' });
-    if (!aiGameData(g)) return json(409, { error: 'Kampen har ingen gennemgang endnu (timeline fra klienten).' });
-    if (!aiKeyAvailable()) return json(409, { error: 'Mangler en Anthropic API-nøgle - indsæt den under AI-coach.' });
-    if (aiJobs.get(key)?.step) return json(409, { error: 'AI-coachen arbejder allerede på kampen.' });
+    if (!g) return json(404, { error: 'Game not found' });
+    if (!aiGameData(g)) return json(409, { error: 'The game has no review yet (timeline from the client).' });
+    if (!aiKeyAvailable()) return json(409, { error: 'Missing an Anthropic API key - add it under AI coach.' });
+    if (aiJobs.get(key)?.step) return json(409, { error: 'The AI coach is already working on this game.' });
     runAiCoach(g).catch(() => {});
     return json(202, { ok: true });
   }
   // "Se det i replayet": kun fra computeren selv, kun dine egne kampe (fra history.json).
   if (req.method === 'POST' && req.url === '/api/replay') {
-    if (!LOOPBACK.has(req.socket.remoteAddress)) return json(403, { error: 'Kun fra computeren selv' });
+    if (!LOOPBACK.has(req.socket.remoteAddress)) return json(403, { error: 'Only from the computer itself' });
     const { gameId, t } = await readBody(req);
-    if (!(Number(gameId) > 0) || !(Number(t) >= 0)) return json(400, { error: 'Mangler kamp og tid' });
+    if (!(Number(gameId) > 0) || !(Number(t) >= 0)) return json(400, { error: 'Missing game and time' });
     const r = await startReplay(Number(gameId), Number(t));
     return json(r.ok ? 200 : 409, r);
   }
   // Slå replay-spring til/fra: ændrer KUN EnableReplayApi i League's game.cfg (med backup) - på dit klik.
   if (req.method === 'POST' && req.url === '/api/replay-jump') {
-    if (!LOOPBACK.has(req.socket.remoteAddress)) return json(403, { error: 'Kun fra computeren selv' });
+    if (!LOOPBACK.has(req.socket.remoteAddress)) return json(403, { error: 'Only from the computer itself' });
     const { enabled } = await readBody(req);
     const r = await setReplayJump(Boolean(enabled));
     broadcast();
     return json(r.ok ? 200 : 409, r);
   }
   if (req.method === 'POST' && req.url === '/api/review-old') {
-    if (!app.cfg.matchReview) return json(400, { error: 'Kampgennemgang er slået fra (matchReview)' });
+    if (!app.cfg.matchReview) return json(400, { error: 'Game review is turned off (matchReview)' });
     const r = await reviewOlderGames();
     broadcast();
     return json(r.ok ? 200 : 409, r);
   }
   // "Find klip til mine kampe": kobl OBS-klip i optagemappen til kampene (kun fra computeren selv).
   if (req.method === 'POST' && req.url === '/api/find-clips') {
-    if (!LOOPBACK.has(req.socket.remoteAddress)) return json(403, { error: 'Kun fra computeren selv' });
+    if (!LOOPBACK.has(req.socket.remoteAddress)) return json(403, { error: 'Only from the computer itself' });
     const r = await findClipsForGames();
     broadcast();
     return json(200, r);
   }
   // Video af dine dødsfald: kun fra computeren selv og kun filer programmet selv har gemt (se allowedClip).
   if ((req.method === 'GET' && req.url.startsWith('/clip?')) || (req.method === 'POST' && req.url === '/api/open-clip')) {
-    if (!LOOPBACK.has(req.socket.remoteAddress)) return json(403, { error: 'Kun fra computeren selv' });
+    if (!LOOPBACK.has(req.socket.remoteAddress)) return json(403, { error: 'Only from the computer itself' });
     const wanted = req.method === 'GET' ? new URL(req.url, 'http://x').searchParams.get('f') : (await readBody(req)).file;
     const file = allowedClip(wanted);
-    if (!file) return json(403, { error: 'Ikke et klip fra programmet' });
+    if (!file) return json(403, { error: 'Not a clip from the app' });
     if (req.method === 'GET') return serveClip(req, res, file);
-    if (!fs.existsSync(file)) return json(404, { error: 'Filen findes ikke længere' });
+    if (!fs.existsSync(file)) return json(404, { error: 'The file no longer exists' });
     openFile(file);
     return json(200, { ok: true });
   }
   if (req.method === 'POST' && req.url === '/api/autostart') {
-    if (!LOOPBACK.has(req.socket.remoteAddress)) return json(403, { error: 'Kun fra computeren selv' });
-    if (!autostartSupported()) return json(400, { error: 'Ikke understøttet her' });
+    if (!LOOPBACK.has(req.socket.remoteAddress)) return json(403, { error: 'Only from the computer itself' });
+    if (!autostartSupported()) return json(400, { error: 'Not supported here' });
     if (RUNS_FROM_ZIP) return json(400, { error: ZIP_HINT });
     const { enabled } = await readBody(req);
     try {
       await setAutostart(Boolean(enabled));
-      log(enabled ? 'Starter nu automatisk med computeren.' : 'Starter ikke længere automatisk.');
+      log(enabled ? 'Now starts automatically with the computer.' : 'No longer starts automatically.');
       broadcast();
       return json(200, { ok: true, enabled: autostartEnabled() });
     } catch (e) {
-      log(`Fejl: kunne ikke ændre autostart: ${e.message}`);
+      log(`Error: could not change autostart: ${e.message}`);
       return json(500, { error: e.message });
     }
   }
-  json(404, { error: 'Ikke fundet' });
+  json(404, { error: 'Not found' });
 }
 
 function listenWithFallback(server, port) {
@@ -7803,18 +7809,18 @@ async function applyRuneChoice(index) {
   await applyRunes(app.client, rune, titleFor());
   app.runeIndex = index;
   app.appliedPerks = perkKey(rune);
-  log(`  Runer: ${runeName(rune.primary_page_id)}: ${rune.primary_rune_ids.map(runeName).join(', ')} | ${runeName(rune.secondary_page_id)}: ${rune.secondary_rune_ids.map(runeName).join(', ')} | ${rune.stat_mod_ids.map(runeName).join(', ')}`);
+  log(`  Runes: ${runeName(rune.primary_page_id)}: ${rune.primary_rune_ids.map(runeName).join(', ')} | ${runeName(rune.secondary_page_id)}: ${rune.secondary_rune_ids.map(runeName).join(', ')} | ${rune.stat_mod_ids.map(runeName).join(', ')}`);
 }
 
 async function applyItems() {
   const { cfg, rec } = app;
   if (cfg.setItemSet) await applyItemSet(app.client, app.pick.championId, titleFor(), rec.blocks);
-  for (const note of rec.notes) log(`  Tilpasset: ${note}`);
+  for (const note of rec.notes) log(`  Adapted: ${note}`);
   for (const block of rec.blocks) {
     const items = block.items.map((i) => (i.count > 1 ? `${i.count}x ` : '') + itemName(i.id)).join(', ');
     log(`  ${block.type}: ${items}`);
   }
-  if (cfg.setItemSet) log(`  Item set "${PREFIX}${titleFor()}" ligger i butikken i spillet.`);
+  if (cfg.setItemSet) log(`  Item set "${PREFIX}${titleFor()}" is in the in-game shop.`);
 }
 
 // Runer/summoners venter højst så længe på lane-modstanderen; kommer den senere, opdateres bagefter.
@@ -7828,10 +7834,10 @@ async function handlePick(pick, pickKey, itemKey) {
   const champName = dd.champions[pick.championId]?.name || `Champion ${pick.championId}`;
   if (pick.gameMode === 'CHERRY' || !buildMode(pick.gameMode, pick.mapId)) {
     app.applied = { pickKey, itemKey };
-    app.pickStatus = 'Champion select - ingen builds til denne spiltype.';
+    app.pickStatus = 'Champion select - no builds for this game mode.';
     return log(pick.gameMode === 'CHERRY'
-      ? `${champName}: Arena har ingen runer - springer over.`
-      : `${champName}: spiltypen ${pick.gameMode} har ingen builds hos OP.GG - springer over.`);
+      ? `${champName}: Arena has no runes - skipping.`
+      : `${champName}: game mode ${pick.gameMode} has no builds on OP.GG - skipping.`);
   }
 
   if (fullApply) {
@@ -7852,8 +7858,8 @@ async function handlePick(pick, pickKey, itemKey) {
       const waitS = Math.min(15 * n, 60);
       app.pickRetry = { pickKey, n, at: Date.now() + waitS * 1000 };
       app.applied = { pickKey: null, itemKey: null };
-      app.pickStatus = `Champion select - kunne ikke hente build fra OP.GG, prøver igen om ${waitS} sek.`;
-      log(`Kunne ikke hente build til ${champName}: ${e.message}`);
+      app.pickStatus = `Champion select - could not fetch build from OP.GG, retrying in ${waitS} sec.`;
+      log(`Could not fetch build for ${champName}: ${e.message}`);
       return;
     }
   }
@@ -7872,11 +7878,11 @@ async function handlePick(pick, pickKey, itemKey) {
         if (app.build !== build || app.applied.itemKey !== itemKey) return;
         return applyRec(pick, m, false);
       }))
-      .then(() => broadcast(), (e) => log(`Fejl: ${e.message}`));
+      .then(() => broadcast(), (e) => log(`Error: ${e.message}`));
   } else {
     await applyRec(pick, matchup, fullApply);
   }
-  app.pickStatus = 'Champion select - build sat.';
+  app.pickStatus = 'Champion select - build set.';
 }
 
 // Anbefaling ud fra buildet + (evt.) lane-modstanderen, og sæt runer, summoners og item set.
@@ -7885,7 +7891,7 @@ async function applyRec(pick, matchup, fullApply) {
   const { cfg } = app;
   const champName = dd.champions[pick.championId]?.name || `Champion ${pick.championId}`;
   const step = async (what, fn) => {
-    try { await fn(); } catch (e) { log(`Fejl (${what}): ${e.message}`); }
+    try { await fn(); } catch (e) { log(`Error (${what}): ${e.message}`); }
   };
   const prevMatchup = app.rec?.matchup?.id ?? null;
   app.lastMatchup = matchup;
@@ -7901,9 +7907,9 @@ async function applyRec(pick, matchup, fullApply) {
   if (fullApply) {
     const stats = roleStats(app.build);
     log(`${champName} (${app.build.position}) - patch ${app.build.build.version || '?'}` +
-      (app.build.build.thinPatch ? ` (${app.build.build.newestVersion} har for få kampe endnu)` : '') +
-      (stats ? `, ${stats.play.toLocaleString('da-DK')} kampe, ${pct(stats.winRate)} WR (${stats.scope})` : ''));
-    if (cfg.setRunes && app.rec.runeOptions.length) await step('runer', () => applyRuneChoice(0));
+      (app.build.build.thinPatch ? ` (${app.build.build.newestVersion} has too few games yet)` : '') +
+      (stats ? `, ${stats.play.toLocaleString('en-US')} games, ${pct(stats.winRate)} WR (${stats.scope})` : ''));
+    if (cfg.setRunes && app.rec.runeOptions.length) await step('runes', () => applyRuneChoice(0));
     if (cfg.setSpells && app.rec.spells) {
       await step('summoners', async () => {
         app.appliedSpells = await applySpells(app.client, cfg, pick.me, app.rec.spells);
@@ -7913,17 +7919,17 @@ async function applyRec(pick, matchup, fullApply) {
     if (app.rec.skills.start.length) log(`  Skills: start ${app.rec.skills.start.join(' > ')}, max ${app.rec.skills.max.join(' > ')}`);
   } else {
     log(matchupChanged && app.rec.matchup
-      ? `Lane-modstander: ${app.rec.matchup.name}${app.rec.matchup.manual ? ' (valgt manuelt)' : ''} - opdaterer for ${champName}.`
-      : `Modstanderholdet ændrede sig - opdaterer items for ${champName}.`);
+      ? `Lane opponent: ${app.rec.matchup.name}${app.rec.matchup.manual ? ' (picked manually)' : ''} - updating for ${champName}.`
+      : `The enemy team changed - updating items for ${champName}.`);
     const top = app.rec.runeOptions[0];
     if (cfg.setRunes && top?.matchup && app.appliedPerks && perkKey(top) !== app.appliedPerks) {
       // Matchup-runer kun hvis du ikke selv har ændret auto-siden.
-      await step('runer', async () => {
+      await step('runes', async () => {
         if (await autoPageUntouched()) {
           await applyRuneChoice(0);
-          log(`  Runer skiftet til matchuppet mod ${top.matchup}.`);
+          log(`  Runes switched to the matchup vs ${top.matchup}.`);
         } else {
-          log(`  Du har selv ændret rune-siden - matchup-runerne mod ${top.matchup} ligger som fane i vinduet.`);
+          log(`  You changed the rune page yourself - the matchup runes vs ${top.matchup} are a tab in the window.`);
         }
       });
     }
@@ -7949,7 +7955,7 @@ async function findMatchup(pick, b = app.build) {
   try {
     build = await fetchBuild(app.cfg.region, 'ranked', pick.championId, b.position, id);
   } catch (e) {
-    log(`  Kunne ikke hente matchup-data: ${e.message}`);
+    log(`  Could not fetch matchup data: ${e.message}`);
   }
   return { id, build, stats: matchupStats(b.build, id), manual: app.opponentOverride != null };
 }
@@ -7965,7 +7971,7 @@ function shapeOf(v, key, depth = 0) {
   if (Array.isArray(v)) {
     const seen = new Map();
     for (const x of v.slice(0, 5)) { const s = shapeOf(x, key, depth + 1); seen.set(JSON.stringify(s), s); }
-    return [...seen.values(), `(${v.length} stk.)`];
+    return [...seen.values(), `(${v.length} items)`];
   }
   if (v && typeof v === 'object') {
     return depth > 6 ? 'object' : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, shapeOf(x, k, depth + 1)]));
@@ -7978,7 +7984,7 @@ async function logLcuShapes(session) {
   if (app.shapesLogged || (process.env.LOL_HELPER_LCU && !process.env.LOL_HELPER_SHAPES)) return; // ikke mod testklienten
   app.shapesLogged = true;
   if (fs.existsSync(SHAPES_FILE)) return;
-  const get = (p) => lcu(app.client, 'GET', p).catch((err) => ({ fejl: err.status || err.message }));
+  const get = (p) => lcu(app.client, 'GET', p).catch((err) => ({ error: err.status || err.message }));
   const summoner = await get('/lol-summoner/v1/current-summoner');
   const out = {
     version: VERSION,
@@ -7992,7 +7998,7 @@ async function logLcuShapes(session) {
   };
   try {
     fs.writeFileSync(SHAPES_FILE, JSON.stringify({ date: new Date().toISOString(), ...shapeOf(out) }, null, 1));
-    log(`Klientens dataformat gemt i ${path.basename(SHAPES_FILE)} (kun felter og typer).`);
+    log(`Client data format saved in ${path.basename(SHAPES_FILE)} (fields and types only).`);
   } catch {}
 }
 
@@ -8000,7 +8006,7 @@ async function tick() {
   const { cfg } = app;
   if (!app.client) {
     app.client = await findClient();
-    if (!app.client) { setStatus('Venter på League-klienten...'); return 3000; }
+    if (!app.client) { setStatus('Waiting for the League client...'); return 3000; }
   }
   const phase = await lcu(app.client, 'GET', '/lol-gameflow/v1/gameflow-phase');
   if (app.phase !== phase) { app.phase = phase; broadcast(); }
@@ -8011,7 +8017,7 @@ async function tick() {
     if (app.hover) { app.hover = null; broadcast(); }
     // Replay-knappen: klientens replay-indstillinger (kun GET, kun når klienten er ledig).
     if (!REPLAY_BUSY[phase] && !app.live) refreshReplayEnv().catch(() => {});
-    setStatus(phase === 'InProgress' ? 'I kamp - held og lykke!' : 'Forbundet til klienten - venter på champion select.');
+    setStatus(phase === 'InProgress' ? 'In game - good luck!' : 'Connected to the client - waiting for champion select.');
     if (app.applied.pickKey) {
       app.applied = { pickKey: null, itemKey: null };
       app.roleOverride = null;
@@ -8048,7 +8054,7 @@ async function tick() {
   try { updateEnemyJungleSelect(session, me); } catch {}
   try { winconsFromSession(session); } catch {}
   if (!(me?.championId > 0) || pickPending) {
-    setStatus('Champion select - venter på at du låser en champion.');
+    setStatus('Champion select - waiting for you to lock in a champion.');
     if (me) updateDraft(session, me);
     // Hent buildet allerede mens du hover, så runerne sættes i samme sekund du låser
     // (og matchup-buildet, når lane-modstanderen er kendt fra draften).
@@ -8072,7 +8078,7 @@ async function tick() {
     let gameMode = app.pick?.gameMode;
     let mapId = app.pick?.mapId;
     if (pickKey !== app.applied.pickKey || !app.pick) {
-      setStatus('Champion select - henter build...');
+      setStatus('Champion select - fetching build...');
       // Svarer klienten ikke, prøves igen næste gang i stedet for at gætte på Summoner's Rift.
       const flow = await lcu(app.client, 'GET', '/lol-gameflow/v1/session').catch(() => null);
       if (!flow) return cfg.pollMs;
@@ -8083,7 +8089,7 @@ async function tick() {
     broadcast();
     logLcuShapes(session).catch(() => {});
   }
-  setStatus(app.pickStatus || 'Champion select - build sat.');
+  setStatus(app.pickStatus || 'Champion select - build set.');
   return cfg.pollMs;
 }
 
@@ -8135,7 +8141,7 @@ process.on('exit', () => {
 async function main() {
   const major = Number(process.versions.node.split('.')[0]);
   if (major < 18) {
-    console.error(`Kræver Node 18 eller nyere (du har ${process.versions.node}). Hent den på https://nodejs.org`);
+    console.error(`Requires Node 18 or newer (you have ${process.versions.node}). Get it at https://nodejs.org`);
     process.exit(1);
   }
   app.cfg = loadConfig();
@@ -8148,7 +8154,7 @@ async function main() {
     claimInstanceLock(app.cfg.port); // den gamle version lukker om lidt - overtag låsen
     try { fs.writeFileSync(UPDATE_PIDFILE, String(process.pid)); } catch {} // så den gamle kan stoppe os, hvis vi ikke kommer op
   }
-  if (RUNS_FROM_ZIP) log(`OBS: ${ZIP_HINT}`);
+  if (RUNS_FROM_ZIP) log(`Note: ${ZIP_HINT}`);
 
   // Kører programmet allerede? Så åbn bare dets vindue i stedet for at starte en kopi.
   const other = app.cfg.port && !updated ? await otherInstance(app.cfg.port) : null;
@@ -8157,7 +8163,7 @@ async function main() {
     try {
       const running = await fetch(`http://127.0.0.1:${runningPort}/state`, { signal: AbortSignal.timeout(1500) }).then((r) => r.json());
       if (running && 'ddVersion' in running) {
-        console.log('LoL Rune Helper kører allerede - åbner vinduet.');
+        console.log('LoL Rune Helper is already running - opening the window.');
         // Bed den kørende kopi om at tjekke for opdatering (ældre versioner svarer 404 - det er ok).
         fetch(`http://127.0.0.1:${runningPort}/api/check-update`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(5000) }).catch(() => {});
         if (!process.argv.includes('--autostart')) openBrowser(`http://127.0.0.1:${runningPort}`);
@@ -8167,16 +8173,16 @@ async function main() {
     } catch {}
   }
 
-  log(`LoL Rune Helper ${VERSION} starter...`);
+  log(`LoL Rune Helper ${VERSION} starting...`);
   // Vinduet startes før Data Dragon, så det kan vise "Venter på internet" i stedet for at programmet lukker.
   setupRemote(app.cfg);
   const port = await startWindowServer(app.cfg.port);
   claimInstanceLock(app.cfg.port, port);
   const url = `http://127.0.0.1:${port}`;
-  log(`Vindue: ${url}`);
+  log(`Window: ${url}`);
   if (app.remote.enabled) {
     app.remote.urls = remoteUrls(port);
-    for (const u of app.remote.urls) log(`Telefon (${u.label}): ${u.url}`);
+    for (const u of app.remote.urls) log(`Phone (${u.label}): ${u.url}`);
   }
   setAllowedHosts(port);
   if (app.cfg.openWindow) openBrowser(url);
@@ -8192,9 +8198,9 @@ async function main() {
     setTimeout(rmOld, 5000).unref();
     setTimeout(rmOld, 60000).unref();
   }
-  log(`Data Dragon ${ddVersion} hentet. Builds fra OP.GG (${app.cfg.region}, ${app.cfg.buildChoice}).`);
+  log(`Data Dragon ${ddVersion} loaded. Builds from OP.GG (${app.cfg.region}, ${app.cfg.buildChoice}).`);
   // OBS-klip der ikke står ved en kamp (fx efter en genstart midt i kampen) kobles til kampene - kun filer, intet netværk.
-  try { recoverClips(); broadcast(); } catch (e) { log(`Klip: kunne ikke gennemgå optagemappen (${e.message}).`); }
+  try { recoverClips(); broadcast(); } catch (e) { log(`Clips: could not scan the recording folder (${e.message}).`); }
   setInterval(refreshStaticData, 15 * 60 * 1000); // ny patch / tilbage fra offline
   if (app.cfg.liveAdvice) liveLoop();
   pruneCache();
@@ -8214,9 +8220,9 @@ async function main() {
         app.summonerRegion = null;
         app.puuid = null;
         app.me = null; app.meAt = 0; app.profile = null; app.profileAt = 0; // ny klient kan være en anden konto
-        setStatus('Mistede forbindelsen til klienten - leder igen...');
+        setStatus('Lost connection to the client - searching again...');
       } else {
-        log(`Fejl: ${e.message}`);
+        log(`Error: ${e.message}`);
       }
     }
     await sleep(wait);
@@ -8225,7 +8231,7 @@ async function main() {
 
 // Sikkerhedsnet: en overset fejl i en baggrundsopgave skal logges, ikke lukke programmet.
 process.on('unhandledRejection', (e) => {
-  try { log(`Fejl (uventet): ${e?.message || e}`); } catch {}
+  try { log(`Error (unexpected): ${e?.message || e}`); } catch {}
 });
 
 main().catch((e) => {

@@ -22,7 +22,7 @@ function extract(start) {
 
 const ctx = vm.createContext({ dd: { versions: [] } });
 vm.runInContext([
-  "const genitive = (name) => (/[sxz]$/i.test(name) ? `${name}'` : `${name}s`);",
+  src.match(/^const genitive = .*$/m)[0],
   extract('function previousPatch('),
   extract('function scalingNote('),
   "const SR_MODES = ['CLASSIC', 'SWIFTPLAY', 'PRACTICETOOL', 'TUTORIAL'];",
@@ -47,11 +47,11 @@ const { previousPatch, scalingNote, buildMode, limited } = ctx.api;
   const gl = (a, b) => ({ game_lengths: [{ rate: a }, { rate: 0.5 }, { rate: b }] });
   assert.strictEqual(scalingNote(gl(null, null), gl(0.45, 0.55), 'Zed'), null, 'null-rater -> ingen note');
   assert.strictEqual(scalingNote(gl(0.5, 0.5), { game_lengths: [] }, 'Zed'), null);
-  assert(/^Du skalerer bedre end Zed/.test(scalingNote(gl(0.45, 0.6), gl(0.5, 0.5), 'Zed')));
+  assert(/^You scale better than Zed/.test(scalingNote(gl(0.45, 0.6), gl(0.5, 0.5), 'Zed')));
   const his = scalingNote(gl(0.5, 0.5), gl(0.45, 0.6), 'Zed');
-  assert(/^Zed skalerer bedre end dig \(Zeds win rate/.test(his), his);
-  assert(!/bedste chance/.test(his), 'fakta, ikke en anbefaling');
-  assert(/^I skalerer nogenlunde ens/.test(scalingNote(gl(0.5, 0.5), gl(0.5, 0.51), 'Zed')));
+  assert(/^Zed scales better than you \(Zed's win rate/.test(his), his);
+  assert(!/best chance/.test(his), 'fakta, ikke en anbefaling');
+  assert(/^You scale about the same/.test(scalingNote(gl(0.5, 0.5), gl(0.5, 0.51), 'Zed')));
 
   // Spiltyper
   assert.strictEqual(buildMode('CLASSIC'), 'ranked');

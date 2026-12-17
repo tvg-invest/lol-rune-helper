@@ -48,12 +48,12 @@ const ok = plain(run('validRunePage')(LB));
 assert.deepStrictEqual(ok.secondary_rune_ids, [8226, 8210], 'anden gren sorteres efter række (Manaflow række 1, Transcendence række 2)');
 assert.strictEqual(run('runeName')(ok.secondary_rune_ids[0]), 'Manaflow Band');
 const bad = (p, re, why) => assert.throws(() => run('validRunePage')(p), re, why);
-bad({ ...LB, secondary_rune_ids: [8226, 8224] }, /forskellige rækker/, 'to runer fra samme række');
-bad({ ...LB, secondary_rune_ids: [8229, 8226] }, /forskellige rækker/, 'keystone i anden gren er ikke tilladt');
-bad({ ...LB, secondary_page_id: 8100 }, /forskellige/, 'samme gren to gange');
-bad({ ...LB, primary_rune_ids: [8143, 8112, 8140, 8105] }, /hver række/, 'runer i forkert række');
+bad({ ...LB, secondary_rune_ids: [8226, 8224] }, /different rows/, 'to runer fra samme række');
+bad({ ...LB, secondary_rune_ids: [8229, 8226] }, /different rows/, 'keystone i anden gren er ikke tilladt');
+bad({ ...LB, secondary_page_id: 8100 }, /different/, 'samme gren to gange');
+bad({ ...LB, primary_rune_ids: [8143, 8112, 8140, 8105] }, /each row/, 'runer i forkert række');
 bad({ ...LB, stat_mod_ids: [5011, 5008, 5001] }, /shard/, 'shard i forkert række');
-bad({ ...LB, primary_page_id: 1234 }, /ukendt/);
+bad({ ...LB, primary_page_id: 1234 }, /unknown/);
 
 // Klientens side (/lol-perks/v1/currentpage) -> samme form.
 const fromClient = plain(run('pageFromClient')({ primaryStyleId: 8100, subStyleId: 8200, selectedPerkIds: [8112, 8143, 8140, 8105, 8226, 8210, 5008, 5008, 5001] }));
@@ -109,10 +109,10 @@ run(`
   ctx.__W = W;
   run('app.wincons = __W; app.cfg = { ...DEFAULT_CONFIG };');
   let v = plain(run('winconsView()'));
-  assert(v.advice.some((l) => /Kayle må ikke blive fed/.test(l)));
-  assert(v.advice.some((l) => /Kayle bliver stærkere med tiden/.test(l)));
-  assert(v.advice.some((l) => /Spil omkring Jinx/.test(l)));
-  assert(v.enemy.wincon.reasons.some((r) => /\+13,0 procentpoint/.test(r)));
+  assert(v.advice.some((l) => /Don't let Kayle get fed/.test(l)));
+  assert(v.advice.some((l) => /Kayle scales with time/.test(l)));
+  assert(v.advice.some((l) => /Play around Jinx/.test(l)));
+  assert(v.enemy.wincon.reasons.some((r) => /\+13\.0 percentage points/.test(r)));
 
   // I kampen: Kayle 5/0 med mest guld = FED; ny trussel når en anden er fed.
   const P = (key, team, k, d, a, gold, lvl = 9) => ({ champ: run(`dd.champions[${key}]`), name: String(key), team, kills: k, deaths: d, assists: a, itemGold: gold, level: lvl });
@@ -129,8 +129,8 @@ run(`
   run('app.live = __L');
   v = plain(run('winconsView()'));
   assert.strictEqual(v.enemy.wincon.state.label, 'FED');
-  assert(v.advice.some((l) => /Kayle er fed/.test(l)));
-  assert(v.advice.some((l) => /Jeres wincon Jinx er bagud/.test(l)));
+  assert(v.advice.some((l) => /Kayle is fed/.test(l)));
+  assert(v.advice.some((l) => /Your wincon Jinx is behind/.test(l)));
   // Zed bliver fed i stedet: står som ny trussel.
   L.enemies[0] = P(10, 'CHAOS', 0, 3, 1, 2500, 8);
   L.enemies[1] = P(238, 'CHAOS', 7, 1, 2, 7000, 12);
@@ -138,17 +138,17 @@ run(`
   assert.strictEqual(live.enemy.state, 'behind');
   assert.strictEqual(live.enemyNew.name, 'Zed');
   v = plain(run('winconsView()'));
-  assert(v.advice.some((l) => /Zed \(7\/1\/2\) bærer dem nu/.test(l)));
+  assert(v.advice.some((l) => /Zed \(7\/1\/2\) is carrying them now/.test(l)));
 
   // Du er selv wincon'en.
   ctx.__W2 = { ...W, ally: { ...W.ally, wincon: W.ally.members.find((m) => m.id === '7') } };
   run('app.live = null; app.wincons = __W2;');
   v = plain(run('winconsView()'));
   assert(v.ally.wincon.me);
-  assert(v.advice.some((l) => /Du er jeres wincon/.test(l)));
+  assert(v.advice.some((l) => /You are your team's wincon/.test(l)));
 
   // Holdets skalering: jeres gennemsnit vs. deres.
-  assert(v.advice.some((l) => /Deres hold skalerer bedre|Jeres hold skalerer bedre/.test(l)) || Math.abs(W.ally.avgCurve - W.enemy.avgCurve) < 0.01);
+  assert(v.advice.some((l) => /Their team scales better|Your team scales better/.test(l)) || Math.abs(W.ally.avgCurve - W.enemy.avgCurve) < 0.01);
 
   // Slået fra i config: intet kort.
   run('app.cfg = { ...DEFAULT_CONFIG, wincons: false };');

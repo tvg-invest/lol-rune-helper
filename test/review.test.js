@@ -57,7 +57,7 @@ assert.deepStrictEqual(adc.deaths, [{ t: 125, x: 12000, y: 1300, killer: null, b
 { const sc = H.scReview({ review: adc, position: 'ADC', csPerMin: 8 });
   assert.deepStrictEqual(sc.deaths.map((d) => d.type), ['tower']);
   assert.strictEqual(sc.focus.key, 'tower', JSON.stringify(sc));
-  assert(sc.checks.some((c) => /Dødsfald i laning \(før 14:00\): 1/.test(c.text) && c.ok)); }
+  assert(sc.checks.some((c) => /Deaths in laning \(before 14:00\): 1/.test(c.text) && c.ok)); }
 { // Håndlavet gennemgang: gank i 2:30-3:30, undertal, item-ulempe, død igen lige efter respawn; 2 gratis recalls, kun én brugt.
   const r = { v: H.REVIEW_VERSION, lane: 'Mid', opp: '238', dur: 1500, stats: { cs: 200 }, objectives: [], roams: [],
     deaths: [{ t: 180, by: 'jungle', n: 1, al: 0, own: true, dead: 12 }, { t: 600, by: 'other', n: 3, al: 0, own: true, dead: 20 },
@@ -65,20 +65,20 @@ assert.deepStrictEqual(adc.deaths, [{ t: 125, x: 12000, y: 1300, killer: null, b
     oppDeaths: [{ t: 300, dead: 14 }, { t: 700, dead: 20 }], unspent: [16, 17, 18] };
   const sc = H.scReview({ review: r, position: 'MIDDLE', csPerMin: 8, shops: [{ t: 310, gold: 1100 }] });
   assert.deepStrictEqual(sc.deaths.map((d) => d.type), ['gankwindow', 'outnumbered', 'items', 'tilt'], JSON.stringify(sc.deaths));
-  assert(sc.checks.some((c) => /^Gratis recalls da (Zed|modstanderen) var død: 1 af 2 brugt$/.test(c.text) && !c.ok), JSON.stringify(sc.checks));
-  assert(sc.checks.some((c) => /^Minutter med 1\.500\+ g ubrugt: 3 \(16:00, 17:00, 18:00\)/.test(c.text) && !c.ok));
+  assert(sc.checks.some((c) => /^Free recalls while (Zed|your opponent) was dead: 1 of 2 used$/.test(c.text) && !c.ok), JSON.stringify(sc.checks));
+  assert(sc.checks.some((c) => /^Minutes with 1,500\+ g unspent: 3 \(16:00, 17:00, 18:00\)/.test(c.text) && !c.ok));
   assert(['gank', 'outnumbered', 'unspent'].includes(sc.focus.key), sc.focus.key);
   // Uden køb-ture (gamle kampe) springes recall-tjekket over.
-  assert(!H.scReview({ review: r, position: 'MIDDLE' }).checks.some((c) => /Gratis recalls/.test(c.text))); }
+  assert(!H.scReview({ review: r, position: 'MIDDLE' }).checks.some((c) => /Free recalls/.test(c.text))); }
 { // Jungle/Nidalee: langsom clear (16 CS ved 3:00), et gank hvor du døde bagefter, to dødsfald i level 10.
   vm.runInContext("dd.champions['76'] = { id: 'Nidalee', name: 'Nidalee' };", ctx);
   const r = { v: H.REVIEW_VERSION, lane: 'Jungle', dur: 1500, stats: {}, objectives: [], roams: [], csm: [0, 0, 8, 16],
     ganks: [{ t: 400, lane: 'Top', kill: true, died: true }, { t: 500, lane: 'Mid', kill: false, died: false }],
     deaths: [{ t: 1000, by: 'other', n: 1, al: 1, own: true, dead: 30, lvl: 10 }, { t: 1100, by: 'other', n: 1, al: 1, own: true, dead: 30, lvl: 10 }] };
   const sc = H.scReview({ review: r, championId: 76, position: 'JUNGLE' });
-  assert(sc.checks.some((c) => /^CS ved 3:00: 16 - første clear er langsom/.test(c.text)), JSON.stringify(sc.checks));
-  assert(sc.checks.some((c) => c.text.startsWith('Ganks før 10 min: 2, du døde selv bagefter i 1')));
-  assert(sc.checks.some((c) => c.text === 'Dødsfald i level 10 (Nidalees svage punkt): 2' && !c.ok));
+  assert(sc.checks.some((c) => /^CS at 3:00: 16 - first clear is slow/.test(c.text)), JSON.stringify(sc.checks));
+  assert(sc.checks.some((c) => c.text.startsWith('Ganks before 10 min: 2, you died yourself afterwards in 1')));
+  assert(sc.checks.some((c) => c.text === "Deaths at level 10 (Nidalee's weak spot): 2" && !c.ok));
   assert.strictEqual(sc.focus.key, 'nid10', JSON.stringify(sc.focus)); }
 assert.deepStrictEqual(adc.at['10'], { cs: 80, oppCs: 70, gold: 500, xp: 0 });
 assert.deepStrictEqual(adc.team.find((x) => x[0] === 20), [20, 5 * 20 * 50], 'holdets guldforskel');
@@ -105,11 +105,11 @@ assert.strictEqual(mid.duel, null, 'kun junglere har duellen');
     deaths: [] };
   const sc = H.scReview({ review: r, championId: 104, position: 'JUNGLE' });
   const has = (re, ok) => assert(sc.checks.some((c) => re.test(c.text) && c.ok === ok), re + ' ' + JSON.stringify(sc.checks));
-  has(/^CS pr\. minut: 4,8 \(typisk .*-jungler: /, false);
-  has(/ved 10 min: level -1, CS -20, guld -600$/, false);
-  has(/^Ganks i lanes der var 1\.000\+ g bagud: 1 af 2 \(6:40 Top\)/, false);
-  has(/^Store monstre fjenden fik gratis før 20 min: 2 \(drage 5:00, voidgrubs 8:00\)/, false);
-  assert(!sc.checks.some((c) => /mål 7-9/.test(c.text)), 'ingen lane-CS-mål for junglere');
+  has(/^CS per minute: 4\.8 \(typical .* jungler: /, false);
+  has(/at 10 min: level -1, CS -20, gold -600$/, false);
+  has(/^Ganks in lanes 1,000\+ g behind: 1 of 2 \(6:40 Top\)/, false);
+  has(/^Epic monsters the enemy got for free before 20 min: 2 \(dragon 5:00, Void Grubs 8:00\)/, false);
+  assert(!sc.checks.some((c) => /target 7-9/.test(c.text)), 'ingen lane-CS-mål for junglere');
   assert.strictEqual(sc.focus.key, 'freeObj', JSON.stringify(sc.focus)); }
 // Jungle-planen fra champion select og tjekket bagefter.
 { const J = vm.runInContext('({ jgPlan, scReview })', ctx);
@@ -121,10 +121,10 @@ assert.strictEqual(mid.duel, null, 'kun junglere har duellen');
     enemy: { members: [m('64', 'Lee Sin', 'JUNGLE', [], 'early'), m('875', 'Sett', 'TOP'), m('245', 'Ekko', 'MID'), m('110', 'Varus', 'ADC'), m('99', 'Lux', 'SUPPORT')] } };
   const p = JSON.parse(JSON.stringify(J.jgPlan(W)));
   assert.deepStrictEqual([p.play, p.avoid], [['Bot'], ['Top']], JSON.stringify(p.lanes));
-  assert(/^Spil for bot \(Ezreal mod Varus 53%, Nami mod Lux 52%\)/.test(p.lines[0]), p.lines[0]);
-  assert(p.lines.some((l) => /^Top taber oftest matchuppet \(Yone mod Sett 46%\)/.test(l)));
-  assert(p.lines.some((l) => /^Du vinder oftest mod Lee Sin \(53% i 1\.000 kampe\)/.test(l)));
-  assert(p.lines.some((l) => /^Lee Sin er stærkest tidligt/.test(l)));
+  assert(/^Play for bot \(Ezreal vs Varus 53%, Nami vs Lux 52%\)/.test(p.lines[0]), p.lines[0]);
+  assert(p.lines.some((l) => /^Top usually loses the matchup \(Yone vs Sett 46%\)/.test(l)));
+  assert(p.lines.some((l) => /^You usually beat Lee Sin \(53% in 1,000 games\)/.test(l)));
+  assert(p.lines.some((l) => /^Lee Sin is strongest early/.test(l)));
   assert.strictEqual(J.jgPlan({ ...W, myId: '81' }), null, 'kun når du spiller jungle');
   // Få kampe i matchuppet: ingen dom.
   const few = JSON.parse(JSON.stringify(J.jgPlan({ ...W, ally: { members: W.ally.members.map((x) => ({ ...x, counters: x.counters.map((k) => ({ ...k, play: 20, win: 15 })) })) } })));
@@ -132,7 +132,7 @@ assert.strictEqual(mid.duel, null, 'kun junglere har duellen');
   const r = { v: H.REVIEW_VERSION, lane: 'Jungle', dur: 1500, stats: {}, roams: [], objectives: [], deaths: [],
     ganks: [{ t: 400, lane: 'Top', kill: true, died: false }, { t: 500, lane: 'Bot', kill: true, died: false }] };
   const sc = JSON.parse(JSON.stringify(J.scReview({ review: r, position: 'JUNGLE', jgPlan: { play: ['Bot'], avoid: ['Top'] } })));
-  assert(sc.checks.some((x) => x.text === 'Jungle-planen: spil for bot, undgå top. Dine ganks før 10 min: 1 top, 0 mid, 1 bot' && !x.ok), JSON.stringify(sc.checks)); }
+  assert(sc.checks.some((x) => x.text === 'Jungle plan: play for bot, avoid top. Your ganks before 10 min: 1 top, 0 mid, 1 bot' && !x.ok), JSON.stringify(sc.checks)); }
 
 // 4) Ingen positioner (fx en meget kort kamp): klientens lane/role som sidste udvej - kun ved ét entydigt bud.
 const flat = lcuTimeline({ minutes: 3, ids: players.map((p) => p.id), frame: () => ({ totalGold: 500 }) });
@@ -198,17 +198,17 @@ const multi = K.metricSplit(K.CLIMB_METRICS.find((m) => m.key === 'multi'), game
 assert.deepStrictEqual([multi.med, multi.bad, multi.badWins, multi.good, multi.goodWins], [2.5, 6, 0, 6, 6], 'median 2,5 - over: 0 af 6, ellers 6 af 6');
 const leaks = JSON.parse(JSON.stringify(K.gameLeaks(gamesK[1])));
 assert.strictEqual(leaks.leaks.length, 3, 'højst 3 huller');
-assert(leaks.leaks.every((l) => l.tip && /^Næste kamp/.test(l.tip.text) && /^https:\/\//.test(l.tip.url)), 'hvert hul har et forsøg + kilde');
+assert(leaks.leaks.every((l) => l.tip && /^Next game/.test(l.tip.text) && /^https:\/\//.test(l.tip.url)), 'hvert hul har et forsøg + kilde');
 assert.deepStrictEqual(leaks.leaks.map((l) => l.key), ['early', 'multi', 'objDead'], 'lige dyre huller i fast rækkefølge');
-assert.strictEqual(leaks.leaks[1].text, 'Dødsfald mod 2+ fjender: 4 - din median er 1.');
-assert.strictEqual(leaks.leaks[1].wins, 'I dine MID-kampe: flere end medianen 0 af 5 sejre - ellers 6 af 6.', 'kampen selv tæller ikke med i sammenligningen');
+assert.strictEqual(leaks.leaks[1].text, 'Deaths vs 2+ enemies: 4 - your median is 1.');
+assert.strictEqual(leaks.leaks[1].wins, 'In your MID games: more than the median 0 of 5 won - otherwise 6 of 6.', 'kampen selv tæller ikke med i sammenligningen');
 const thrownGame = { ...gamesK[0], review: { ...gamesK[0].review, team: [[10, 0], [20, -2000]] } };
 const th = JSON.parse(JSON.stringify(K.gameLeaks(thrownGame))).leaks;
 assert.deepStrictEqual(th.map((l) => l.key), ['thrown']);
-assert.strictEqual(th[0].text, 'Foran i lanen ved 10 min (+500 g), men holdet var 2.000 g bagud ved 20 min.');
-assert(leaks.refs.some((r) => /^5 dødsfald - MID i snit i sejre \/ nederlag: Gold 5,0 \/ 7,8$/.test(r)), JSON.stringify(leaks.refs));
+assert.strictEqual(th[0].text, 'Ahead in lane at 10 min (+500 g), but your team was 2,000 g behind at 20 min.');
+assert(leaks.refs.some((r) => /^5 deaths - MID average in wins \/ losses: Gold 5\.0 \/ 7\.8$/.test(r)), JSON.stringify(leaks.refs));
 assert.strictEqual(JSON.parse(JSON.stringify(K.gameLeaks(gamesK[0]))).leaks.length, 0, 'en god kamp har ingen huller');
-assert.strictEqual(K.leadLine(gamesK), 'Foran i lanen ved 10 min i 12 af 12 kampe - vandt 6 af de 12. I 6 af dem var holdet bagud ved 20 min (0 sejre). Holdet bagud ved 20 min i alt: 0 af 6 sejre.');
+assert.strictEqual(K.leadLine(gamesK), 'Ahead in lane at 10 min in 12 of 12 games - won 6 of those 12. In 6 of them your team was behind at 20 min (0 won). Team behind at 20 min in total: 0 of 6 won.');
 const ph = JSON.parse(JSON.stringify(K.deathPhases(gamesK)));
 assert.deepStrictEqual(ph.rows.map((r) => r.deaths), [6, 30, 0], 'dødsfald pr. fase (0-14, 14-25, 25+)');
 // Tilt: 12 kampe i én session (10 min pause): V T T T V T T V ... -> efter 2 tab i træk
@@ -219,8 +219,8 @@ const st = JSON.parse(JSON.stringify(K.streakStats()));
 assert.deepStrictEqual(st.after.map((r) => [r.games, r.wins]), [[5, 2], [3, 0], [3, 1], [1, 1]], JSON.stringify(st.after));
 assert.strictEqual(st.current, 3, '3 tab i træk lige nu');
 const guard = K.tiltGuard(st);
-assert(/^3 tab i træk\./.test(guard.text) && /iTero/.test(guard.text) && guard.url, `tilt-vagten bruger kilden når dine egne tal er for få: ${JSON.stringify(guard)}`);
-assert(!/blok|stop|må ikke/i.test(guard.text), 'ingen blokering');
+assert(/^3 losses in a row\./.test(guard.text) && /iTero/.test(guard.text) && guard.url, `tilt-vagten bruger kilden når dine egne tal er for få: ${JSON.stringify(guard)}`);
+assert(!/block|\bstop\b|must not|not allowed/i.test(guard.text), 'ingen blokering');
 const view = JSON.parse(JSON.stringify(K.climbView()));
 assert.strictEqual(view.costs.length, 3);
 assert(view.trends.length === 0, 'udvikling kræver 15 kampe');
@@ -262,26 +262,26 @@ assert(focus.focus && focus.guard, JSON.stringify(focus));
   }
   const midC = JSON.parse(JSON.stringify(K.coachFor('MID', 7)));
   assert.strictEqual(midC.advice.length, 5, 'højst 5 råd');
-  assert.strictEqual(midC.scope, 'dine LeBlanc MID-kampe');
+  assert.strictEqual(midC.scope, 'your LeBlanc MID games');
   assert.deepStrictEqual(midC.advice.map((a) => a.key), ['dragon', 'topside', 'objDeath', 'sideAlone', 'outnumbered'], 'lige stærke råd i fast rækkefølge');
-  assert.strictEqual(midC.advice[0].evidence, 'Du var ved 0 af 6 drager i dine nederlag mod 6 af 6 i dine sejre.');
-  assert.strictEqual(midC.advice[0].extra, 'Med dig ved dragen tog dit hold den i 6 af 6 - uden dig i 0 af 6 (og uden dig var I færre end fjenden ved dragen i 6 af de 6).');
-  assert.strictEqual(midC.advice[0].split, 'Kampe under din median (50 %): 0 af 6 sejre - ellers 6 af 6.');
+  assert.strictEqual(midC.advice[0].evidence, 'You were at 0 of 6 Dragons in your losses vs 6 of 6 in your wins.');
+  assert.strictEqual(midC.advice[0].extra, 'With you at Dragon your team took it in 6 of 6 - without you in 0 of 6 (and without you your team had fewer than the enemy at Dragon in 6 of those 6).');
+  assert.strictEqual(midC.advice[0].split, 'Games below your median (50%): 0 of 6 won - otherwise 6 of 6.');
   assert(midC.advice.every((a) => a.next && /^https:\/\//.test(a.url) && a.source), 'næste kamp + kilde');
   const jgC = JSON.parse(JSON.stringify(K.coachFor('JUNGLE', 64)));
   assert(jgC.advice.some((a) => a.key === 'gank') && !jgC.advice.some((a) => a.key === 'roam'), 'ganks for junglere, roams kun for lanere');
   const gank = jgC.advice.find((a) => a.key === 'gank');
-  assert.strictEqual(gank.extra, 'Dine kills/assists i lanes før 10 min: 6 top, 6 mid, 0 bot - i 6 af de 12 døde du selv inden for 30 sek.');
+  assert.strictEqual(gank.extra, 'Your kills/assists in lanes before 10 min: 6 top, 6 mid, 0 bot - in 6 of those 12 you died yourself within 30 sec.');
   const conv = K.coachSplit(K.COACH_ADVICE.find((a) => a.key === 'convert'), mids);
   assert.deepStrictEqual(JSON.parse(JSON.stringify(conv.agg)), { lossSum: 0, winSum: 6 }, 'kun objectives mellem 10 og 20 min tæller (tårnet ved 11:40, ikke dragen ved 5:00)');
   // Efter kampen: et nederlag har 3 råd med kampens egne tal; en sejr ingen.
   const lossGame = JSON.parse(JSON.stringify(K.coachGame(mids[1])));
   assert.strictEqual(lossGame.advice.length, 3);
-  assert.strictEqual(lossGame.advice[0].game, 'I denne kamp var du ved 0 af 1 drager.');
+  assert.strictEqual(lossGame.advice[0].game, 'This game you were at 0 of 1 Dragons.');
   assert.deepStrictEqual(JSON.parse(JSON.stringify(K.coachGame(mids[0]))).advice, []);
   // For få kampe i rollen: "spil N kampe mere".
   K.history.games.splice(0, K.history.games.length, ...mids.slice(0, 4));
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(K.coachFor('MID', 7))), { role: 'MID', scope: 'dine MID-kampe', games: 4, need: 6, advice: [] });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(K.coachFor('MID', 7))), { role: 'MID', scope: 'your MID games', games: 4, need: 6, advice: [] });
 }
 
 // 10) game.cfg (replay-spring): kun linjen EnableReplayApi under [General] ændres - alt andet bevares.
