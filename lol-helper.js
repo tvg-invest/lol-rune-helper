@@ -5184,7 +5184,7 @@ function poolPick(championId, position) {
 
 // ---------- Opdateringer ----------
 
-const VERSION = '1.43.0';
+const VERSION = '1.44.0';
 const UPDATE_URL = process.env.LOL_HELPER_UPDATE_URL || 'https://api.github.com/repos/tvg-invest/lol-rune-helper/releases/latest';
 const UPDATE_ASSET = { win32: 'LoL-Rune-Helper.exe', darwin: 'LoL-Rune-Helper-mac' }[process.platform];
 
@@ -5998,7 +5998,12 @@ function announce(L) {
   // Blev beskeden ikke sagt (samme slags for nylig), prøves den igen næste gang.
   // Med live-coachen som en direkte besked (du har allerede guldet - tiden i basen er det eneste der koster).
   const affordText = (id) => (app.cfg.liveCoach && !L.me.isDead ? `Recall and buy ${itemName(id)}` : `Can afford ${itemName(id)}`);
-  if (newAfford.length && say('afford', affordText(newAfford[0]))) newAfford.forEach((id) => v.afford.add(id));
+  // Kun det, der er værd at recalle for: et færdigt item eller en komponent til mindst AFFORD_MIN_GOLD. Billige ting
+  // (wards, potions, Long Sword, støvler) siges ikke - de står stadig i vinduet.
+  const worth = (id) => isCompleted(dd.items[id]) || (dd.items[id]?.gold || 0) >= AFFORD_MIN_GOLD;
+  newAfford.filter((id) => !worth(id)).forEach((id) => v.afford.add(id));
+  const sayable = newAfford.filter(worth);
+  if (sayable.length && say('afford', affordText(sayable[0]))) sayable.forEach((id) => v.afford.add(id));
   announceObjectives(L, say);
   // Dit eget level 6 (egen tilstand - tilladt). Evelynn får også camouflage.
   let level6 = false;
@@ -6017,6 +6022,8 @@ function announce(L) {
   if (newCore.length && say('core', `${itemName(newCore[0])} done - ${done.length + 1} of ${coreList.length} in your core build`)) done.push(newCore[0]);
   app.voice = { afford: v.afford, skillNext, core: done, level: L.me.level, fed, winconState: winconState || v.winconState };
 }
+
+const AFFORD_MIN_GOLD = 1000;
 
 async function updateLive(data) {
   const activeName = data.activePlayer?.riotId || data.activePlayer?.summonerName || '';
