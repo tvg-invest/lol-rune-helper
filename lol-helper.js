@@ -5182,7 +5182,7 @@ function poolPick(championId, position) {
 
 // ---------- Opdateringer ----------
 
-const VERSION = '1.35.0';
+const VERSION = '1.36.0';
 const UPDATE_URL = process.env.LOL_HELPER_UPDATE_URL || 'https://api.github.com/repos/tvg-invest/lol-rune-helper/releases/latest';
 const UPDATE_ASSET = { win32: 'LoL-Rune-Helper.exe', darwin: 'LoL-Rune-Helper-mac' }[process.platform];
 
@@ -6490,6 +6490,7 @@ const AI_LIVE_SYSTEM = [
   'Svar med højst ét råd: det vigtigste spilleren skal gøre de næste 30-60 sekunder. Er der intet der ændrer hans næste handling, så sæt skip=true.',
   'Rådet læses højt midt i kampen: én sætning på dansk, højst 14 ord, du-form, en konkret handling (fx "Skub bølgen og gå hjem nu - drage om 90 sek."). Ingen forklaring i selve rådet.',
   'Gentag ikke et råd fra "senesteRaad", medmindre situationen er ændret.',
+  'Kort format: "Jax TOP lvl13 2/5/2 147cs 6683g: items" = champion, rolle, level, KDA, CS, guld brugt på items; "DØD 42s" = død i 42 sek. I kill-feedet er (j) jeres hold, (d) deres hold og DIG spilleren selv. "guld" er det han kan bruge nu - et item koster dets fulde pris (Lich Bane ca. 2.900 g), så råd kun til at købe det han har råd til.',
   'Dataene er spillets Live Client Data: levels, items, KDA, CS, hvem der er døde og hvor længe, kill-feedet (hvem dræbte hvem, med hjælpere), objectives og tårne. Der er INGEN positioner - deres junglers sted kendes kun fra "jungerSidstSet". Påstå aldrig at vide hvor nogen står.',
   'Tænk som en Challenger-spiller:',
   '- Bølger: skub bølgen ind under deres tårn før du går hjem eller roamer; frys tæt på dit tårn når du er foran og deres jungler er ukendt.',
@@ -6506,36 +6507,63 @@ const AI_LIVE_SYSTEM = [
   SC_PRINCIPLES,
 ].join('\n');
 
-const aiLiveTrigger = (e) => ['ChampionKill', 'DragonKill', 'BaronKill', 'HeraldKill', 'HordeKill', 'TurretKilled', 'InhibKilled', 'Ace'].includes(e.EventName);
+// Hændelser der skal have et nyt råd med det samme. Kills kun når de vedrører dig (du dræbte, døde eller hjalp), deres
+// jungler døde, eller det er en kamp (2+ kills inden for 15 sek.) - ellers kom der et kald hver 20. sek. midt i kampen.
+function aiLiveTrigger(e, L) {
+  if (['DragonKill', 'BaronKill', 'HeraldKill', 'HordeKill', 'AtakhanKill', 'TurretKilled', 'InhibKilled', 'Ace'].includes(e.EventName)) return true;
+  if (e.EventName !== 'ChampionKill' || !L?.me) return false;
+  if (isPlayer(L.me, e.KillerName) || isPlayer(L.me, e.VictimName) || (e.Assisters || []).some((a) => isPlayer(L.me, a))) return true;
+  const J = enemyJunglerSeen(L);
+  if (J && isPlayer(J.jg, e.VictimName)) return true;
+  return (L.events || []).filter((x) => x.EventName === 'ChampionKill' && Math.abs(x.EventTime - e.EventTime) <= 15).length >= 2;
+}
 const AI_LIVE_IDLE_MAX = 180000; // er intet sket, spørges der alligevel efter 3 min.
 const AI_OBJ_TOPICS = [/drage|dragon/i, /baron/i, /grubs/i, /herald/i, /atakhan/i, /elder/i];
-const AI_LIVE_MIN_GAP = 20000; // højst ét kald pr. 20 sek. (også ved mange hændelser)
+const AI_LIVE_MIN_GAP = 30000; // højst ét kald pr. 30 sek. (også ved mange hændelser)
 
-// Kampens tilstand til Claude - kun champions og tal.
+// Kampens tilstand til Claude - kun champions og tal. Kompakt tekst i stedet for lange JSON-objekter: input er det
+// meste af prisen pr. råd, og "jeres"/"deres" i stedet for ORDER/CHAOS og tårn-koder gør det nemmere at læse rigtigt.
+const AI_LANE = { L: 'top', C: 'mid', R: 'bot' };
+const AI_TIER = { '03': 'ydre', '02': 'indre', '01': 'base', '04': 'nexus' };
+function aiBuilding(code, myTeam) {
+  const m = /^(Turret|Barracks)_T([12])_([LCR])(?:_(\d\d))?/.exec(code || '');
+  if (!m) return code || '?';
+  const owner = (m[2] === '1' ? 'ORDER' : 'CHAOS') === myTeam ? 'jeres' : 'deres';
+  return m[1] === 'Barracks' ? `${owner} ${AI_LANE[m[3]]}-inhibitor` : `${owner} ${AI_TIER[m[4]] || ''} ${AI_LANE[m[3]]}-tårn`.replace('  ', ' ');
+}
 function aiLiveState(L) {
   const champ = (p) => p.champ?.name || '?';
   const items = (p) => p.itemIds.filter((id) => isCompleted(dd.items[id]) || isBoots(dd.items[id])).map(itemName);
-  const player = (p) => ({ champion: champ(p), rolle: p.position || null, level: p.level, kda: `${p.kills}/${p.deaths}/${p.assists}`, cs: p.cs,
-    itemGuld: p.itemGold, items: items(p), doed: p.isDead ? Math.round(p.respawn) : 0 });
+  const player = (p) => `${champ(p)}${p.position ? ' ' + p.position : ''} lvl${p.level} ${p.kills}/${p.deaths}/${p.assists} ${p.cs}cs ${p.itemGold}g`
+    + (items(p).length ? `: ${items(p).join(', ')}` : '') + (p.isDead ? ` - DØD ${Math.round(p.respawn)}s` : '');
   const all = [...L.allies, ...L.enemies];
-  const nameOf = (n) => { const p = all.find((x) => isPlayer(x, n)); return p ? `${champ(p)} (${L.allies.includes(p) ? (p === L.me ? 'dig' : 'jeres') : 'deres'})` : n && /turret/i.test(n) ? 'tårn' : n && /minion/i.test(n) ? 'minions' : 'andet'; };
-  const recent = (L.events || []).filter((e) => L.gameTime - e.EventTime <= 120 && e.EventName !== 'MinionsSpawning').map((e) => ({
-    tid: mmss(e.EventTime), type: e.EventName,
-    ...(e.EventName === 'ChampionKill' ? { draebte: nameOf(e.KillerName), offer: nameOf(e.VictimName), hjaelpere: (e.Assisters || []).map(nameOf) } : {}),
-    ...(e.KillerName && e.EventName !== 'ChampionKill' ? { af: nameOf(e.KillerName) } : {}),
-    ...(e.DragonType ? { drage: e.DragonType } : {}),
-    ...(e.TurretKilled ? { taarn: e.TurretKilled } : {}), ...(e.InhibKilled ? { inhibitor: e.InhibKilled } : {}),
-  }));
+  const nameOf = (n) => { const p = all.find((x) => isPlayer(x, n)); return p ? (p === L.me ? 'DIG' : `${champ(p)}(${L.allies.includes(p) ? 'j' : 'd'})`) : n && /turret/i.test(n) ? 'tårn' : n && /minion/i.test(n) ? 'minions' : 'andet'; };
+  const MON = { DragonKill: 'drage', BaronKill: 'Baron', HeraldKill: 'Herald', HordeKill: 'voidgrubs', AtakhanKill: 'Atakhan' };
+  const recent = (L.events || []).filter((e) => L.gameTime - e.EventTime <= 120).map((e) => {
+    const t = mmss(e.EventTime);
+    const help = (e.Assisters || []).length ? ` (+${e.Assisters.map(nameOf).join(',')})` : '';
+    if (e.EventName === 'ChampionKill') return `${t} ${nameOf(e.KillerName)} dræbte ${nameOf(e.VictimName)}${help}`;
+    if (MON[e.EventName]) return `${t} ${nameOf(e.KillerName)} tog ${MON[e.EventName]}${e.DragonType ? ' (' + e.DragonType + ')' : ''}`;
+    if (e.EventName === 'TurretKilled') return `${t} ${aiBuilding(e.TurretKilled, L.me.team)} faldt`;
+    if (e.EventName === 'InhibKilled') return `${t} ${aiBuilding(e.InhibKilled, L.me.team)} faldt`;
+    if (e.EventName === 'Ace') return `${t} ACE (${e.AcingTeam === L.me.team ? 'jeres' : 'deres'})`;
+    return null;
+  }).filter(Boolean);
+  const sc = (team) => { const x = L.score?.[team]; return x ? `${x.dragons} drager, ${x.barons} baron, ${x.heralds} herald, ${x.turrets} tårne` : null; };
+  const enemyTeam = L.me.team === 'ORDER' ? 'CHAOS' : 'ORDER';
   const J = enemyJunglerSeen(L);
   const c = app.coach;
+  const me = { dig: player(L.me), guld: L.gold };
+  if (L.hp != null) me.liv = Math.round(L.hp * 100) + '%';
+  if (L.mana != null) me.mana = Math.round(L.mana * 100) + '%';
   return {
     kamptid: mmss(L.gameTime),
-    dig: { ...player(L.me), guld: L.gold, liv: L.hp == null ? null : Math.round(L.hp * 100) / 100, mana: L.mana == null ? null : Math.round(L.mana * 100) / 100 },
+    ...me,
     jeresHold: L.allies.filter((p) => p !== L.me).map(player),
     deresHold: L.enemies.map(player),
     laneModstander: L.matchup?.player ? champ(L.matchup.player) : null,
-    score: L.score,
-    objectives: (L.objectives || []).map((o) => ({ navn: o.name, oppe: o.up, om: o.up ? 0 : o.in })),
+    score: { jeres: sc(L.me.team), deres: sc(enemyTeam) },
+    objectives: (L.objectives || []).map((o) => (o.up ? `${o.name} oppe` : `${o.name} om ${Math.round(o.in)}s`)),
     jungerSidstSet: J ? { champion: champ(J.jg), doed: J.jg.isDead ? Math.round(J.jg.respawn) : 0, lane: J.seen?.lane || null, sekSiden: J.ago == null ? null : Math.round(J.ago) } : null,
     seneste2Min: recent,
     programmetsRaad: (c?.calls || []).filter((x) => x.key !== 'ai').slice(0, 3).map((x) => x.text),
@@ -6589,7 +6617,7 @@ function runAiLive(L, c) {
   }
   const now = Date.now();
   const events = L.events || [];
-  const newEvent = events.some((e) => e.EventID > c.aiSeen && aiLiveTrigger(e));
+  const newEvent = events.some((e) => e.EventID > c.aiSeen && aiLiveTrigger(e, L));
   const every = Math.max(30, Number(app.cfg.aiLiveEverySec) || 60) * 1000;
   if (now - c.aiAt < AI_LIVE_MIN_GAP || (!newEvent && now - c.aiAt < every)) return;
   const fp = aiLiveFingerprint(L);
