@@ -29,8 +29,10 @@ const S0 = { ORDER: { dragons: 0 }, CHAOS: { dragons: 0 } };
 let o = timers([], 60, S0);
 assert.deepStrictEqual(o.map((x) => [x.key, x.at]), [['dragon', 300], ['grubs', 480], ['herald', 900], ['baron', 1200]]);
 assert.strictEqual(o[0].in, 240);
-// Drage dræbt 6:10 -> ny 11:10; voidgrubs forsvinder fra listen efter 8:00 (om de er taget, står ikke i live-API'et)
-o = timers([{ EventName: 'DragonKill', EventTime: 370 }], 500, S0);
+// Voidgrubs står på listen i 90 sek. efter 8:00 (om de er taget, meldes ikke sikkert i live-API'et)
+assert(timers([], 500, S0).find((x) => x.key === 'grubs').up);
+// Drage dræbt 6:10 -> ny 11:10; voidgrubs væk efter 9:30
+o = timers([{ EventName: 'DragonKill', EventTime: 370 }], 580, S0);
 assert.deepStrictEqual(o.map((x) => [x.key, x.at]), [['dragon', 670], ['herald', 900], ['baron', 1200]]);
 // Herald oppe 15:00-19:45 hvis ikke dræbt; dræbt -> væk
 o = timers([], 1000, S0);
@@ -52,7 +54,7 @@ assert(v.list[0].soon);
 assert(v.lines.some((l) => /Dragon in 1:10: buy now/.test(l)), v.lines.join(' | '));
 assert(!v.lines.some((l) => /ahead/.test(l)), 'før 6 min: ingen føringsråd');
 // Foran ved 8:00 (drage dræbt 6:10 -> ny 11:10, mere end 2 min væk): pres tårnet
-ctx.__L = { gameTime: 480, me: me(), matchup: { player: opp() }, objectives: timers([{ EventName: 'DragonKill', EventTime: 370 }], 480, S0) };
+ctx.__L = { gameTime: 575, me: me(), matchup: { player: opp() }, objectives: timers([{ EventName: 'DragonKill', EventTime: 450 }], 575, S0) };
 v = plain(run('objectiveView(__L)'));
 assert(v.lines.some((l) => /^You're ahead of Zed \(.*\)\. Pressure the turret/.test(l)), v.lines.join(' | '));
 // Foran og dragen om 1:30: gå til dragen
@@ -60,7 +62,7 @@ ctx.__L = { gameTime: 580, me: me(), matchup: { player: opp() }, objectives: tim
 v = plain(run('objectiveView(__L)'));
 assert(v.lines.some((l) => /Dragon in 1:30: push your wave and go to Dragon/.test(l)), v.lines.join(' | '));
 // Jungle foran
-ctx.__L = { gameTime: 480, me: me({ position: 'JUNGLE' }), matchup: { player: opp({ position: 'JUNGLE' }) }, objectives: timers([{ EventName: 'DragonKill', EventTime: 370 }], 480, S0) };
+ctx.__L = { gameTime: 575, me: me({ position: 'JUNGLE' }), matchup: { player: opp({ position: 'JUNGLE' }) }, objectives: timers([{ EventName: 'DragonKill', EventTime: 450 }], 575, S0) };
 assert(plain(run('objectiveView(__L)')).lines.some((l) => /Take enemy camps/.test(l)));
 // Bagud: ingen føringsråd
 ctx.__L = { gameTime: 480, me: me({ itemGold: 1500, kills: 0, deaths: 3, level: 6 }), matchup: { player: opp({ itemGold: 4000, kills: 3, deaths: 0, level: 8 }) }, objectives: timers([], 480, S0) };

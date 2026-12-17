@@ -49,11 +49,11 @@ run(`app.cfg = { ...DEFAULT_CONFIG }; dd.items = {};
   // Ace: alle 5 døde.
   c = calls(L({ gameTime: 1300, opp: dead, enemies: { 2: dead, 3: dead, 4: dead, 5: dead } }));
   assert(/^Ace - take Baron/.test(c[0].text), c[0].text);
-  // To fjender døde, intet objective oppe (9:00, drage 5:00 taget 6:00 -> ny 11:00): pres et tårn.
-  c = calls(L({ gameTime: 540, events: [{ EventName: 'DragonKill', EventTime: 360 }], enemies: { 2: dead, 3: dead } }));
+  // To fjender døde, intet objective oppe (10:00, drage 5:00 taget 6:00 -> ny 11:00; grubs væk efter 9:30): pres et tårn.
+  c = calls(L({ gameTime: 600, events: [{ EventName: 'DragonKill', EventTime: 360 }], enemies: { 2: dead, 3: dead } }));
   assert(c.some((x) => x.text === '2 enemies are dead - push a tower now'), JSON.stringify(c));
   // Kun 5 sek. til respawn tæller ikke som død.
-  c = calls(L({ gameTime: 540, events: [{ EventName: 'DragonKill', EventTime: 360 }], enemies: { 2: { isDead: true, respawn: 5 }, 3: dead } }));
+  c = calls(L({ gameTime: 600, events: [{ EventName: 'DragonKill', EventTime: 360 }], enemies: { 2: { isDead: true, respawn: 5 }, 3: dead } }));
   assert(!c.some((x) => x.key === 'numbers'), JSON.stringify(c));
   // Jeres hold mangler 2: træk dig tilbage.
   c = calls(L({ gameTime: 1300, allies: { 2: dead, 3: dead } }));
@@ -358,10 +358,10 @@ run(`app.cfg = { ...DEFAULT_CONFIG }; dd.items = {};
   run('runLiveCoach')(live1);
   await new Promise((r) => setTimeout(r, 20));
   assert(sent, 'spørger efter 3 min uden ændringer');
-  // Mere guld: nyt kald efter et minut.
+  // Mere guld: nyt kald efter 90 sek..
   sent = null;
   const live2 = { ...live1, gold: (live1.gold || 0) + 800 };
-  run('app.coach.aiAt = Date.now() - 61000;');
+  run('app.coach.aiAt = Date.now() - 91000;');
   run('runLiveCoach')(live2);
   await new Promise((r) => setTimeout(r, 20));
   assert(sent, 'nyt kald når der er sket noget');

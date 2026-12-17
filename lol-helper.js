@@ -55,7 +55,7 @@ const DEFAULT_CONFIG = {
   // ét råd som en Challenger-spiller. Koster penge pr. råd - stopper ved aiLiveMaxUsd (USD) pr. kamp.
   aiLiveCoach: false,
   aiLiveMaxUsd: 1,
-  aiLiveEverySec: 60,
+  aiLiveEverySec: 90,
   // Model til AI live-coachen: claude-opus-5-5 (bedst), claude-sonnet-5-5 (halv pris) eller claude-haiku-5-5 (billigst).
   aiLiveModel: 'claude-opus-5-5',
   // AI-coach (Claude) i kampgennemgangen: analyserer kampens data, når du klikker. Kræver en Anthropic API-nøgle
@@ -2067,7 +2067,9 @@ function objectiveTimers(events, gameTime, score) {
     const ld = last('DragonKill');
     out.push({ key: 'dragon', name: 'Dragon', side: 'bot', at: ld ? ld.EventTime + OBJ_TIMES.DRAGON_RESPAWN : OBJ_TIMES.DRAGON_FIRST, gone: Infinity });
   }
-  if (gameTime < OBJ_TIMES.GRUBS) out.push({ key: 'grubs', name: 'Void Grubs', side: 'top', at: OBJ_TIMES.GRUBS, gone: OBJ_TIMES.GRUBS });
+  // Void Grubs: live-API'et melder ikke sikkert, når de bliver taget - så de står kun på listen i 90 sek. efter de
+  // spawner (vinduet hvor man kæmper om dem), eller til 3 HordeKill er set. Før forsvandt de i det sekund de spawnede.
+  if (ev.filter((e) => e.EventName === 'HordeKill').length < 3) out.push({ key: 'grubs', name: 'Void Grubs', side: 'top', at: OBJ_TIMES.GRUBS, gone: OBJ_TIMES.GRUBS + 90 });
   if (!last('HeraldKill')) out.push({ key: 'herald', name: 'Rift Herald', side: 'top', at: OBJ_TIMES.HERALD, gone: OBJ_TIMES.HERALD_GONE });
   const lb = last('BaronKill');
   out.push({ key: 'baron', name: 'Baron', side: 'top', at: lb ? lb.EventTime + OBJ_TIMES.BARON_RESPAWN : OBJ_TIMES.BARON_FIRST, gone: Infinity });
@@ -5182,7 +5184,7 @@ function poolPick(championId, position) {
 
 // ---------- Opdateringer ----------
 
-const VERSION = '1.42.0';
+const VERSION = '1.43.0';
 const UPDATE_URL = process.env.LOL_HELPER_UPDATE_URL || 'https://api.github.com/repos/tvg-invest/lol-rune-helper/releases/latest';
 const UPDATE_ASSET = { win32: 'LoL-Rune-Helper.exe', darwin: 'LoL-Rune-Helper-mac' }[process.platform];
 
@@ -6521,8 +6523,8 @@ const AI_LIVE_SCHEMA = {
   required: ['skip', 'say', 'why', 'urgent'],
   properties: {
     skip: { type: 'boolean', description: 'true if no tip changes what the player should do in the next 30-60 sec.' },
-    say: { type: 'string', description: 'The tip read aloud: one sentence in English, at most 14 words, one concrete action.' },
-    why: { type: 'string', description: 'Short reason based on the numbers, at most 10 words (shown in the window).' },
+    say: { type: 'string', description: 'The tip read aloud: English, at most 10 words, starts with a verb, exactly one action.' },
+    why: { type: 'string', description: 'Short reason based on the numbers, at most 10 words (shown in the window). Never mention the player\'s own deaths or KDA.' },
     urgent: { type: 'boolean', description: 'true if it must be done within 10 sec.' },
   },
 };
@@ -6545,8 +6547,9 @@ const SC_PRINCIPLES = [
 const AI_LIVE_SYSTEM = [
   'You are a Challenger League of Legends player coaching a player live by voice while he plays. You get the current game state as JSON.',
   'Answer with at most one tip: the most important thing the player should do in the next 30-60 seconds. If nothing changes his next action, set skip=true.',
-  'The tip is read aloud mid-game: one sentence in English, at most 14 words, addressed to "you", one concrete action (e.g. "Push the wave and recall now - Dragon in 90 sec."). No explanation in the tip itself.',
-  'Always answer in English. Do not repeat a tip from "recentTips" unless the situation has changed.',
+  'The tip is read aloud mid-game: English, at most 10 words, starts with a verb, exactly ONE action (e.g. "Recall now - Dragon spawns in 90 seconds."). No explanation in the tip itself.',
+  'Always answer in English. Silence is often the best coaching: set skip=true when the tip would mean the same as one in "recentTips", when it would only be "farm safely" / "play safe" again, or when nothing has changed.',
+  'Never mention the player\'s own deaths or KDA (it tilts him). Save mistakes for the post-game review.',
   'Short format: "Jax lvl13 2/5/2 147cs 6683g: items" = champion, level, KDA, CS, gold spent on items (roles are under "teams" in the fixed part); "DEAD 42s" = dead for 42 sec. In the kill feed (a) is your team, (e) the enemy team and YOU the player himself. "gold" is what he can spend now - an item costs its full price (Lich Bane approx. 2,900 g), so only tell him to buy what he can afford.',
   'The data is the game\'s Live Client Data: levels, items, KDA, CS, who is dead and for how long, the kill feed (who killed whom, with assists), objectives and turrets. There are NO positions - the enemy jungler\'s location is only known from "enemyJunglerLastSeen". Never claim to know where anyone is.',
   'Think like a Challenger player:',
@@ -6561,6 +6564,15 @@ const AI_LIVE_SYSTEM = [
   'If the player is dead, give a tip for when he is alive again (e.g. what to buy or where to go).',
   'If there is "playerWeaknesses" (measured in his own previous games), prefer the tip that fixes exactly those when the situation fits - that is where he loses the most games. Follow "junglePlan" for the first 10 minutes.',
   'You cannot see which jungle camps are up. If the player is the jungler, only send him straight to an objective when it is up or spawns within approx. 45 sec. - otherwise: clear camps on the way there.',
+  'Hard rules (from Challenger reviews of your earlier tips):',
+  '- Respawn windows: an enemy death is only an opening if "deadEnemies" shows enough seconds left: invade/gank 20+ sec., Dragon/Void Grubs/Herald 30+ sec., Baron 40+ sec. Never call someone dead who is not in "deadEnemies".',
+  '- You do not know where the player is. Never give a "now" order that needs crossing the map (e.g. bot side to top side) unless the window is 45+ sec.; say "head toward" instead of "go now".',
+  '- Objective calls: only say "take X" when X is up or spawns within 45 sec. AND (2+ enemies dead, or their jungler dead, or "lanes" shows your bot+mid not losing). If "lanes" shows bot or mid losing, or teamGold is behind: give it and name the trade (camps, a turret, Void Grubs on the other side).',
+  '- Keep the plan: do not reverse an objective call from "recentTips" (take/give) unless a new event in "recentEvents" changed the situation.',
+  '- Fights: if 2+ kills happened in the last 10 sec. and the player is alive, only say "back off" or a cleanup action - or skip.',
+  '- Jungler basics: recall when gold is 1,100+ and nothing spawns within 60 sec.; boots by ~10 min if he has none ("noBoots"); after a death, the tip is what to buy and where to go.',
+  '- Never pull a laner off a wave for an objective that is more than 45 sec. away. Never claim a CS gap under 20.',
+  '- "threats" are fed enemies: never send the player alone into the side of the map they were last involved in.',
   'If "appTips" says something different about the same objective than you, say clearly what applies (the app\'s fixed tips about the same objective are hidden).',
   SC_PRINCIPLES,
 ].join('\n');
@@ -6611,6 +6623,16 @@ function aiLiveState(L) {
   const J = enemyJunglerSeen(L);
   const c = app.coach;
   const me = { you: player(L.me), gold: L.gold ?? 'unknown (replay - only level, KDA, CS and items are known)' };
+  if (L.gameTime >= 480 && !L.me.itemIds.some((id) => isBoots(dd.items[id]))) me.noBoots = true;
+  // Lane for lane (rollerne fra klienten): item-guld + level mod modstanderen.
+  const lanes = {};
+  for (const pos of ['TOP', 'MIDDLE', 'BOTTOM']) {
+    const a = L.allies.find((p) => p.position === pos), e = L.enemies.find((p) => p.position === pos);
+    if (!a || !e) continue;
+    const d = (a.itemGold - e.itemGold) + (a.level - e.level) * 300;
+    lanes[pos.toLowerCase()] = d >= 700 ? 'winning' : d <= -700 ? 'losing' : 'even';
+  }
+  const goldDiff = L.allies.reduce((x, p) => x + p.itemGold, 0) - L.enemies.reduce((x, p) => x + p.itemGold, 0);
   if (L.hp != null) me.hp = Math.round(L.hp * 100) + '%';
   if (L.mana != null) me.mana = Math.round(L.mana * 100) + '%';
   return {
@@ -6619,7 +6641,12 @@ function aiLiveState(L) {
     yourTeam: L.allies.filter((p) => p !== L.me).map((p) => player(p, false)),
     enemyTeam: L.enemies.map((p) => player(p)),
     score: { yours: sc(L.me.team), enemy: sc(enemyTeam) },
-    objectives: (L.objectives || []).map((o) => (o.up ? `${o.name} up` : `${o.name} in ${Math.round(o.in)}s`)),
+    // I replays sender League ingen hændelser for drager, grubs, Herald og Baron (målt 17/12-2026) - så "oppe" kan være forkert.
+    objectives: (L.objectives || []).map((o) => (o.up ? (L.replay || o.key === 'grubs' ? `${o.name} spawned (kills not reported - may already be taken)` : `${o.name} up`) : `${o.name} in ${Math.round(o.in)}s`)),
+    deadEnemies: L.enemies.filter((p) => p.isDead).map((p) => `${champ(p)} ${Math.round(p.respawn)}s left`),
+    lanes,
+    teamGold: goldDiff >= 1500 ? `ahead ${goldDiff}` : goldDiff <= -1500 ? `behind ${-goldDiff}` : 'even',
+    threats: L.enemies.filter((p) => p.kills - p.deaths >= 4).map((p) => `${champ(p)} ${p.kills}/${p.deaths}`),
     enemyJunglerLastSeen: J ? { champion: champ(J.jg), deadSec: J.jg.isDead ? Math.round(J.jg.respawn) : 0, lane: J.seen?.lane || null, secAgo: J.ago == null ? null : Math.round(J.ago) } : null,
     recentEvents: recent,
     appTips: (c?.calls || []).filter((x) => x.key !== 'ai').slice(0, 2).map((x) => x.text),
@@ -6677,7 +6704,7 @@ function runAiLive(L, c) {
   const now = L.replay ? L.gameTime * 1000 : Date.now();
   const events = L.events || [];
   const newEvent = events.some((e) => e.EventID > c.aiSeen && aiLiveTrigger(e, L));
-  const every = Math.max(30, Number(app.cfg.aiLiveEverySec) || 60) * 1000;
+  const every = Math.max(30, Number(app.cfg.aiLiveEverySec) || 90) * 1000;
   if (now - c.aiAt < AI_LIVE_MIN_GAP || (!newEvent && now - c.aiAt < every)) return;
   const fp = aiLiveFingerprint(L);
   if (!newEvent && fp === c.aiFp && now - c.aiAt < AI_LIVE_IDLE_MAX) return;
@@ -6730,12 +6757,11 @@ function runAiLive(L, c) {
       if (lag > 25) return;
       c.ai = { say, why: String(out.why || '').replace(/[–—]/g, '-').trim().slice(0, 300), urgent: Boolean(out.urgent), t: asked };
       (c.aiHistory || (c.aiHistory = [])).push(say);
-      if (L.replay) {
-        (c.aiTips || (c.aiTips = [])).push({ t: asked, say, why: c.ai.why, usage: u, state });
-        // Gem hele testen i en fil ved siden af history.json (loggen i vinduet har kun de seneste 60 linjer).
-        try { if (app.replayTest?.file) fs.writeFileSync(app.replayTest.file, JSON.stringify({ calls: c.aiCalls, usd: c.aiUsd, tok: c.aiTok, tips: c.aiTips }, null, 1)); } catch {}
-        log(`AI ${mmss(asked)}: ${say}${c.ai.why ? ` (${c.ai.why})` : ''}`);
-      }
+      (c.aiTips || (c.aiTips = [])).push({ t: asked, say, why: c.ai.why, usage: u, state });
+      // Gem alle råd med kampdata i en fil ved siden af history.json (loggen i vinduet har kun de seneste 60 linjer).
+      if (!c.aiFile) c.aiFile = app.replayTest?.started && L.replay ? app.replayTest.file : path.join(path.dirname(HISTORY_FILE), `ai-live-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`);
+      try { fs.writeFileSync(c.aiFile, JSON.stringify({ replay: Boolean(L.replay), calls: c.aiCalls, usd: c.aiUsd, tok: c.aiTok, tips: c.aiTips }, null, 1)); } catch {}
+      if (L.replay) log(`AI ${mmss(asked)}: ${say}${c.ai.why ? ` (${c.ai.why})` : ''}`);
       c.calls = liveCoachCalls(app.live || L);
       broadcast();
     } catch (e) {
