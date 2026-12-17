@@ -1693,6 +1693,14 @@ server.listen(0, '127.0.0.1', async () => {
     // Vinder-estimatet: de andre spillere slås op (deres sæson på championen), når draft-estimatet er klar
     await waitFor(() => ['Topper', 'Jungle', 'Bot', 'Tank'].every((n) => scoutCalls.some((c) => c.game_name === n)), 30000, 'vinder-estimat: alle andre spillere slået op');
     const est = (await gui('GET', '/state')).body.estimate;
+    // Spillerne (OP.GG): alle andre i kampen med rank og erfaring på championen - dig selv ikke.
+    let pl;
+    for (let i = 0; i < 40 && !((pl = (await gui('GET', '/state')).body.live?.players)?.enemy?.every((p) => p.status !== 'loading')); i++) await wait(500);
+    const zp = pl.enemy.find((p) => p.champion.name === 'Zed');
+    assert(zp && zp.rank === 'Gold 2' && zp.champGames === 340 && zp.riot === 'Fedzed#EUW' && /op\.gg\/lol\/summoners\/eune\/Fedzed-EUW$/.test(zp.opgg), JSON.stringify(pl));
+    assert.strictEqual(pl.enemy.find((p) => p.champion.name === 'Graves').champGames, 0, 'ingen kampe på Graves (listen dækker alle ranked-kampe)');
+    assert(![...pl.ally, ...pl.enemy].some((p) => p.me), 'du selv står ikke i listen');
+    console.log('Spillere:', [...pl.ally, ...pl.enemy].map((p) => `${p.champion.name} ${p.rank || p.status}`).join(', '));
     assert(est && typeof est.draft === 'number' && est.draft > 0 && est.draft < 1, `estimat: ${JSON.stringify(est)}`);
     console.log('Vinder-estimat:', Math.round(est.draft * 100) + '%', est.live != null ? `(live ${Math.round(est.live * 100)}%)` : '');
     await waitFor(() => said().includes('Zed: 340 kampe, 61 procent win rate'), 10000, 'spejder-stemme');

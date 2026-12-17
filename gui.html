@@ -257,6 +257,9 @@
   .ov-row .c { font-size: 12px; font-weight: 700; white-space: nowrap; }
   .ov-row .c.ok { color: var(--green); }
   .ov-foot { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .crow.me { background: rgba(227,188,98,.08); border-radius: 8px; }
+  .plink { color: inherit; text-decoration: none; } .plink:hover { text-decoration: underline; }
+  .crow .r .good { color: var(--green); } .crow .r .bad { color: var(--red); }
   /* Overlayet ligner League's egen HUD: næsten sort navy, tynde guldkanter, lys pergament-tekst, teal = "råd nu". */
   body.ov { --bg: #010a13; --panel: #091428; --panel2: #0a1428; --line: #463714; --line2: #785a28; --text: #f0e6d2; --muted: #a09b8c;
     --gold: #c8aa6e; --gold2: #f0e6d2; --green: #0ac8b9; background: linear-gradient(#0a1428, #010a13); color: var(--text); margin: 0; overflow: hidden auto; }
@@ -759,6 +762,28 @@ function enemyJungleCard(ej) {
 }
 
 // Spejder: lane-modstanderen og fjendens jungler på OP.GG (denne sæson).
+// Alle spillere i kampen (OP.GG): rank, sæsonens win rate og erfaring på championen.
+function playersCard(P) {
+  if (!P || (!P.ally.length && !P.enemy.length)) return null;
+  const row = (p) => {
+    const champ = p.champGames == null ? null : p.champGames === 0 ? el('span', { class: 'bad' }, `Første ranked-kamp på ${p.champion.name} i sæsonen`)
+      : el('span', { class: wrClass(p.champWr) }, `${pct(p.champWr)} i ${num(p.champGames)} kampe på ${p.champion.name}`);
+    const solo = p.soloGames ? el('span', { class: wrClass(p.soloWr) }, `${pct(p.soloWr)} i ${num(p.soloGames)} solo/duo`) : null;
+    return el('div', { class: 'crow' + (p.me ? ' me' : '') }, img(p.champion.icon, p.champion.name),
+      el('div', { class: 't' },
+        el('div', { class: 'n' }, p.opgg ? el('a', { href: p.opgg, target: '_blank', rel: 'noopener', class: 'plink' }, p.riot.split('#')[0]) : p.riot.split('#')[0],
+          p.me ? el('span', { class: 'muted' }, ' (dig)') : null),
+        el('div', { class: 'r' }, p.status === 'loading' ? 'Henter fra OP.GG...' : p.status === 'none' ? 'Ikke fundet på OP.GG'
+          : [champ, solo].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x])), p.old ? el('span', { class: 'muted' }, ` · OP.GG opdateret ${p.old}`) : null)),
+      el('div', { class: 'wr', style: 'font-size:14px' }, p.rank ? p.rank + (p.lp != null && !/LP/.test(p.rank) ? ` · ${p.lp} LP` : '') : p.status === 'ok' ? 'Unranked' : ''));
+  };
+  return el('div', { class: 'card' }, el('h2', {}, 'Spillerne (OP.GG)'),
+    el('div', { class: 'teams' },
+      el('div', {}, el('div', { class: 'plan-sub blue', style: 'margin-top:0' }, 'Dit hold'), el('div', { class: 'clist' }, P.ally.map(row))),
+      el('div', {}, el('div', { class: 'plan-sub red', style: 'margin-top:0' }, 'Modstandere'), el('div', { class: 'clist' }, P.enemy.map(row)))),
+    source('Rank, solo/duo-win rate og kampe på championen i denne sæson fra OP.GG. Hentes når kampen starter (navnene står på scoreboardet) - aldrig i champion select. Få kampe = usikker win rate.'));
+}
+
 function scoutCard(list) {
   if (!list || !list.length) return null;
   return el('div', { class: 'card' }, el('h2', {}, 'Spejder (OP.GG)'),
@@ -1816,6 +1841,7 @@ function renderLive(s) {
         enemyLiveCard(L), estimateCard(s.estimate), scoutCard(L.scout), phoneCard(s))),
     el('div', { class: 'card' }, el('h2', {}, 'Scoreboard'),
       el('div', { class: 'teams' }, teamBlock(L.allies, 'Dit hold', 'ally', diff), teamBlock(L.enemies, 'Modstandere', 'enemy', -diff))),
+    playersCard(L.players),
     logCard(s));
 }
 

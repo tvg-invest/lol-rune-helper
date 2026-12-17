@@ -943,6 +943,65 @@ function ensureScout(L) {
   }
 }
 
+// Alle 10 spillere i kampen (OP.GG, samme opslag og cache som spejderen og vinder-estimatet): rank, sæsonens
+// ranked-win rate og kampe/win rate på championen. Kun i selve kampen, hvor navnene står på scoreboardet -
+// aldrig i champion select (der er modstandernes navne skjult).
+const LIVE_ORDER = ['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'];
+function ensurePlayers(L) {
+  const g = app.game;
+  if (!app.cfg.scouting || !g || !L) return;
+  if (!g.players) g.players = new Map();
+  for (const p of [...L.allies, ...L.enemies]) {
+    // Dig selv slås ikke op her (din egen profil har sit eget kort).
+    if (p === L.me || p.isBot || !p.champ || !p.riot?.gameName || !p.riot?.tagLine || g.players.has(p.key)) continue;
+    const entry = { key: p.key, side: p.team === L.me.team ? 'ally' : 'enemy', me: p === L.me, champKey: String(p.champ.key), position: p.position || null,
+      riot: `${p.riot.gameName}#${p.riot.tagLine}`, status: 'loading', data: null };
+    g.players.set(p.key, entry);
+    (async () => {
+      const region = await summonerRegion();
+      if (!region) { entry.status = 'none'; return; }
+      entry.region = region;
+      const sc = await fetchSummonerScout(region, p.riot.gameName, p.riot.tagLine);
+      const solo = (sc.tiers || []).find((t) => t.type === 'SOLORANKED');
+      const r = sc.ranked;
+      const c = r?.champs.find((x) => x.id === entry.champKey);
+      const listed = r ? r.champs.reduce((t, x) => t + x.play, 0) : 0;
+      entry.data = {
+        rank: rankText(sc.tiers),
+        lp: solo?.tier ? solo.lp ?? null : null,
+        win: solo?.win ?? null, lose: solo?.lose ?? null,
+        champPlay: c?.play || 0, champWin: c?.win || 0,
+        // "0 kampe" er kun sikkert, når listen over mest spillede dækker alle spillerens ranked-kampe.
+        champKnown: Boolean(c) || (r && r.play > 0 && listed === r.play),
+        ranked: r?.play || 0,
+        updatedAt: sc.updatedAt || null,
+      };
+      entry.status = 'ok';
+      if (app.game === g) broadcast();
+    })().catch(() => { entry.status = 'none'; if (app.game === g) broadcast(); });
+  }
+}
+function playersView() {
+  const g = app.game;
+  if (!app.cfg.scouting || !g?.players) return null;
+  const view = (e) => {
+    const d = e.data;
+    const games = d && d.win != null && d.lose != null ? d.win + d.lose : null;
+    return {
+      side: e.side, me: e.me, champion: champView(e.champKey), riot: e.riot, position: e.position, status: e.status,
+      opgg: e.region ? opggProfileUrl(e.region, ...e.riot.split('#')) : null,
+      rank: d?.rank || null, lp: d?.lp ?? null,
+      soloWr: games ? d.win / games : null, soloGames: games,
+      champWr: d?.champPlay ? d.champWin / d.champPlay : null, champGames: d ? (d.champPlay || (d.champKnown ? 0 : null)) : null,
+      old: d?.updatedAt && Date.now() - Date.parse(d.updatedAt) > 48 * 3600 * 1000 ? new Date(d.updatedAt).toLocaleDateString('da-DK') : null,
+    };
+  };
+  const order = (a, b) => (LIVE_ORDER.indexOf(a.position) + 1 || 9) - (LIVE_ORDER.indexOf(b.position) + 1 || 9);
+  const all = [...g.players.values()];
+  if (!all.length) return null;
+  return { ally: all.filter((e) => e.side === 'ally').sort(order).map(view), enemy: all.filter((e) => e.side === 'enemy').sort(order).map(view) };
+}
+
 function scoutView() {
   const g = app.game;
   if (!app.cfg.scouting || !g?.scout) return [];
@@ -5121,7 +5180,7 @@ function poolPick(championId, position) {
 
 // ---------- Opdateringer ----------
 
-const VERSION = '1.32.0';
+const VERSION = '1.33.0';
 const UPDATE_URL = process.env.LOL_HELPER_UPDATE_URL || 'https://api.github.com/repos/tvg-invest/lol-rune-helper/releases/latest';
 const UPDATE_ASSET = { win32: 'LoL-Rune-Helper.exe', darwin: 'LoL-Rune-Helper-mac' }[process.platform];
 
@@ -5981,7 +6040,7 @@ async function updateLive(data) {
     trackOpponent(app.live, data.events?.Events);
     announce(app.live);
     // Nye funktioner fejler stille - de må aldrig stoppe live-løkken.
-    for (const fn of [ensureScout, updateEnemyJungleLive, winconsFromLive, ensurePlayerEstimate, runLiveCoach]) {
+    for (const fn of [ensureScout, ensurePlayers, updateEnemyJungleLive, winconsFromLive, ensurePlayerEstimate, runLiveCoach]) {
       try { fn(app.live); } catch {}
     }
     if (obsWanted()) {
@@ -6822,6 +6881,7 @@ function liveView() {
     },
     me: player(L.me),
     scout: safeView(scoutView) || [],
+    players: safeView(playersView),
     side: L.me.team === 'CHAOS' ? 'RED' : 'BLUE', // ORDER = blå side
     vision: visionView(L),
     objectives: safeView(() => objectiveView(L)),
