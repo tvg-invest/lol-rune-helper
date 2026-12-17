@@ -399,5 +399,11 @@ run(`app.cfg = { ...DEFAULT_CONFIG }; dd.items = {};
   assert(!vm1.includes('sk-ant-test'), 'API-nøglen må ikke stå i vinduets data');
   assert.strictEqual(JSON.parse(vm1).ai.key, true);
 
+  // Bygningsnavne: Riots eksempel-format og det rigtige format (målt i replay).
+  assert.deepStrictEqual(plain(run('parseBuilding')('Turret_TOrder_L0_P3_3795288474_0_1073742053')), { kind: 'turret', owner: 'ORDER', lane: 'bot', outer: true, tier: 'ydre' });
+  assert.deepStrictEqual(plain(run('parseBuilding')('Turret_TChaos_L2_P3_1_0_2')).lane, 'top');
+  assert.strictEqual(plain(run('parseBuilding')('Turret_T2_C_02_A')).tier, 'indre');
+  assert.strictEqual(run('aiBuilding')('Turret_TOrder_L1_P3_9_0_9', 'ORDER'), 'jeres ydre mid-tårn');
+  assert.strictEqual(run('aiBuilding')('Barracks_TChaos_L1_9', 'ORDER'), 'deres inhibitor');
   console.log('coach-rec-ai: alle tests bestået');
 })().catch((e) => { console.error('FEJL:', e); process.exit(1); });

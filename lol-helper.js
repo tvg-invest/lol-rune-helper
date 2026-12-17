@@ -5182,7 +5182,7 @@ function poolPick(championId, position) {
 
 // ---------- Opdateringer ----------
 
-const VERSION = '1.40.0';
+const VERSION = '1.41.0';
 const UPDATE_URL = process.env.LOL_HELPER_UPDATE_URL || 'https://api.github.com/repos/tvg-invest/lol-rune-helper/releases/latest';
 const UPDATE_ASSET = { win32: 'LoL-Rune-Helper.exe', darwin: 'LoL-Rune-Helper-mac' }[process.platform];
 
@@ -5588,9 +5588,9 @@ function analyzeLive(data, build) {
       const team = teamOf.get(e.KillerName);
       if (team && score[team]) score[team][OBJECTIVES[e.EventName]]++;
     } else if (e.EventName === 'TurretKilled') {
-      // Turret_T1_... tilhører ORDER, så CHAOS får point (og omvendt).
-      const owner = /_T([12])_/.exec(e.TurretKilled || '')?.[1];
-      if (owner) score[owner === '1' ? 'CHAOS' : 'ORDER'].turrets++;
+      // Tårnet tilhører ejeren, så det andet hold får point.
+      const owner = parseBuilding(e.TurretKilled)?.owner;
+      if (owner) score[owner === 'ORDER' ? 'CHAOS' : 'ORDER'].turrets++;
     }
   }
 
@@ -6171,18 +6171,28 @@ function enemyJunglerSeen(L) {
   return { jg, seen, ago: seen ? L.gameTime - seen.t : null };
 }
 
-// Tårne og inhibitors fra kill-feedet: Turret_T1_L_03_A = ORDERs (T1) tårn i top (L), 03 = ydre. Barracks_T2_R1 = CHAOS' bot-inhibitor.
+// Bygningsnavne i kill-feedet. Riots eksempel: Turret_T1_L_03_A (ORDERs ydre top-tårn), Barracks_T2_R1 (CHAOS' bot-inhibitor).
+// Rigtige kampe bruger et andet format (målt i et replay 17/12-2026 mod kampens timeline): Turret_TOrder_L0_P3_<tal>_0_<tal>
+// = ORDERs ydre bot-tårn; L0 = bot, L1 = mid, L2 = top, P3 = ydre. Andre P-værdier og inhibitor-navne i det format er ikke set
+// endnu - der gives kun ejer (og "tårn"/"inhibitor"), aldrig et gæt på lane eller række.
+function parseBuilding(code) {
+  const c = String(code || '');
+  let m = /^(Turret|Barracks)_T([12])_([LCR])(?:_(\d\d))?/.exec(c);
+  if (m) return { kind: m[1] === 'Turret' ? 'turret' : 'inhib', owner: m[2] === '1' ? 'ORDER' : 'CHAOS', lane: { L: 'top', C: 'mid', R: 'bot' }[m[3]],
+    outer: m[4] === '03', tier: m[4] ? ({ '03': 'ydre', '02': 'indre', '01': 'base' }[m[4]] || null) : null };
+  m = /^(Turret|Barracks)_T(Order|Chaos)(?:_L(\d))?(?:_P(\d))?/i.exec(c);
+  if (m) {
+    const turret = /^turret$/i.test(m[1]);
+    return { kind: turret ? 'turret' : 'inhib', owner: m[2].toUpperCase(), lane: turret ? ({ 0: 'bot', 1: 'mid', 2: 'top' }[m[3]] || null) : null,
+      outer: turret && m[4] === '3', tier: turret && m[4] === '3' ? 'ydre' : null };
+  }
+  return null;
+}
 function structureEvents(L) {
-  const lane = { L: 'top', C: 'mid', R: 'bot' };
   const out = [];
   for (const e of L.events || []) {
-    if (e.EventName === 'TurretKilled') {
-      const m = /_T([12])_([LCR])_(\d\d)/.exec(e.TurretKilled || '');
-      if (m) out.push({ t: e.EventTime, kind: 'turret', owner: m[1] === '1' ? 'ORDER' : 'CHAOS', lane: lane[m[2]], outer: m[3] === '03', id: e.TurretKilled });
-    } else if (e.EventName === 'InhibKilled') {
-      const m = /_T([12])_([LCR])/.exec(e.InhibKilled || '');
-      if (m) out.push({ t: e.EventTime, kind: 'inhib', owner: m[1] === '1' ? 'ORDER' : 'CHAOS', lane: lane[m[2]], id: e.InhibKilled });
-    }
+    const b = e.EventName === 'TurretKilled' ? parseBuilding(e.TurretKilled) : e.EventName === 'InhibKilled' ? parseBuilding(e.InhibKilled) : null;
+    if (b) out.push({ t: e.EventTime, kind: b.kind, owner: b.owner, lane: b.lane, outer: b.outer, id: e.TurretKilled || e.InhibKilled });
   }
   return out;
 }
@@ -6562,13 +6572,11 @@ const AI_LIVE_MIN_GAP = 30000; // højst ét kald pr. 30 sek. (også ved mange h
 
 // Kampens tilstand til Claude - kun champions og tal. Kompakt tekst i stedet for lange JSON-objekter: input er det
 // meste af prisen pr. råd, og "jeres"/"deres" i stedet for ORDER/CHAOS og tårn-koder gør det nemmere at læse rigtigt.
-const AI_LANE = { L: 'top', C: 'mid', R: 'bot' };
-const AI_TIER = { '03': 'ydre', '02': 'indre', '01': 'base', '04': 'nexus' };
 function aiBuilding(code, myTeam) {
-  const m = /^(Turret|Barracks)_T([12])_([LCR])(?:_(\d\d))?/.exec(code || '');
-  if (!m) return code || '?';
-  const owner = (m[2] === '1' ? 'ORDER' : 'CHAOS') === myTeam ? 'jeres' : 'deres';
-  return m[1] === 'Barracks' ? `${owner} ${AI_LANE[m[3]]}-inhibitor` : `${owner} ${AI_TIER[m[4]] || ''} ${AI_LANE[m[3]]}-tårn`.replace('  ', ' ');
+  const b = parseBuilding(code);
+  if (!b) return 'et tårn';
+  const owner = b.owner === myTeam ? 'jeres' : 'deres';
+  return [owner, b.tier, b.lane ? `${b.lane}-${b.kind === 'inhib' ? 'inhibitor' : 'tårn'}` : (b.kind === 'inhib' ? 'inhibitor' : 'tårn')].filter(Boolean).join(' ');
 }
 function aiLiveState(L) {
   const champ = (p) => p.champ?.name || '?';
@@ -6706,12 +6714,12 @@ function runAiLive(L, c) {
       try { out = JSON.parse((msg.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('')); } catch { return; }
       if (app.coach !== c) return; // kampen er slut
       c.aiError = null;
-      const say = String(out.say || '').trim().slice(0, 160);
+      const say = String(out.say || '').replace(/[–—]/g, '-').trim().slice(0, 160);
       if (out.skip || !say) return;
       // Kom svaret mere end 25 sek. efter spørgsmålet, er situationen en anden: vis det ikke.
       const lag = (app.live?.gameTime ?? asked) - asked;
       if (lag > 25) return;
-      c.ai = { say, why: String(out.why || '').trim().slice(0, 300), urgent: Boolean(out.urgent), t: asked };
+      c.ai = { say, why: String(out.why || '').replace(/[–—]/g, '-').trim().slice(0, 300), urgent: Boolean(out.urgent), t: asked };
       (c.aiHistory || (c.aiHistory = [])).push(say);
       if (L.replay) {
         (c.aiTips || (c.aiTips = [])).push({ t: asked, say, why: c.ai.why, usage: u, state });
