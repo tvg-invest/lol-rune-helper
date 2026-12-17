@@ -2091,7 +2091,7 @@ function leadAdvice(L, objs) {
   const jungle = L.me.position === 'JUNGLE';
   const why = bal.why.slice(0, 2).join(', ');
   let text;
-  if (next) text = `${next.up ? `${next.name} er oppe` : `${next.name} om ${mmss(next.in)}`}: ${jungle ? 'tag den, mens du er foran' : `skub din wave og gå til ${next.name.toLowerCase() === 'drage' ? 'dragen' : next.name}`}.`;
+  if (next) text = `${next.up ? `${next.name} er oppe` : `${next.name} om ${mmss(next.in)}`}: ${jungle ? (next.up ? 'tag den, mens du er foran' : 'clear dine camps mod den og vær der, når den spawner') : `skub din wave og gå til ${next.name.toLowerCase() === 'drage' ? 'dragen' : next.name}`}.`;
   else if (jungle) text = 'Tag fjendens camps eller gank den lane, der er foran - en føring skal blive til objectives.';
   else text = 'Pres tårnet, eller skub og hjælp en anden lane - en føring skal blive til tårne og drager.';
   return { text: `Du er foran ${name} (${why}). ${text}`, short: next ? `Du er foran - gå til ${next.name.toLowerCase() === 'drage' ? 'dragen' : next.name}` : 'Du er foran - pres tårnet eller hjælp en anden lane' };
@@ -6325,7 +6325,9 @@ function liveCoachCalls(L) {
     if (t >= 360 && L.gold >= 75 && !me.itemIds.includes(CONTROL_WARD)) add('ward', `Køb en Control Ward til ${objThe(soon)}`, 48, `ward:${soon.at}`);
   }
   // Død lige nu: brug tiden.
-  if (me.isDead && me.respawn > 0 && me.respawn <= 10 && next) add('respawn', `Du er i live om ${Math.ceil(me.respawn)} sek. - køb og gå direkte mod ${objThe(next)}`, 74, `respawn:${next.at}`);
+  // Kun når objectivet er oppe eller kommer inden for ca. 45 sek. efter du er i live - ellers er det bedre at farme. Junglere
+  // clearer camps på vejen (programmet kan ikke se, hvilke camps der er oppe).
+  if (me.isDead && me.respawn > 0 && me.respawn <= 10 && next && (next.up || next.in - me.respawn <= 45)) add('respawn', `Du er i live om ${Math.ceil(me.respawn)} sek. - køb og ${me.position === 'JUNGLE' ? `clear camps på vej mod ${objThe(next)}` : `gå mod ${objThe(next)}`}`, 74, `respawn:${next.at}`);
 
   // --- 5 mod 5: hvem vinder en kamp lige nu? (efter laning) ---
   if (!laning && alive && enemiesDown === 0 && alliesDown === 0) {
@@ -6552,6 +6554,7 @@ const AI_LIVE_SYSTEM = [
   '- Shutdowns: fokusér en fed carry; dø ikke selv, når du er meget værd.',
   'Er spilleren død, så giv et råd til når han er i live igen (fx hvad han skal købe eller hvor han skal gå hen).',
   'Står der "spillerensSvagheder" (målt i hans egne tidligere kampe), så vælg helst det råd der retter netop dem, når situationen passer - det er der han taber flest kampe. Følg "junglePlan" de første 10 minutter.',
+  'Du kan ikke se, hvilke jungle-camps der er oppe. Er spilleren jungler, så send ham kun direkte til et objective, når det er oppe eller spawner inden for ca. 45 sek. - ellers: clear camps på vejen derhen.',
   'Hvis "programmetsRaad" siger noget andet om samme objective end dig, så sig klart hvad der gælder (dine faste råd om samme objective bliver skjult).',
   SC_PRINCIPLES,
 ].join('\n');
