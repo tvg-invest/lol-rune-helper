@@ -258,14 +258,20 @@ spillet, og det gør dette program ikke (Riots anti-cheat). Brug i stedet:
 - Vinduet på en anden skærm eller på telefonen
 
 OVERLAY OVER SPILLET
-Klik "Åbn overlay" øverst i vinduet: et lille vindue der altid ligger øverst med dit guld
-og de 3 forslag ("RÅD NU" eller hvad du mangler). Det bipper og blinker, når du får råd
+Klik "Åbn overlay" øverst i vinduet: et lille vindue i League's egne farver, der altid ligger
+øverst. Det starter kompakt: én række med dit guld og dit næste køb ("RÅD NU" eller hvad du
+mangler). Knapperne øverst til højre i overlayet:
+- ▾ / ▴: fold ud (op til 4 forslag + noter) og ind igen.
+- Aa: lille, normal eller stor.
+Overlayet husker dit valg til næste gang. Det bipper og blinker, når du får råd
 til et af forslagene (slå lyden fra med "Bip" under "Indstillinger"). Mister vinduet forbindelsen til
 programmet, står der "Forbindelse tabt" i stedet for gamle tal.
 - Kræver Google Chrome eller Microsoft Edge (version 116+).
 - Sæt League til Borderless: Indstillinger -> Video -> Window Mode -> Borderless.
   I ægte fuldskærm dækker spillet alle andre vinduer.
-- Træk overlayet hen hvor det ikke er i vejen (fx over minimap-hjørnet).
+- Flyt overlayet ved at trække i den tynde bjælke øverst (fx hen over minimap-hjørnet).
+  Træk i kanten for at gøre det større eller mindre.
+- Når du klikker i overlayet, får det fokus: klik én gang i spillet igen, før du styrer.
 
 PÅ TELEFONEN
 1. Sæt "remoteAccess": true i config.json og genstart programmet.

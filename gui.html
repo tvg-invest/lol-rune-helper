@@ -257,6 +257,36 @@
   .ov-row .c { font-size: 12px; font-weight: 700; white-space: nowrap; }
   .ov-row .c.ok { color: var(--green); }
   .ov-foot { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  /* Overlayet ligner League's egen HUD: næsten sort navy, tynde guldkanter, lys pergament-tekst, teal = "råd nu". */
+  body.ov { --bg: #010a13; --panel: #091428; --panel2: #0a1428; --line: #463714; --line2: #785a28; --text: #f0e6d2; --muted: #a09b8c;
+    --gold: #c8aa6e; --gold2: #f0e6d2; --green: #0ac8b9; background: linear-gradient(#0a1428, #010a13); color: var(--text); margin: 0; overflow: hidden auto; }
+  body.ov.s1 { zoom: .9; } body.ov.s3 { zoom: 1.15; }
+  body.ov main { padding: 0 8px 8px; }
+  .ov-bar { display: flex; align-items: center; gap: 8px; padding: 4px 0; margin-bottom: 5px; border-bottom: 1px solid var(--line2); }
+  .ov-bar .gold { font-size: 15px; font-weight: 700; color: var(--gold); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .ov-bar b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .ov-bar .skillup { white-space: nowrap; border-radius: 2px; padding: 1px 5px; font-size: 11px; }
+  .ov-bar .skillup .key { width: 18px; height: 18px; font-size: 11px; }
+  .ov-bar .clock { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .ov-bar .sp { flex: 1; }
+  .ov-btn { padding: 1px 7px; font-size: 12px; line-height: 18px; border-radius: 2px; border: 1px solid var(--line2); background: #1e2328; color: var(--gold); }
+  .ov-btn:hover { border-color: var(--gold); background: #1e2328; color: var(--gold2); }
+  body.ov .ov-row { border-radius: 2px; background: rgba(9,20,40,.85); border-color: var(--line); }
+  body.ov .ov-row img { border-radius: 0; box-shadow: 0 0 0 1px var(--line2); }
+  body.ov .ov-row.progress { border-color: var(--gold); }
+  body.ov .ov-row.afford { border-color: var(--green); box-shadow: 0 0 8px rgba(10,200,185,.35) inset; }
+  body.ov .fill { background: #1e2328; border-radius: 0; } body.ov .fill i { border-radius: 0; }
+  body.ov .skillup .key { border-radius: 2px; }
+  /* Kompakt: én række med det næste køb - fylder ca. 300 x 90 px. */
+  .ov-mini { display: flex; gap: 8px; align-items: center; }
+  .ov-mini img { width: 40px; height: 40px; flex: none; box-shadow: 0 0 0 1px var(--gold); }
+  .ov-mini .t { flex: 1; min-width: 0; }
+  .ov-mini .n { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ov-mini .c { font-size: 12px; font-weight: 700; color: var(--muted); }
+  .ov-mini .c.ok { color: var(--green); }
+  .ov-mini .fill { height: 5px; margin: 4px 0 2px; }
+  .ov-mini.flash { animation: flash 1.2s ease-out 3; }
+  .ov-mini.afford img { box-shadow: 0 0 0 2px var(--green); }
   .update { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; background: rgba(227,188,98,.12); border: 1px solid var(--gold); border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; font-size: 13px; }
   .update b { color: var(--gold2); }
   .update button { margin-left: auto; background: var(--gold); color: #111; border-color: var(--gold); font-weight: 600; }
@@ -1758,7 +1788,7 @@ function skillLine(L, compact) {
   const k = L.skill;
   if (!k) return null;
   if (k.next) {
-    return el('div', { class: 'skillup' + (compact ? ' compact' : '') }, 'Næste level:',
+    return el('div', { class: 'skillup' + (compact ? ' compact' : '') }, compact ? 'Lvl op' : 'Næste level:',
       el('span', { class: 'key' + (k.next === 'R' ? ' r' : '') }, k.next), compact ? null : el('span', { class: 'muted' }, k.names[k.next]));
   }
   return compact || !k.max.length ? null : el('div', { class: 'muted', style: 'font-size:13px;margin-top:4px' }, `Max ${k.max.join(' > ')}`);
@@ -1971,13 +2001,34 @@ function beep() {
   } catch {}
 }
 
+// Overlay-tilstand: kompakt (én række) eller udvidet, og størrelse (1-3). Huskes i browseren.
+const OV_SIZE = { compact: [300, 100], full: [330, 360] };
+if (!settings.ovMode) settings.ovMode = 'compact';
+if (!settings.ovScale) settings.ovScale = 2;
+const ovZoom = () => [0.9, 1, 1.15][settings.ovScale - 1] || 1;
+function ovResize() {
+  if (!pip) return;
+  const [w, h] = OV_SIZE[settings.ovMode];
+  // Vinduet kan kun ændre størrelse ved et klik i overlayet (Chrome) - ellers beholder det den størrelse du har trukket det til.
+  try { pip.resizeTo(Math.round(w * ovZoom()), Math.round(h * ovZoom()) + (pip.outerHeight - pip.innerHeight || 0)); } catch {}
+}
+function ovToggle() { settings.ovMode = settings.ovMode === 'compact' ? 'full' : 'compact'; saveSettings(); renderOverlay(lastState); ovResize(); }
+function ovSize() { settings.ovScale = settings.ovScale % 3 + 1; saveSettings(); renderOverlay(lastState); ovResize(); }
+function ovBar(left) {
+  const full = settings.ovMode === 'full';
+  return el('div', { class: 'ov-bar' }, left, el('span', { class: 'sp' }),
+    el('button', { class: 'ov-btn', onclick: ovSize, title: 'Skift størrelse (lille, normal, stor)' }, 'Aa'),
+    el('button', { class: 'ov-btn', onclick: ovToggle, title: full ? 'Fold ind til én række' : 'Fold ud: alle forslag' }, full ? '▴' : '▾'));
+}
+
 async function openOverlay() {
   if (!('documentPictureInPicture' in window)) {
     alert(`Overlay kræver Google Chrome eller Microsoft Edge (version 116 eller nyere). Åbn ${location.origin} i en af dem.`);
     return;
   }
   if (pip) { pip.focus(); return; }
-  pip = await documentPictureInPicture.requestWindow({ width: 330, height: 360 });
+  const [w, h] = OV_SIZE[settings.ovMode];
+  pip = await documentPictureInPicture.requestWindow({ width: Math.round(w * ovZoom()), height: Math.round(h * ovZoom()) });
   const style = pip.document.createElement('style');
   style.textContent = document.querySelector('style').textContent;
   pip.document.head.append(style);
@@ -1992,8 +2043,22 @@ async function openOverlay() {
 function overlayContent(s) {
   const L = s && s.live;
   if (L) {
+    const bar = ovBar([el('span', { class: 'gold' }, gold(L.gold)), skillLine(L, true), el('span', { class: 'clock' }, clock(L.gameTime))]);
+    if (settings.ovMode === 'compact') {
+      // Kompakt: kun det næste køb (det første forslag) - eller starter-items i starten.
+      const a = L.advice[0];
+      const st = L.inventory && L.inventory.starter;
+      const lack = (x) => `mangler ${gold(x.cost - L.gold - ((x.sell && x.sell.value) || (x.swap && x.swap.value) || 0))}`;
+      return [bar,
+        s.coachCalls && s.coachCalls.length ? el('div', { class: 'ov-coach' }, s.coachCalls[0].text) : null,
+        a ? el('div', { class: 'ov-mini' + (a.canAfford ? ' afford' : '') + ((flashUntil.get(a.id) || 0) > Date.now() ? ' flash' : ''), 'data-id': a.id }, img(a.icon, a.name),
+          el('div', { class: 't' }, el('div', { class: 'n' }, a.name), fill(saved(a, L.gold)), el('div', { class: 'c' + (a.canAfford ? ' ok' : '') }, a.canAfford ? 'RÅD NU' : lack(a))))
+          : st ? el('div', { class: 'ov-mini' }, st.items.slice(0, 1).map((it) => img(it.icon, it.name)),
+            el('div', { class: 't' }, el('div', { class: 'n' }, 'Start: ' + st.items.map((it) => it.name).join(', ')), el('div', { class: 'c' + (st.canAfford ? ' ok' : '') }, st.canAfford ? 'RÅD NU' : gold(st.cost))))
+            : el('div', { class: 'ov-foot' }, L.inventory && L.inventory.full ? 'Fuldt build' : 'Ingen køb lige nu')];
+    }
     return [
-      el('div', { class: 'ov-head' }, el('span', { class: 'gold' }, gold(L.gold)), skillLine(L, true), el('span', { class: 'muted' }, clock(L.gameTime))),
+      bar,
       s.coachCalls && s.coachCalls.length ? el('div', { class: 'ov-coach' }, s.coachCalls[0].text) : null,
       L.inventory && L.inventory.starter ? el('div', { class: 'ov-row progress' },
         L.inventory.starter.items.map((it) => img(it.icon, it.name)),
@@ -2001,7 +2066,7 @@ function overlayContent(s) {
         el('div', { class: 'c' + (L.inventory.starter.canAfford ? ' ok' : '') }, L.inventory.starter.canAfford ? 'RÅD NU' : gold(L.inventory.starter.cost))) : null,
       L.inventory && L.inventory.full ? el('div', { class: 'ov-foot', style: 'margin:0 0 6px' },
         'Fuldt build' + (L.inventory.elixir ? ` · ${L.inventory.elixir.name}${L.inventory.elixir.canAfford ? ' (råd nu)' : ''}` : '')) : null,
-      L.advice.map((a) => el('div', { class: 'ov-row' + (a.inProgress ? ' progress' : '') + (a.canAfford ? ' afford' : '') + ((flashUntil.get(a.id) || 0) > Date.now() ? ' flash' : ''), 'data-id': a.id },
+      L.advice.slice(0, 4).map((a) => el('div', { class: 'ov-row' + (a.inProgress ? ' progress' : '') + (a.canAfford ? ' afford' : '') + ((flashUntil.get(a.id) || 0) > Date.now() ? ' flash' : ''), 'data-id': a.id },
         img(a.icon, a.name),
         el('div', { class: 't' }, el('div', { class: 'n-row' }, el('span', { class: 'n' }, a.name), a.inProgress ? el('span', { class: 'progtag' }, 'I GANG') : null),
           // Kun begrundelser om dit eget build - aldrig modstandernes KDA/items (ingen power spike-notifikationer).
@@ -2023,22 +2088,23 @@ function overlayContent(s) {
     const r = s.runeOptions[s.runeIndex] || s.runeOptions[0];
     const core = s.blocks.find((b) => b.title.startsWith('Core'));
     return [
-      el('div', { class: 'ov-head' }, el('b', {}, `${s.champion.name} ${s.position}`), el('span', { class: 'muted' }, s.winRate != null ? pct(s.winRate) : '')),
+      ovBar([el('b', {}, `${s.champion.name} ${s.position}`), el('span', { class: 'clock' }, s.winRate != null ? pct(s.winRate) : '')]),
       r ? el('div', { class: 'ov-row' }, img(r.primaryRunes[0].icon, r.primaryRunes[0].name), el('div', { class: 't' }, el('div', { class: 'n' }, r.primaryRunes[0].name), el('div', { class: 'r' }, r.secondary.name))) : null,
       core ? el('div', { class: 'ov-row' }, core.items.map((it) => img(it.icon, it.name)), el('div', { class: 'r' }, 'Core')) : null,
       s.matchup && s.matchup.winRate != null ? el('div', { class: 'ov-foot' }, `Mod ${s.matchup.name}: ${pct(s.matchup.winRate)} WR`) : null,
     ];
   }
-  return [el('div', { class: 'muted' }, s ? s.status : 'Starter...')];
+  return [ovBar(el('span', { class: 'clock' }, 'LoL Rune Helper')), el('div', { class: 'muted', style: 'font-size:13px' }, s ? s.status : 'Starter...')];
 }
 
 function renderOverlay(s, offline) {
   if (!pip) return;
   const fresh = document.createElement('main');
   fresh.append(...(offline ? [el('div', { class: 'muted' }, offline)] : overlayContent(s)).flat().filter(Boolean));
+  pip.document.body.className = 'ov s' + settings.ovScale;
   const main = pip.document.body.firstElementChild;
   if (main && main.nodeName === 'MAIN') morph(main, fresh);
-  else pip.document.body.replaceChildren(pip.document.importNode(fresh, true));
+  else pip.document.body.replaceChildren(pip.document.adoptNode(fresh)); // adoptNode beholder klik-handlerne
 }
 
 // Bip + blink når et forslag går fra "mangler guld" til "råd nu".
