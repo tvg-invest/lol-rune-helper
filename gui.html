@@ -1968,8 +1968,18 @@ function renderHome(s) {
   put(logCard(s));
 }
 
+function replayTestCard(s) {
+  const r = s.aiLive?.replayTest;
+  if (!r) return null;
+  return el('div', { class: 'card coach-now' }, el('h2', {}, 'AI-test på replay'),
+    !r.started ? el('div', { class: 'muted' }, 'Start et af dine egne replays i League (Profil > Kamphistorik > replay). Rådene kommer her og læses højt.')
+      : el('div', { class: 'muted small' }, `${r.calls} kald · $${r.usd.toFixed(3)} indtil nu`),
+    r.tips.map((x, i) => el('div', { class: 'coach-call' + (i ? ' minor' : '') + ' ai' }, el('span', { class: 'ai-tag' }, x.t + ' '), x.say,
+      x.why ? el('div', { class: 'muted small' }, x.why) : null)));
+}
 function renderInto(s) {
   put(toolbar(s, IS_LOCAL), updateBanner(s));
+  if (!s.live) put(replayTestCard(s));
   if (s.live) return renderLive(s);
   if (!s.champion) return s.draft ? renderDraft(s) : renderHome(s);
   const role = s.roleOverride;
@@ -2214,6 +2224,7 @@ function toolbar(s, local) {
       sw('Optag kampe', s.recordGames, 'Optager hele kampen med OBS og viser den i kampgennemgangen. Kræver OBS 28+ med WebSocket slået til.', () => post('/api/record', { enabled: !s.recordGames })),
       sw('OBS-klip', s.obsClips, 'Gemmer et klip af dine dødsfald med OBS\' replay buffer. Kræver OBS 28+ med WebSocket (se LÆS MIG).', () => post('/api/obs', { enabled: !s.obsClips })),
       sw('Live-coach', s.liveCoach, 'Direkte råd under kampen, fx "3 fjender er døde - tag Baron nu". Mod Riots regler - din egen risiko.', () => { if (!s.liveCoach && !confirm(LIVE_COACH_WARN)) return; post('/api/live-coach', { enabled: !s.liveCoach }); }),
+      s.aiLive?.key ? sw('AI-test på replay', s.aiLive.replayTest?.on, 'Start et af dine egne replays i League, så giver AI live-coachen råd til dig, som var det kampen. Koster som en kamp (ca. 0,5 cent pr. råd).', () => post('/api/ai-live', { replayTest: !s.aiLive.replayTest?.on })) : null,
       s.autostart != null ? sw('Autostart', s.autostart, 'Starter i baggrunden når du logger ind, uden at åbne browseren.', () => post('/api/autostart', { enabled: !s.autostart })) : null)),
     !local ? null : el('button', { onclick: openOverlay, title: 'Lille vindue der altid ligger øverst - kræver Borderless i League' }, pip ? 'Overlay åben' : 'Åbn overlay'));
 }

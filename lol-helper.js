@@ -5182,7 +5182,7 @@ function poolPick(championId, position) {
 
 // ---------- Opdateringer ----------
 
-const VERSION = '1.37.0';
+const VERSION = '1.38.0';
 const UPDATE_URL = process.env.LOL_HELPER_UPDATE_URL || 'https://api.github.com/repos/tvg-invest/lol-rune-helper/releases/latest';
 const UPDATE_ASSET = { win32: 'LoL-Rune-Helper.exe', darwin: 'LoL-Rune-Helper-mac' }[process.platform];
 
@@ -6069,7 +6069,17 @@ async function liveLoop() {
       // Ingen kamp: tjek sjældnere, og endnu sjældnere når klienten slet ikke kører.
       wait = app.client || process.env.LOL_HELPER_LIVE ? 3000 : 6000;
     }
-    if (data?.allPlayers?.length && data.activePlayer && !(await replayRunning())) {
+    const replaying = data?.allPlayers?.length && app.replayTest ? await replayRunning() : false;
+    if (replaying) {
+      try { runReplayTest(data); } catch (e) { log(`Replay-test fejlede: ${e.message}`); }
+    } else if (app.replayTest?.started && !app.live) {
+      aiLiveSummary(app.coach);
+      log('Replay-test: replayet er slut.');
+      app.coach = null;
+      app.replayTest = { started: false };
+      broadcast();
+    }
+    if (!replaying && data?.allPlayers?.length && data.activePlayer && !(await replayRunning())) {
       try {
         await updateLive(data);
       } catch (e) {
@@ -6454,6 +6464,35 @@ function runLiveCoach(L) {
   }
 }
 
+// Replay-test: når du ser et af dine egne replays, får live-coachen (og AI live-coachen) replayets data, som var det en
+// kamp. Tilskuer-tilstanden giver ikke dit guld, liv eller mana - kun det alle kan se (level, KDA, CS, items, kill-feed).
+function runReplayTest(data) {
+  const t = app.replayTest;
+  const m = app.me;
+  const lc = (x) => String(x || '').toLowerCase();
+  const mine = m && data.allPlayers.find((p) => lc(p.riotIdGameName) === lc(m.gameName) && lc(p.riotIdTagLine) === lc(m.tagLine));
+  if (!mine) {
+    if (!t.warned) { t.warned = true; log('Replay-test: fandt ikke din konto i replayet - det skal være en af dine egne kampe.'); }
+    return;
+  }
+  // Neeko kan stå som den champion hun er forklædt som. I replayet (allerede spillet) bruges skin-navnet til at vise
+  // hvem det er - ALDRIG i en rigtig kamp, hvor det ville afsløre forklædningen.
+  const players = data.allPlayers.map((p) => {
+    const id = /displayname_([A-Za-z]+)/.exec(p.rawSkinName || '')?.[1];
+    const key = id && dd.championKeyById[id.toLowerCase()];
+    return key && dd.champions[key].name !== p.championName ? { ...p, championName: dd.champions[key].name, rawChampionName: 'game_character_displayname_' + id } : p;
+  });
+  const L = analyzeLive({ ...data, allPlayers: players, activePlayer: { riotId: mine.riotId, summonerName: mine.summonerName } }, null);
+  if (!L) return;
+  L.gold = null;
+  L.replay = true;
+  if (!t.started) { t.started = true; app.coach = null; log(`Replay-test: følger ${L.me.champ?.name || 'dig'} (${L.me.position || '?'}).`); }
+  if (t.lastTime != null && L.gameTime < t.lastTime - 5) { app.coach = null; log('Replay-test: spolet tilbage - starter forfra.'); }
+  t.lastTime = L.gameTime;
+  runLiveCoach(L);
+  broadcast();
+}
+
 // ---------- AI live-coach (Claude) - kun med liveCoach + aiLiveCoach og en API-nøgle ----------
 // Hvert minut og ved store hændelser (dit dødsfald, objectives, tårne, inhibitors, ace) får Claude kampens tilstand lige
 // nu (kun champions - ingen spillernavne) og svarer med højst ét kort råd, eller ingenting. Koster penge pr. kald:
@@ -6554,7 +6593,7 @@ function aiLiveState(L) {
   const enemyTeam = L.me.team === 'ORDER' ? 'CHAOS' : 'ORDER';
   const J = enemyJunglerSeen(L);
   const c = app.coach;
-  const me = { dig: player(L.me), guld: L.gold };
+  const me = { dig: player(L.me), guld: L.gold ?? 'ukendt (replay - kun level, KDA, CS og items kendes)' };
   if (L.hp != null) me.liv = Math.round(L.hp * 100) + '%';
   if (L.mana != null) me.mana = Math.round(L.mana * 100) + '%';
   return {
@@ -6673,6 +6712,10 @@ function runAiLive(L, c) {
       if (lag > 25) return;
       c.ai = { say, why: String(out.why || '').trim().slice(0, 300), urgent: Boolean(out.urgent), t: asked };
       (c.aiHistory || (c.aiHistory = [])).push(say);
+      if (L.replay) {
+        (c.aiTips || (c.aiTips = [])).push({ t: asked, say, why: c.ai.why });
+        log(`AI ${mmss(asked)}: ${say}${c.ai.why ? ` (${c.ai.why})` : ''}`);
+      }
       c.calls = liveCoachCalls(app.live || L);
       broadcast();
     } catch (e) {
@@ -7179,6 +7222,8 @@ function viewModel() {
     // AI live-coachen: til/fra, forbrug i denne kamp og evt. fejl (aldrig nøglen).
     aiLive: app.cfg.liveCoach ? { on: Boolean(app.cfg.aiLiveCoach), key: aiKeyAvailable(), max: Number(app.cfg.aiLiveMaxUsd) || 0,
       calls: app.coach?.aiCalls || 0, usd: Math.round((app.coach?.aiUsd || 0) * 1000) / 1000, error: app.coach?.aiError || null, capped: Boolean(app.coach?.aiCapped),
+      replayTest: app.replayTest ? { on: true, started: Boolean(app.replayTest.started), calls: app.coach?.aiCalls || 0,
+        usd: Math.round((app.coach?.aiUsd || 0) * 1000) / 1000, tips: (app.coach?.aiTips || []).slice(-6).reverse().map((x) => ({ t: mmss(x.t), say: x.say, why: x.why })) } : null,
       model: aiLiveModel(), models: Object.entries(AI_PRICES).map(([id, p]) => ({ id, name: p.name, note: p.note })) } : null,
     // AI-coachen: om der er en nøgle (selve nøglen sendes aldrig til vinduet) og prisen pr. million tokens.
     ai: app.cfg.aiCoach ? { key: aiKeyAvailable(), model: AI_MODEL, price: AI_PRICE } : null,
@@ -7600,7 +7645,14 @@ async function handleRequest(req, res, html) {
   // AI live-coach (Claude under kampen) - koster penge pr. råd, derfor kun fra computeren selv.
   if (req.method === 'POST' && req.url === '/api/ai-live') {
     if (!LOOPBACK.has(req.socket.remoteAddress)) return json(403, { error: 'Kun fra computeren selv' });
-    const { enabled, model } = await readBody(req);
+    const { enabled, model, replayTest } = await readBody(req);
+    if (replayTest !== undefined) {
+      app.replayTest = replayTest ? { started: false } : null;
+      if (!replayTest && !app.live) app.coach = null;
+      log(replayTest ? 'Replay-test slået til: start et replay i League, så giver AI live-coachen råd til dig undervejs (koster som i en kamp).' : 'Replay-test slået fra.');
+      broadcast();
+      return json(200, { ok: true, replayTest: Boolean(app.replayTest) });
+    }
     if (model !== undefined) {
       if (!AI_PRICES[model]) return json(400, { error: 'Ukendt model' });
       app.cfg.aiLiveModel = model;
