@@ -5182,7 +5182,7 @@ function poolPick(championId, position) {
 
 // ---------- Opdateringer ----------
 
-const VERSION = '1.39.0';
+const VERSION = '1.40.0';
 const UPDATE_URL = process.env.LOL_HELPER_UPDATE_URL || 'https://api.github.com/repos/tvg-invest/lol-rune-helper/releases/latest';
 const UPDATE_ASSET = { win32: 'LoL-Rune-Helper.exe', darwin: 'LoL-Rune-Helper-mac' }[process.platform];
 
@@ -6656,7 +6656,8 @@ function runAiLive(L, c) {
     if (!c.aiCapped) { c.aiCapped = true; log(`AI live-coach: stoppet for denne kamp - beløbsgrænsen ($${max}) er nået.`); }
     return;
   }
-  const now = Date.now();
+  // Replay: kamptid i stedet for uret, så et replay i 2-4x fart giver de samme kald som kampen.
+  const now = L.replay ? L.gameTime * 1000 : Date.now();
   const events = L.events || [];
   const newEvent = events.some((e) => e.EventID > c.aiSeen && aiLiveTrigger(e, L));
   const every = Math.max(30, Number(app.cfg.aiLiveEverySec) || 60) * 1000;
