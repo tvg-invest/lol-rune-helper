@@ -55,7 +55,7 @@ const DEFAULT_CONFIG = {
   // ét råd som en Challenger-spiller. Koster penge pr. råd - stopper ved aiLiveMaxUsd (USD) pr. kamp.
   aiLiveCoach: false,
   aiLiveMaxUsd: 1,
-  aiLiveEverySec: 90,
+  aiLiveEverySec: 90, // bruges ikke længere (1.45.0: kun hændelser, intet fast minut-kald) - beholdt så gamle config-filer er gyldige
   // Model til AI live-coachen: claude-opus-5-5 (bedst), claude-sonnet-5-5 (halv pris) eller claude-haiku-5-5 (billigst).
   aiLiveModel: 'claude-opus-5-5',
   // AI-coach (Claude) i kampgennemgangen: analyserer kampens data, når du klikker. Kræver en Anthropic API-nøgle
@@ -938,7 +938,7 @@ function ensureScout(L) {
       entry.status = 'ok';
       if (app.game === g) {
         log(`Scout: ${entry.result.text}${entry.result.rank ? ` · ${entry.result.rank}` : ''}`);
-        if (entry.result.voice && L.gameTime < 300 && role === 'lane') speak('scout', entry.result.voice);
+        // Kun i vinduet (aldrig højt): ikke noget man kan handle på midt i en clear.
         broadcast();
       }
     })().catch(() => { entry.status = 'none'; }); // stille: intet vises
@@ -1327,11 +1327,52 @@ function balanceOf(me, opp, name, aName = null) {
   const ultHim = opp.level >= 6;
   if (ultMe !== ultHim) { score += ultMe ? 1.5 : -1.5; why.push(ultMe ? (aName ? `${aName} has ult` : 'you have ult') : `${name} has ult`); }
   const items = completedCount(me) - completedCount(opp);
-  if (items) { score += items * 1.5; why.push(`${Math.abs(items)} ${Math.abs(items) > 1 ? 'completed items' : 'completed item'} ${items > 0 ? 'ahead' : 'behind'}`); }
+  // Items/item-guld er "sidst set" (modstanderens tal opdateres kun mens han er synlig) - kun til vinduet.
+  if (items) { score += items * 1.5; why.push(`${Math.abs(items)} ${Math.abs(items) > 1 ? 'completed items' : 'completed item'} ${items > 0 ? 'ahead' : 'behind'} (last seen)`); }
   const gold = me.itemGold - opp.itemGold;
-  if (Math.abs(gold) >= 500) { score += gold / 1000; why.push(`${g(Math.abs(gold))} g item gold ${gold > 0 ? 'ahead' : 'behind'}`); }
+  if (Math.abs(gold) >= 500) { score += gold / 1000; why.push(`${g(Math.abs(gold))} g item gold ${gold > 0 ? 'ahead' : 'behind'} (last seen)`); }
   const side = score >= 1.5 ? 'me' : score <= -1.5 ? 'opp' : 'even';
   return { side, label: side === 'me' ? `Advantage ${aName || 'you'}` : side === 'opp' ? `Advantage ${name}` : 'Even', why, score: Math.round(score * 10) / 10 };
+}
+
+// Pålidelige tal til råd: KUN kill-feedet (kills/deaths/assists fra hændelserne), tårne, drager og Baron. Live Client
+// Data opdaterer kun en modstanders items, item-guld, CS og level mens han er synlig - i fog er de gamle (en jungler der
+// clearer usynligt står stadig med sit startitem). Derfor bruges de aldrig til "foran/bagud"-råd.
+function killStats(L, p) {
+  const s = { kills: 0, deaths: 0, assists: 0 };
+  for (const e of L.events || []) {
+    if (e.EventName !== 'ChampionKill') continue;
+    if (isPlayer(p, e.KillerName)) s.kills++;
+    if (isPlayer(p, e.VictimName)) s.deaths++;
+    if ((e.Assisters || []).some((a) => isPlayer(p, a))) s.assists++;
+  }
+  return s;
+}
+// Dig mod én modstander ud fra kill-feedet: (kills - deaths) forskel på 3+ = fordel.
+function killBalance(L, me, opp, name) {
+  const a = killStats(L, me);
+  const b = killStats(L, opp);
+  const d = (a.kills - a.deaths) - (b.kills - b.deaths);
+  const side = d >= 3 ? 'me' : d <= -3 ? 'opp' : 'even';
+  return { side, label: side === 'me' ? 'Advantage you' : side === 'opp' ? `Advantage ${name}` : 'Even',
+    why: [`kills ${a.kills}/${a.deaths} vs ${b.kills}/${b.deaths}`], score: d };
+}
+// Holdet mod holdet: kills (kill-feedet) x 300 + tårne x 600 + drager x 400 + Baron x 1.500.
+const TEAM_EDGE_LEAD = 1500;
+function teamEdge(L) {
+  const k = { ally: 0, enemy: 0 };
+  for (const e of L.events || []) {
+    if (e.EventName !== 'ChampionKill') continue;
+    if (L.enemies.some((p) => isPlayer(p, e.VictimName))) k.ally++;
+    else if (L.allies.some((p) => isPlayer(p, e.VictimName))) k.enemy++;
+  }
+  const mine = L.score?.[L.me.team] || {};
+  const theirs = L.score?.[L.me.team === 'ORDER' ? 'CHAOS' : 'ORDER'] || {};
+  const n = (x) => x || 0;
+  const score = (k.ally - k.enemy) * 300 + (n(mine.turrets) - n(theirs.turrets)) * 600 + (n(mine.dragons) - n(theirs.dragons)) * 400
+    + (n(mine.barons) - n(theirs.barons)) * 1500;
+  const why = `kills ${k.ally}-${k.enemy}, turrets ${n(mine.turrets)}-${n(theirs.turrets)}, dragons ${n(mine.dragons)}-${n(theirs.dragons)}`;
+  return { score, side: score >= TEAM_EDGE_LEAD ? 'ahead' : score <= -TEAM_EDGE_LEAD ? 'behind' : 'even', why, kills: k };
 }
 
 // Kort styrke-kontekst til en duel: "level 6 mod 7, 800 g bagud i items".
@@ -1414,7 +1455,8 @@ function ensurePlan(myKey, oppKey, position, myBuild) {
 }
 
 // Modstanderens nye færdige items -> ændringslog i hovedvinduet (passiv TAB-info).
-// Bevidst ingen stemme/overlay-besked: Riot/Overwolf forbyder notifikationer om modstanderens power spikes.
+// Bevidst ingen stemme/overlay-besked om hans items: Riot/Overwolf forbyder notifikationer om modstanderens power spikes.
+// Eneste højt-besked: "har ult og du har ikke" (opp-level).
 function trackOpponent(L, events = []) {
   const plan = app.plan;
   const opp = L.matchup?.player;
@@ -1440,10 +1482,13 @@ function trackOpponent(L, events = []) {
     plan.duels.push({ t: e.EventTime, won, solo, context });
     add('duel', `${won ? `You killed ${plan.opponent}` : `You died to ${plan.opponent}`}${solo ? '' : ' (with help)'} - ${context}`, false);
   }
-  // Styrkeforhold: stemmen siger det, når det har skiftet i 2 tjek i træk (ikke ved små udsving),
-  // højst hvert 45. sekund og aldrig om "jævnt".
-  const bal = balanceOf(L.me, opp, plan.opponent);
-  if (!plan.balance) plan.balance = { side: bal.side, pending: null, spokenAt: -Infinity };
+  // Styrkeforhold (kun i ændringsloggen, aldrig højt): ud fra kill-feedet, når det har skiftet i 2 tjek i træk, højst
+  // hvert 45. sekund og aldrig om "jævnt". For en jungler er "modstanderen" deres jungler, som næsten altid er i fog -
+  // der siges aldrig "foran/bagud deres jungler".
+  const jungle = L.me.position === 'JUNGLE' || (!L.me.position && L.me.hasSmite);
+  const bal = killBalance(L, L.me, opp, plan.opponent);
+  if (jungle) plan.balance = null;
+  else if (!plan.balance) plan.balance = { side: bal.side, pending: null, spokenAt: -Infinity };
   else if (bal.side === plan.balance.side) plan.balance.pending = null;
   else if (plan.balance.pending !== bal.side) plan.balance.pending = bal.side;
   else {
@@ -1451,18 +1496,19 @@ function trackOpponent(L, events = []) {
     plan.balance.pending = null;
     if (bal.side !== 'even' && L.gameTime - plan.balance.spokenAt >= 45) {
       plan.balance.spokenAt = L.gameTime;
-      const lead = bal.side === 'me' && app.cfg.objectiveCoach && L.objectives ? leadAdvice(L, L.objectives) : null;
-      add('balance', `${bal.side === 'me' ? `Advantage you vs ${plan.opponent}` : bal.label}: ${bal.why.slice(0, 2).join(', ')}${lead ? ` - ${lead.short.replace(/^You're ahead - /, '')}` : ''}`);
+      add('balance', `${bal.side === 'me' ? `Advantage you vs ${plan.opponent}` : bal.label}: ${bal.why.join(', ')}`, false);
     }
   }
   if (plan.seen) {
+    // Hans items vises når de SES (han kommer ud af fog), ikke når han købte dem - derfor "seen", og aldrig højt.
     const before = [...plan.seen.items];
     for (const id of completed) {
       const i = before.indexOf(id);
       if (i !== -1) before.splice(i, 1);
-      else add('opp-item', `${plan.opponent} bought ${itemName(id)}`);
+      else add('opp-item', `${plan.opponent} has ${itemName(id)} (seen ${mmss(L.gameTime)})`, false);
     }
-    if (app.cfg.enemyAlerts && plan.seen.level < 6 && opp.level >= 6) add('opp-level', `${plan.opponent} is level 6`);
+    // Højt kun når han har ult og du ikke har.
+    if (app.cfg.enemyAlerts && plan.seen.level < 6 && opp.level >= 6 && L.me.level < 6) add('opp-level', `${plan.opponent} has ult, you don't - avoid him`);
   }
   plan.seen = { items: completed, level: opp.level };
 }
@@ -1483,7 +1529,7 @@ function planNow(plan, L) {
   }
   lines.push(lvl);
   const diff = me.itemGold - opp.itemGold;
-  lines.push(`Items: you ${num(me.itemGold)} g, ${n} ${num(opp.itemGold)} g (${diff >= 0 ? '+' : ''}${num(diff)} for you)`);
+  lines.push(`Items: you ${num(me.itemGold)} g, ${n} ${num(opp.itemGold)} g last seen (${diff >= 0 ? '+' : ''}${num(diff)} for you)`);
   lines.push(`KDA: you ${me.kills}/${me.deaths}/${me.assists}, ${n} ${opp.kills}/${opp.deaths}/${opp.assists}`);
   const progress = (core, items) => core.filter((id) => items.includes(id));
   const mine = progress(plan.myCore, me.itemIds);
@@ -2057,8 +2103,8 @@ const OBJ_DEAD_SEC = 40;   // "du er død når den spawner" - tjekkes de sidste 
 const LEAD_FROM = 6 * 60;  // "omsæt føringen" fra 6 min ...
 const LEAD_TO = 25 * 60;   // ... til 25 min (derefter er det teamfights)
 
-// events = live-API'ets kill-feed, score = drager pr. hold (analyzeLive).
-function objectiveTimers(events, gameTime, score) {
+// events = live-API'ets kill-feed, score = drager pr. hold (analyzeLive), replay = et replay (ingen monster-hændelser).
+function objectiveTimers(events, gameTime, score, replay = false) {
   const ev = events || [];
   const last = (name) => ev.filter((e) => e.EventName === name).reduce((a, e) => (!a || e.EventTime > a.EventTime ? e : a), null);
   const out = [];
@@ -2067,9 +2113,10 @@ function objectiveTimers(events, gameTime, score) {
     const ld = last('DragonKill');
     out.push({ key: 'dragon', name: 'Dragon', side: 'bot', at: ld ? ld.EventTime + OBJ_TIMES.DRAGON_RESPAWN : OBJ_TIMES.DRAGON_FIRST, gone: Infinity });
   }
-  // Void Grubs: live-API'et melder ikke sikkert, når de bliver taget - så de står kun på listen i 90 sek. efter de
-  // spawner (vinduet hvor man kæmper om dem), eller til 3 HordeKill er set. Før forsvandt de i det sekund de spawnede.
-  if (ev.filter((e) => e.EventName === 'HordeKill').length < 3) out.push({ key: 'grubs', name: 'Void Grubs', side: 'top', at: OBJ_TIMES.GRUBS, gone: OBJ_TIMES.GRUBS + 90 });
+  // Void Grubs: i rigtige kampe kommer HordeKill-hændelserne (set i 3 kampe 12/2026), så de står på listen til 3 er
+  // taget eller de forsvinder (14:45). Kun i replays (ingen monster-hændelser) står de i 90 sek. efter spawn.
+  const grubKills = ev.filter((e) => e.EventName === 'HordeKill').length;
+  if (grubKills < 3) out.push({ key: 'grubs', name: 'Void Grubs', side: 'top', at: OBJ_TIMES.GRUBS, gone: replay ? OBJ_TIMES.GRUBS + 90 : OBJ_TIMES.GRUBS_GONE, taken: grubKills });
   if (!last('HeraldKill')) out.push({ key: 'herald', name: 'Rift Herald', side: 'top', at: OBJ_TIMES.HERALD, gone: OBJ_TIMES.HERALD_GONE });
   const lb = last('BaronKill');
   out.push({ key: 'baron', name: 'Baron', side: 'top', at: lb ? lb.EventTime + OBJ_TIMES.BARON_RESPAWN : OBJ_TIMES.BARON_FIRST, gone: Infinity });
@@ -2082,52 +2129,79 @@ function objectiveTimers(events, gameTime, score) {
 // Det næste objective (kommer inden for sec sekunder eller er oppe nu).
 const nextObjective = (objs, sec) => objs.find((o) => o.up || o.in <= sec) || null;
 
-// Konkret næste skridt når du er foran din lane-modstander (din egen føring - ikke modstanderens items).
+// Konkret næste skridt når du er foran. KUN pålidelige tal: kill-feedet mod din lane-modstander (laner), eller holdets
+// kills/tårne/drager (jungler). Aldrig modstanderens items/CS/level, og aldrig "foran deres jungler".
 function leadAdvice(L, objs) {
-  const opp = L.matchup?.player;
-  if (!opp || L.gameTime < LEAD_FROM || L.gameTime > LEAD_TO) return null;
-  const name = opp.champ?.name || opp.name;
-  const bal = balanceOf(L.me, opp, name);
-  if (bal.side !== 'me') return null;
+  if (L.gameTime < LEAD_FROM || L.gameTime > LEAD_TO) return null;
+  const jungle = L.me.position === 'JUNGLE' || (!L.me.position && L.me.hasSmite);
   const next = nextObjective(objs, 120);
-  const jungle = L.me.position === 'JUNGLE';
-  const why = bal.why.slice(0, 2).join(', ');
+  if (jungle) {
+    const edge = teamEdge(L);
+    if (edge.side !== 'ahead') return null;
+    const text = next ? `${next.up ? `${next.name} is up` : `${next.name} in ${mmss(next.in)}`}: ${next.up ? 'take it while you are ahead' : 'clear your camps toward it and be there when it spawns'}.`
+      : 'Take enemy camps or gank the lane that is ahead - a lead must turn into objectives.';
+    return { text: `Your team is ahead (${edge.why}). ${text}`, short: next ? `Your team is ahead - go to ${next.name}` : 'Your team is ahead - take camps or gank' };
+  }
+  const opp = L.matchup?.player;
+  if (!opp) return null;
+  const name = opp.champ?.name || opp.name;
+  const bal = killBalance(L, L.me, opp, name);
+  if (bal.side !== 'me') return null;
   let text;
-  if (next) text = `${next.up ? `${next.name} is up` : `${next.name} in ${mmss(next.in)}`}: ${jungle ? (next.up ? 'take it while you are ahead' : 'clear your camps toward it and be there when it spawns') : `push your wave and go to ${next.name}`}.`;
-  else if (jungle) text = 'Take enemy camps or gank the lane that is ahead - a lead must turn into objectives.';
+  if (next) text = `${next.up ? `${next.name} is up` : `${next.name} in ${mmss(next.in)}`}: push your wave and go to ${next.name}.`;
   else text = 'Pressure the turret, or push and help another lane - a lead must turn into turrets and Drakes.';
-  return { text: `You're ahead of ${name} (${why}). ${text}`, short: next ? `You're ahead - go to ${next.name}` : "You're ahead - pressure the turret or help another lane" };
+  return { text: `You're ahead of ${name} (${bal.why.join(', ')}). ${text}`, short: next ? `You're ahead - go to ${next.name}` : "You're ahead - pressure the turret or help another lane" };
 }
 
 function objectiveView(L) {
   if (!app.cfg.objectiveCoach || !L?.objectives) return null;
   const list = L.objectives.slice(0, 3).map((o) => ({ key: o.key, name: o.name, side: o.side, in: o.in, up: o.up,
-    text: o.up ? 'up now' : `in ${mmss(o.in)}`, soon: !o.up && o.in <= OBJ_PREP_SEC }));
+    text: o.up ? (o.key === 'grubs' ? grubsText(o, L.replay).replace(/^Void Grubs /, '') : 'up now') : `in ${mmss(o.in)}`, soon: !o.up && o.in <= OBJ_PREP_SEC }));
   const lines = [];
   const next = nextObjective(L.objectives, OBJ_PREP_SEC);
+  const jungle = L.me.position === 'JUNGLE' || (!L.me.position && L.me.hasSmite);
   if (next) {
     const respawn = L.me.isDead ? L.me.respawn : 0;
     if (respawn && !next.up && respawn > next.in) lines.push(`You'll be dead when ${next.name} spawns (${Math.round(respawn)} sec) - ping your team away from the fight.`);
-    else if (!next.up) lines.push(`${next.name} in ${mmss(next.in)}: buy now, push your wave and be at the pit early. Don't die right before.`);
+    else if (!next.up) lines.push(`${next.name} in ${mmss(next.in)}: ${jungle ? 'finish your camps' : 'push your wave'}${(L.gold || 0) >= 1000 ? ', recall and buy' : ''}, and be at the pit early. Don't die right before.`);
   }
-  const lead = leadAdvice(L, L.objectives);
-  if (lead) lines.push(lead.text);
   return { list, lines };
 }
 
-// Stemmen (egen side + neutrale timere): halvandet minut før et objective, og hvis du er død når det spawner.
+// Void Grubs til tekst: live kommer HordeKill-hændelserne, så "oppe (n/3 taget)". Kun i replays (ingen hændelser for
+// monstre) ved vi ikke om de er taget.
+function grubsText(o, replay) {
+  if (replay) return 'Void Grubs spawned (kills not reported - may be taken)';
+  return `Void Grubs up (${o.taken || 0}/3 taken)`;
+}
+
+// Den ene objective-linje pr. spawn (ca. 60 sek. før): afløser "om halvandet minut", coachens "obj", "go to X" og
+// Control Ward-rådet. "Recall and buy" kun med mindst 1.000 g; jungleren: "finish camps".
+const OBJ_LINE_SEC = 60;
+function objectiveLine(L, o) {
+  const jungle = L.me.position === 'JUNGLE' || (!L.me.position && L.me.hasSmite);
+  const gold = (L.gold || 0) >= 1000;
+  if (jungle) return `${o.name} in 60 - ${gold ? 'recall and buy' : 'finish camps'}, then go`;
+  return `${o.name} in 60 - ${gold ? 'push, recall and buy' : 'push your wave'}, then go`;
+}
+
+// Stemmen (egen side + neutrale timere): én linje ca. 1 minut før et objective, og hvis du er død når det spawner.
+// Kører med objective-vagten eller live-coachen (coachens egen "obj" er kun i vinduet, så det aldrig siges to gange).
 function announceObjectives(L, say) {
-  if (!app.cfg.objectiveCoach || !L.objectives) return;
+  if (!(app.cfg.objectiveCoach || app.cfg.liveCoach) || !L.objectives) return;
   const done = app.objSpoken || (app.objSpoken = new Set());
+  const jungle = L.me.position === 'JUNGLE' || (!L.me.position && L.me.hasSmite);
   for (const o of L.objectives) {
     if (o.up) continue;
     const id = `${o.key}@${o.at}`;
     const the = o.name.toLowerCase() === 'dragon' ? 'The Dragon' : o.name;
-    if (o.in <= OBJ_PREP_SEC && o.in > OBJ_PREP_SEC - 20 && !done.has(`${id}:prep`)) {
-      if (say('objective', `${o.name} in a minute and a half - buy now and get ready`)) done.add(`${id}:prep`);
+    // Jungler: grubs og drage på samme tid -> kun dragen (coachens "pick Dragon").
+    const clash = jungle && o.key === 'grubs' && L.objectives.some((d) => d.key === 'dragon' && Math.abs(d.at - o.at) <= 60);
+    if (!L.me.isDead && !clash && o.in <= OBJ_LINE_SEC && o.in > OBJ_LINE_SEC - 20 && !done.has(`${id}:prep`)) {
+      if (say('objective', objectiveLine(L, o))) done.add(`${id}:prep`);
     }
     if (L.me.isDead && o.in <= OBJ_DEAD_SEC && o.in > 0 && L.me.respawn > o.in && !done.has(`${id}:dead`)) {
-      if (say('objective-dead', `${the} spawns before you're alive - ping your team away`)) done.add(`${id}:dead`);
+      if (say('objective-dead', `${the} spawns before you respawn - ping off`)) done.add(`${id}:dead`);
     }
   }
 }
@@ -5184,7 +5258,7 @@ function poolPick(championId, position) {
 
 // ---------- Opdateringer ----------
 
-const VERSION = '1.44.0';
+const VERSION = '1.45.0';
 const UPDATE_URL = process.env.LOL_HELPER_UPDATE_URL || 'https://api.github.com/repos/tvg-invest/lol-rune-helper/releases/latest';
 const UPDATE_ASSET = { win32: 'LoL-Rune-Helper.exe', darwin: 'LoL-Rune-Helper-mac' }[process.platform];
 
@@ -5411,6 +5485,9 @@ function livePlayer(p) {
   return {
     key: playerName(p),
     name: shortName(p),
+    // Alle navneformer kill-feedet kan bruge (isPlayer): Riot ID, spilnavn, summonerName og championnavnet.
+    aliases: [p.riotId, p.riotIdGameName, p.summonerName, p.riotIdGameName && p.riotIdTagLine ? `${p.riotIdGameName}#${p.riotIdTagLine}` : null,
+      p.championName].filter(Boolean),
     // Riot ID til spejder-opslaget (gameName#tagLine).
     riot: { gameName: p.riotIdGameName || playerName(p).split('#')[0] || null, tagLine: p.riotIdTagLine || playerName(p).split('#')[1] || null },
     isBot: Boolean(p.isBot),
@@ -5869,18 +5946,49 @@ function liveAdvice(build, me, enemy, gold, mapNumber, ctx = {}) {
 
 // ---------- Stemme (virker også i ægte fuldskærm, hvor intet vindue kan ses) ----------
 
-// Én besked ad gangen (kø), så beskederne ikke taler oven i hinanden. Pr. slags højst én hvert 8. sekund,
-// og en besked der har ventet for længe i køen droppes (gammelt nyt midt i en kamp er bare støj).
+// Én besked ad gangen (kø), så beskederne ikke taler oven i hinanden. ALT der siges højt (announce, modstander-loggen,
+// live-coachen, AI-coachen) går gennem samme port (speechGate): højst 2 beskeder pr. 60 sek., mindst 20 sek. imellem og
+// højst 5 pr. 5 min. "Afbryd"-beskeder (ace, flere døde, deres jungler død, Baron/Elder, objective før du er i live,
+// lavt liv efter burst) må bryde de 20 sek. og budgettet, men aldrig komme tættere end 8 sek. En besked der har ventet
+// mere end 5 sek. i køen droppes (gammelt nyt midt i en kamp er bare støj). Højst 10 ord, ingen kildehenvisninger.
 const lastSpoken = new Map();
-const speech = { queue: [], busy: false, voiceLogged: false, macVoice: undefined, errors: new Set() };
-const SPEECH_MAX_WAIT = 6000;
+const speech = { queue: [], busy: false, voiceLogged: false, macVoice: undefined, errors: new Set(), said: [] };
+const SPEECH_MAX_WAIT = 5000;
+// LOL_HELPER_SPEECH_SCALE: kun til test (fx 0.01 = alle tider 100x kortere), så testene ikke skal vente minutter.
+const SPEECH_SCALE = Number(process.env.LOL_HELPER_SPEECH_SCALE) >= 0 && process.env.LOL_HELPER_SPEECH_SCALE ? Number(process.env.LOL_HELPER_SPEECH_SCALE) : 1;
+const SPEECH_GATE = { gap: 20000, interruptGap: 8000, perMin: 2, per5: 5, sameKind: 8000 };
+const SPEECH_INTERRUPT = new Set(['coach-ace', 'coach-numbers', 'coach-down', 'coach-jgdead', 'coach-baron', 'objective-dead', 'coach-lowhp']);
+const SPEECH_MAX_WORDS = 10;
+// Ord i en talt besked (bindestreger tæller ikke).
+const spokenWords = (text) => String(text || '').split(/\s+/).filter((w) => w && w !== '-').length;
+// Må en talt linje siges? Kildehenvisninger ("(Skill Capped S16)") og over 10 ord = kun i vinduet.
+const speakable = (text) => Boolean(text) && spokenWords(text) <= SPEECH_MAX_WORDS && !/\(|skill capped/i.test(text);
 
-// Returnerer true hvis beskeden kommer i køen (false = stemmen er slået fra eller samme slags for nylig).
+// Porten: må denne slags besked siges nu? Tæller med i budgettet når svaret er ja. now kan gives (test).
+function speechGate(kind, now = Date.now()) {
+  const g = (ms) => ms * SPEECH_SCALE;
+  const said = speech.said.filter((x) => now - x.at < g(300000));
+  speech.said = said;
+  const last = said.length ? said[said.length - 1].at : -Infinity;
+  if (now - (lastSpoken.get(kind) || -Infinity) < g(SPEECH_GATE.sameKind)) return false;
+  if (SPEECH_INTERRUPT.has(kind)) {
+    if (now - last < g(SPEECH_GATE.interruptGap)) return false;
+  } else {
+    if (now - last < g(SPEECH_GATE.gap)) return false;
+    if (said.filter((x) => now - x.at < g(60000)).length >= SPEECH_GATE.perMin) return false;
+    if (said.length >= SPEECH_GATE.per5) return false;
+  }
+  said.push({ at: now, kind });
+  lastSpoken.set(kind, now);
+  return true;
+}
+
+// Returnerer true hvis beskeden kommer i køen (false = stemmen er slået fra, for lang, eller porten siger nej lige nu).
 function speak(kind, text) {
   if (!app.cfg.voice) return false;
-  if (Date.now() - (lastSpoken.get(kind) || 0) < 8000) return false;
-  lastSpoken.set(kind, Date.now());
-  speech.queue.push({ text, at: Date.now() });
+  if (kind !== 'test' && !speakable(text)) return false;
+  if (kind !== 'test' && !speechGate(kind)) return false;
+  speech.queue.push({ text, kind, at: Date.now() });
   speakNext();
   return true;
 }
@@ -5892,6 +6000,7 @@ function speakNext() {
   if (!next) return;
   speech.busy = true;
   log(`Voice: ${next.text}`);
+  if (next.kind !== 'test') gameLogAdd('spoken', { kind: next.kind, text: next.text });
   sayNow(next.text, (err, stdout) => {
     speech.busy = false;
     if (err) {
@@ -5902,6 +6011,31 @@ function speakNext() {
     if (m) logVoice(m[1].trim(), m[2].trim());
     speakNext();
   });
+}
+
+// Kampens coach-log: én fil pr. kamp med alt der blev SAGT (tid, slags, tekst), alle live-coach-råd der blev VIST
+// (tid, key, tekst) og AI-coachens råd. Fælles navn coach-live-<dato>.json ved siden af history.json - også når
+// AI-coachen er slået fra, så hele kampen kan gennemgås bagefter. Replay-test: replayets egen fil (ai-replay-test-*).
+function gameLogFile() {
+  const g = app.gameLog || (app.gameLog = { spoken: [], shown: [], shownIds: new Set() });
+  if (!g.file) g.file = path.join(path.dirname(HISTORY_FILE), `coach-live-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`);
+  return g;
+}
+// Kamptiden til loggen (sættes af live-løkken og replay-testen).
+function gameLogTime(L) { if (L) gameLogFile().t = L.gameTime; }
+function gameLogAdd(list, entry) {
+  const g = gameLogFile();
+  g[list].push({ t: g.t != null ? Math.round(g.t) : null, ...entry });
+  gameLogWrite();
+}
+function gameLogWrite() {
+  const g = gameLogFile();
+  const c = app.coach;
+  const ai = c && (c.aiCalls || c.aiTips?.length) ? { calls: c.aiCalls, usd: c.aiUsd, tok: c.aiTok, tips: c.aiTips || [] } : null;
+  try {
+    fs.writeFileSync(g.file, JSON.stringify({ replay: Boolean(g.replay), spoken: g.spoken, shown: g.shown,
+      ...(ai ? { calls: ai.calls, usd: ai.usd, tok: ai.tok, tips: ai.tips } : {}) }, null, 1));
+  } catch {}
 }
 
 // Hvilken stemme der læser op - logges én gang, så man kan se hvis der ikke er en engelsk.
@@ -5951,79 +6085,54 @@ function sayNow(text, done) {
   done(null, '');
 }
 
-// Sig kun det der er NYT. Kun din egen tilstand: dit guld, dine skill-points, dine items og dit level.
-// Bevidst intet om modstandernes items, levels eller "fed" (Riot/Overwolf: ingen power spike-notifikationer).
+// Sig kun det der er NYT og vigtigt. Højt siges kun: "X is fed" (én gang pr. modstander), ÉN recall-linje, ÉN
+// objective-linje pr. spawn (announceObjectives) og Nidalees Lich Bane-spike. Startitems, skill-points, level 6 og
+// færdige core-items står kun i vinduet (spilleren ved det allerede). Intet om modstandernes items.
 function announce(L) {
   const v = app.voice;
+  gameLogTime(L);
   // Når stemmen er slået fra, tæller alt som sagt (så den ikke siger gamle nyheder når den slås til).
   const say = (kind, text) => !app.cfg.voice || speak(kind, text);
-  // Kun forslag du kan købe uden først at sælge eller bytte noget - og ikke forslag der kun skyldes modstandernes
-  // tilstand (quiet), så stemmen aldrig indirekte melder at en modstander er blevet stærkere.
-  const afford = L.advice.filter((a) => a.canAfford && !a.sell && !a.swap && !a.quiet).map((a) => a.id);
-  // Dine færdige core-items (core fra gameplanen, ellers fra buildet).
-  const coreList = app.plan?.myCore?.length ? app.plan.myCore : coreOf(app.liveBuild?.build);
-  const core = coreList.filter((id) => L.me.itemIds.includes(id) && isCompleted(dd.items[id]));
-  // Startitems: siges én gang ved kampstart - men først når gameplanen mod lane-modstanderen er klar,
-  // så den nævner matchuppets startitems og ikke de generelle (højst 5 sek. ventetid).
-  const st = L.inventory?.starter;
-  if (st && app.starterAnnounced !== true) {
-    if (!app.starterAnnounced) app.starterAnnounced = Date.now();
-    const oppKey = L.matchup?.player?.champ?.key;
-    const planReady = !oppKey || app.plan?.oppKey === String(oppKey);
-    if (planReady || Date.now() - app.starterAnnounced > 5000) {
-      app.starterAnnounced = true;
-      speak('start', `Start: ${st.items.map((i) => `${i.count > 1 ? `${i.count} ` : ''}${itemName(i.id)}`).join(' and ')}`);
-    }
-  }
-  const fed = new Set(L.enemy.fed.map((p) => p.champ?.name || p.name));
-  // Deres wincon (champion select-analysen): status i kampen.
-  const enemyWincon = app.cfg.wincons && app.wincons?.enemy?.wincon ? app.wincons.enemy.wincon.name : null;
-  const winconState = enemyWincon ? winconLive(L, app.wincons)?.enemy?.state || null : null;
-  if (!v || !v.core) {
+  // Kun KDA-delen af "fed" (pålidelig: kill-feedet). Trussel-ratioen bygger på item-guld, som er gammelt i fog.
+  const fed = new Set(L.enemy.fed.filter((p) => p.kills - p.deaths >= 3 && p.kills >= 4).map((p) => p.champ?.name || p.name));
+  const lich = L.me.champ?.id === 'Nidalee' && L.me.itemIds.includes(LICH_BANE);
+  if (!v || !v.fed) {
     // Første gang i kampen (eller efter opdatering): intet at annoncere, bare husk tilstanden.
-    app.voice = { afford: new Set(afford), skillNext: L.skill.next, core, level: L.me.level, fed, winconState };
+    app.voice = { fed, lich };
     return;
   }
-  // "X er fed" (kun med enemyAlerts): nye modstandere med høj KDA siden sidst.
+  // "X is fed" (kun med enemyAlerts): én gang pr. modstander pr. kamp - delt med live-coachens "fed" (app.fedSpoken).
+  const fedSpoken = app.fedSpoken || (app.fedSpoken = new Set());
   if (app.cfg.enemyAlerts) {
-    const newFed = [...fed].filter((n) => !v.fed?.has(n));
-    if (newFed.length) say('fed', `${newFed.join(' and ')} ${newFed.length > 1 ? 'are' : 'is'} fed${enemyWincon && newFed.includes(enemyWincon) ? ` - ${newFed.length > 1 ? `${enemyWincon} is ` : ''}their wincon` : ''}`);
-    // Tidlig advarsel: deres wincon går fra jævn/bagud til foran (fed siges ovenfor).
-    if (winconState === 'ahead' && ['even', 'behind'].includes(v.winconState)) say('wincon', `${enemyWincon}, their wincon, is getting ahead`);
+    const newFed = [...fed].find((n) => !v.fed.has(n) && !fedSpoken.has(n));
+    if (newFed && say('fed', `${newFed} is fed - don't fight ${newFed} alone`)) fedSpoken.add(newFed);
   }
-  // "Råd til": et forslag du ikke længere har råd til, må siges igen senere. Et der bare falder ud af listen, glemmes ikke.
-  for (const a of L.advice) if (!a.canAfford) v.afford.delete(a.id);
-  const newAfford = afford.filter((id) => !v.afford.has(id));
-  // Kun det vigtigste forslag (de står i prioriteret rækkefølge) - kort besked midt i en kamp.
-  // Blev beskeden ikke sagt (samme slags for nylig), prøves den igen næste gang.
-  // Med live-coachen som en direkte besked (du har allerede guldet - tiden i basen er det eneste der koster).
-  const affordText = (id) => (app.cfg.liveCoach && !L.me.isDead ? `Recall and buy ${itemName(id)}` : `Can afford ${itemName(id)}`);
-  // Kun det, der er værd at recalle for: et færdigt item eller en komponent til mindst AFFORD_MIN_GOLD. Billige ting
-  // (wards, potions, Long Sword, støvler) siges ikke - de står stadig i vinduet.
-  const worth = (id) => isCompleted(dd.items[id]) || (dd.items[id]?.gold || 0) >= AFFORD_MIN_GOLD;
-  newAfford.filter((id) => !worth(id)).forEach((id) => v.afford.add(id));
-  const sayable = newAfford.filter(worth);
-  if (sayable.length && say('afford', affordText(sayable[0]))) sayable.forEach((id) => v.afford.add(id));
+  // Én recall-linje (afløser "Recall and buy", jgrecall, recall, unspent): højst hver 3. min.
+  const r = recallLine(L);
+  if (r && L.gameTime - (app.recallAt ?? -Infinity) >= RECALL_EVERY && say('recall', r.say)) app.recallAt = L.gameTime;
   announceObjectives(L, say);
-  // Dit eget level 6 (egen tilstand - tilladt). Evelynn får også camouflage.
-  let level6 = false;
-  if (v.level < 6 && L.me.level >= 6) {
-    level6 = true;
-    say('level6', L.me.champ?.id === 'Evelynn' ? 'Level 6 - camouflage and R' : 'Level 6 - R');
-  }
-  let skillNext = L.skill.next ? v.skillNext : null;
-  if (L.skill.next && !v.skillNext) {
-    // "Level 6 - R" dækker allerede R-pointet.
-    if ((level6 && L.skill.next === 'R') || say('skill', `Level up: ${L.skill.next}`)) skillNext = L.skill.next;
-  }
-  // Dit eget power spike: et item fra dit core build er færdigt (egen tilstand - tilladt). Ét ad gangen.
-  const newCore = core.filter((c) => !v.core.includes(c));
-  const done = core.filter((c) => v.core.includes(c));
-  if (newCore.length && say('core', `${itemName(newCore[0])} done - ${done.length + 1} of ${coreList.length} in your core build`)) done.push(newCore[0]);
-  app.voice = { afford: v.afford, skillNext, core: done, level: L.me.level, fed, winconState: winconState || v.winconState };
+  // Nidalees store spike (Lich Bane): siges her kun uden live-coachen (ellers siger coachen "nidlich").
+  if (lich && !v.lich && !app.cfg.liveCoach) say('core', 'Lich Bane spike - play aggressive now');
+  app.voice = { fed: new Set([...v.fed, ...fed]), lich: lich || v.lich };
 }
 
 const AFFORD_MIN_GOLD = 1000;
+const RECALL_EVERY = 180; // højst én recall-linje pr. 3 min. (kamptid)
+
+// Den ene recall-linje: guld >= 1.300, eller råd til næste rigtige komponent/item (mindst 1.000 g). Aldrig mens du er
+// død (du står i butikken) og aldrig inden for 60 sek. før et objective spawner (gå ikke hjem ind i et spawn).
+// Uden live-coachen er det kun fakta ("You can afford X") - ingen ordre.
+function recallLine(L) {
+  if (L.gold == null || L.me.isDead) return null;
+  const item = (L.advice || []).find((a) => a.canAfford && !a.sell && !a.swap && !a.quiet
+    && (isCompleted(dd.items[a.id]) || (dd.items[a.id]?.gold || 0) >= AFFORD_MIN_GOLD));
+  if (L.gold < COACH_RECALL_GOLD && !item) return null;
+  if ((L.objectives || []).some((o) => !o.up && o.in > 0 && o.in <= 60)) return null;
+  const g = L.gold.toLocaleString('en-US');
+  if (!app.cfg.liveCoach) return item ? { say: `You can afford ${itemName(item.id)}`, text: `You can afford ${itemName(item.id)} (${g} g)`, item: item.id } : null;
+  return item ? { say: `Recall - you can buy ${itemName(item.id)}`, text: `Recall - you can buy ${itemName(item.id)} (${g} g)`, item: item.id }
+    : { say: `Recall - you have ${g} gold`, text: `Recall - you have ${g} g to spend`, item: null };
+}
 
 async function updateLive(data) {
   const activeName = data.activePlayer?.riotId || data.activePlayer?.summonerName || '';
@@ -6089,6 +6198,8 @@ async function liveLoop() {
       try { runReplayTest(data); } catch (e) { log(`Replay test failed: ${e.message}`); }
     } else if (app.replayTest?.started && !app.live) {
       aiLiveSummary(app.coach);
+      if (app.gameLog) gameLogWrite();
+      app.gameLog = null;
       log('Replay test: the replay has ended.');
       app.coach = null;
       app.replayTest = { started: false };
@@ -6116,6 +6227,10 @@ async function liveLoop() {
       aiLiveSummary(app.coach);
       app.coach = null;
       app.objSpoken = null;
+      app.fedSpoken = null;
+      app.recallAt = null;
+      if (app.gameLog) gameLogWrite();
+      app.gameLog = null;
       log('The game is over.');
       finishGame();
       broadcast();
@@ -6134,17 +6249,16 @@ async function liveLoop() {
 const COACH_LOW_HP = 0.25;          // under 25 % liv: gå tilbage
 const COACH_LOW_MANA = 0.15;        // under 15 % mana: skub og gå hjem
 const COACH_DOWN_SEC = 8;           // en død spiller tæller kun med, hvis der er mindst 8 sek. til respawn
-const COACH_TEAM_LEAD = 1500;       // holdets item-guld foran/bagud før objective-rådet skifter
-const COACH_FIGHT_LEAD = 3000;      // "I vinder/taber 5v5" (item-guld + 350 g pr. level)
+const COACH_FIGHT_LEAD = 3000;      // "holdet er langt foran/bagud" (teamEdge: kills, tårne, drager, Baron - aldrig item-guld)
+const COACH_BURST = 0.35;           // "lavt liv" siges kun højt efter burst: mindst 35 % af dit liv tabt ...
+const COACH_BURST_SEC = 4;          // ... inden for 4 sek.
 const COACH_LANE_END = 14 * 60;     // laning-fasen (som PHASES)
 const COACH_JG_FRESH = 40;          // deres jungler "lige set" (sek.)
 const COACH_JG_MISSING = 100;       // deres jungler "ikke set" i laning (sek.)
-const COACH_SAY_GAP = 6000;         // mindst 6 sek. mellem to coach-beskeder
 // Skill Capped (se docs/skill-capped-research.md):
 const COACH_BARON_DOWN_SEC = 20;    // "gratis Baron": 2+ flere i live i mindst 20 sek. (eller deres jungler død)
 const COACH_GANK_WINDOW = [150, 210]; // 2:30-3:30: første gank-vindue (scuttle 2:55)
 const COACH_RECALL_GOLD = 1300;     // recall-tjek: guld til et rigtigt item/komponent (mage: Lost Chapter)
-const COACH_UNSPENT_GOLD = 1500;    // ubrugt guld efter laning: gå hjem før næste kamp
 const COACH_DARK_SEAL = new Set(['Leblanc', 'Ahri', 'Nidalee']); // build-siderne: Dark Seal når du har 350 g tilovers
 const DARK_SEAL = '1082';
 const MEJAIS = '3041';
@@ -6156,12 +6270,24 @@ const ORACLE_LENS = '3364';
 // Hvor længe samme slags råd ikke siges igen (sek.). Råd med et unikt id (fx et bestemt tårn) siges kun én gang.
 const COACH_REPEAT = { lowhp: 25, mana: 60, ace: 40, numbers: 30, down: 30, oppdead: 45, obj: 600, lead: 150, behind: 240, fed: 600,
   jgsafe: 40, jgmissing: 120, jgdead: 60, jgfirst: 9999, spike: 30, item: 60, respawn: 60, ward: 120, oracle: 9999, tower: 30, inhib: 60,
-  baron: 120, soul: 120, fight: 180, shutdown: 120, death: 20, ai: 20, recall: 90, unspent: 120, killrecall: 60, oppgone: 45, afterobj: 60,
+  baron: 120, soul: 120, fight: 180, shutdown: 120, death: 20, ai: 20, recall: 180, killrecall: 60, oppgone: 45, afterobj: 60,
   push7: 9999, plates: 120, champ: 9999, seal: 9999, jgplan: 60, jgobj: 90 };
+// Gentagelse tælles pr. råd (id), ikke pr. slags: ét champion-råd må ikke blokere de andre resten af kampen.
+const COACH_REPEAT_PER_ID = new Set(['champ']);
+// Siges aldrig højt (kun i vinduet): alt der sammenligner med modstandernes items/CS (lead, item, behind, fight),
+// butikstips (ward, seal, oracle), recall/objective (siges af announce - én linje), og det spilleren selv kan se.
+const COACH_QUIET = new Set(['lead', 'item', 'behind', 'fight', 'ward', 'seal', 'oracle', 'recall', 'obj', 'afterobj', 'jgmissing']);
 const objThe = (o) => (/^(dragon|drake)$/i.test(o.name) ? 'Dragon' : o.name);
 const LANE_OF_POS = { TOP: 'top', MIDDLE: 'mid', BOTTOM: 'bot', UTILITY: 'bot' };
 const LANE_NAME = { top: 'top', mid: 'mid', bot: 'bot' };
-const isPlayer = (p, name) => Boolean(name) && (p.key === name || p.name === name || p.key.split('#')[0] === name);
+// Navne i kill-feedet kan være Riot ID (Navn#TAG), kun spilnavnet, det gamle summonerName eller (bots) championnavnet.
+// Alle former sammenlignes uden store/små bogstaver - ellers stod holdkammerater som "other" i AI-coachens kill-feed.
+const isPlayer = (p, name) => {
+  if (!name || !p) return false;
+  const n = String(name).toLowerCase();
+  const forms = [p.key, p.name, String(p.key || '').split('#')[0], ...(p.aliases || [])].filter(Boolean).map((x) => String(x).toLowerCase());
+  return forms.includes(n) || (n.includes('#') && forms.includes(n.split('#')[0]));
+};
 
 // Hvor deres jungler sidst blev set: det seneste kill (som drabsmand, hjælper eller offer) eller objective han tog.
 // Stedet = offerets lane (et kill i top-lanen) eller objectivets side. null = ikke set (eller kun i junglen).
@@ -6230,10 +6356,11 @@ const CHAMP_COACH = {
   Nidalee: (L, { t }) => {
     const me = L.me;
     const out = [];
-    if (me.level === 10) out.push({ id: 'nid10', text: 'Nidalee level 10: don\'t take fights now - your cougar only gets stronger at 11', prio: 66 });
-    if (me.level === 11) out.push({ id: 'nid11', text: 'Nidalee level 11: cougar abilities are stronger now - look for fights and invade', prio: 60 });
-    if (me.itemIds.includes(LICH_BANE) && hasTier2Boots(me)) out.push({ id: 'nidlich', text: 'Lich Bane and boots: your big spike - play very aggressive now', prio: 62 });
-    if (t >= 25 * 60) out.push({ id: 'nid25', text: 'After 25 min Nidalee falls off: play front-to-back, keep E heal on your ADC and poke with spears before fights', prio: 34 });
+    // Level 10 og 25+ min. kun i vinduet (for absolut / for langt til at sige højt).
+    if (me.level === 10) out.push({ id: 'nid10', text: 'Nidalee level 10: don\'t take fights now - your cougar only gets stronger at 11', prio: 66, quiet: true });
+    if (me.level === 11) out.push({ id: 'nid11', text: 'Nidalee level 11: cougar abilities are stronger now - look for fights and invade', prio: 60, say: 'Level 11 - cougar spike, look for fights' });
+    if (me.itemIds.includes(LICH_BANE) && hasTier2Boots(me)) out.push({ id: 'nidlich', text: 'Lich Bane and boots: your big spike - play very aggressive now', prio: 62, say: 'Lich Bane spike - play aggressive now' });
+    if (t >= 25 * 60) out.push({ id: 'nid25', text: 'After 25 min Nidalee falls off: play front-to-back, keep E heal on your ADC and poke with spears before fights', prio: 34, quiet: true });
     return out;
   },
 };
@@ -6249,11 +6376,12 @@ const CHAMP_NOTES = {
   Ahri: 'Ahri (Skill Capped): Deathfire Touch; W at max range; save W to dodge; level 3 with 2 points in Q clears casters -> push and free recall/roam.',
 };
 
-// Råd lige nu, vigtigste først: { key, id, text, prio }. id = hvad der tæller som "samme råd".
+// Råd lige nu, vigtigste først: { key, id, text, prio, say?, quiet? }. id = hvad der tæller som "samme råd".
+// text = vinduet; say = den korte talte udgave (højst 10 ord, ellers bruges text hvis den er kort nok); quiet = kun vinduet.
 function liveCoachCalls(L) {
   if (!L || L.gameTime < 90) return [];
   const calls = [];
-  const add = (key, text, prio, id = key) => calls.push({ key, id, text, prio });
+  const add = (key, text, prio, id = key, o = {}) => calls.push({ key, id, text, prio, ...(o.say ? { say: o.say } : {}), ...(o.quiet || COACH_QUIET.has(key) ? { quiet: true } : {}) });
   const me = L.me;
   const t = L.gameTime;
   const down = (list) => list.filter((p) => p.isDead && p.respawn >= COACH_DOWN_SEC).length;
@@ -6270,18 +6398,23 @@ function liveCoachCalls(L) {
   const laning = t < COACH_LANE_END;
   const opp = L.matchup?.player;
   const alive = !me.isDead;
-  const power = (list) => list.filter((p) => !p.isDead).reduce((s, p) => s + p.itemGold + p.level * 350, 0);
   const myTeam = me.team;
   const J = enemyJunglerSeen(L);
   const champId = me.champ?.id || '';
 
   // --- Overlev ---
-  if (alive && L.hp != null && L.hp < COACH_LOW_HP) add('lowhp', 'Low HP - back off now', 100);
-  else if (alive && L.mana != null && L.mana < COACH_LOW_MANA) add('mana', L.gold >= 900 ? 'Low mana - shove the wave under their tower, then recall and buy' : 'Low mana - push the wave and recall', 58);
+  // Lavt liv: Nidalee i junglen er under 25 % midt i en clear hele tiden (og healer med E) - højt kun efter burst
+  // (mindst 35 % af livet tabt på 4 sek. = en rigtig kamp), ellers kun i vinduet.
+  if (alive && L.hp != null && L.hp < COACH_LOW_HP) add('lowhp', 'Low HP - back off now', 100, 'lowhp', { quiet: !L.hpBurst });
+  else if (alive && L.mana != null && L.mana < COACH_LOW_MANA && !(L.gold >= COACH_RECALL_GOLD)) {
+    // Med guld til et item er det recall-linjen der gælder (én recall-linje).
+    if (jungle) add('mana', 'Low mana - finish camp, recall if no objective', 58, 'mana', { quiet: true });
+    else add('mana', 'Low mana - push the wave and recall', 58);
+  }
 
   // --- Antal: døde modstandere giver et vindue - døde holdkammerater betyder at du skal væk ---
   if (L.enemies.length >= 5 && enemiesDown === L.enemies.length) {
-    add('ace', target ? `Ace - take ${objThe(target)} and head for their base` : 'Ace - head for their base and take towers now', 95);
+    add('ace', target ? `Ace - take ${objThe(target)}, then push mid` : 'Ace - push mid and take towers now', 95);
   } else if (enemiesDown >= 2 && enemiesDown > alliesDown) {
     // Skill Cappeds "gratis Baron": kun når deres jungler er død, eller I har 2+ flere i live i mindst 20 sek.
     // (Baron tæller som en 6. fjende). Ellers dragen/et tårn i stedet.
@@ -6301,7 +6434,8 @@ function liveCoachCalls(L) {
     const ours = L.allies.some((p) => isPlayer(p, e.KillerName));
     if (e.EventName === 'BaronKill') {
       add('baron', ours ? 'You have Baron - push two lanes at once, and stay close enough to fight'
-        : 'They have Baron - defend under towers, clear waves, and take no fights out on the map', 79, `baron:${e.EventTime}`);
+        : 'They have Baron - defend under towers, clear waves, and take no fights out on the map', 79, `baron:${e.EventTime}`,
+      { say: ours ? 'Baron is yours - push two lanes together' : 'They have Baron - defend, clear waves' });
     } else if (e.EventName === 'DragonKill' && /elder/i.test(e.DragonType || '')) {
       add('baron', ours ? 'You have Elder - force fights now while it lasts' : 'They have Elder - avoid fights until it runs out', 81, `elder:${e.EventTime}`);
     }
@@ -6310,11 +6444,12 @@ function liveCoachCalls(L) {
     if (t - s.t > 90) continue;
     const theirs = s.owner !== myTeam; // det faldne tårn/inhibitor var deres
     if (s.kind === 'inhib') {
-      add('inhib', theirs ? 'Their inhibitor is down - push the other lanes and take Baron or Dragon while super minions push'
-        : 'Your inhibitor is down - clear super minions, and take no fights out on the map', 77, `inhib:${s.id}`);
+      if (theirs) add('inhib', 'Their inhibitor is down - push the other lanes and take Baron or Dragon while super minions push', 77, `inhib:${s.id}`, { quiet: true });
+      else add('inhib', 'Your inhibitor is down - clear super minions, and take no fights out on the map', 77, `inhib:${s.id}`, { say: 'Your inhibitor is down - clear super minions' });
     } else if (s.outer && myLane && s.lane === myLane && !jungle) {
       add('tower', theirs ? `Their ${s.lane} outer tower is down - rotate to ${next ? objThe(next) : 'mid'} and push the next tower with your team`
-        : `Your ${s.lane} outer tower fell - move toward your team, and don't farm alone out there`, 56, `tower:${s.id}`);
+        : `Your ${s.lane} outer tower fell - move toward your team, and don't farm alone out there`, 56, `tower:${s.id}`,
+      { say: theirs ? `Their ${s.lane} tower is down - rotate with your team` : `Your ${s.lane} tower fell - group with your team` });
     }
   }
   // Sjæl-point: den næste drage afgør meget.
@@ -6323,49 +6458,63 @@ function liveCoachCalls(L) {
     const mine = L.score[myTeam]?.dragons || 0;
     const theirs = L.score[myTeam === 'ORDER' ? 'CHAOS' : 'ORDER']?.dragons || 0;
     if (mine === 3 || theirs === 3) {
-      add('soul', `${mine === 3 && theirs === 3 ? 'Both teams are' : mine === 3 ? 'You are' : 'They are'} at soul point - the next Dragon is the most important in the game: be there first`, 76, `soul:${dragonSoon.at}`);
+      add('soul', `${mine === 3 && theirs === 3 ? 'Both teams are' : mine === 3 ? 'You are' : 'They are'} at soul point - the next Dragon is the most important in the game: be there first`, 76, `soul:${dragonSoon.at}`,
+        { say: dragonSoon.up ? 'Soul point Dragon is up - be there first' : `Soul point Dragon in ${Math.max(0, Math.round(dragonSoon.in))} - be there first` });
     }
   }
 
-  // --- Objective om ca. 1 minut: hvad holdet skal gøre, ud fra holdets item-guld ---
+  // --- Objective om ca. 1 minut (kun vinduet - den talte linje kommer fra announceObjectives, én pr. spawn) ---
+  // Foran/bagud KUN ud fra kill-feedet, tårne og drager (teamEdge) - aldrig modstandernes item-guld.
   const soon = objs.find((o) => !o.up && o.in <= 60 && o.in > 35 && ['dragon', 'baron', 'herald', 'grubs'].includes(o.key));
   if (soon && alive) {
-    const diff = L.allies.reduce((s, p) => s + p.itemGold, 0) - L.enemies.reduce((s, p) => s + p.itemGold, 0);
-    // Skill Capped: saml jer ikke et helt minut før - skub bølgen (mid først) og gå hjem/køb, så I kommer frisk.
-    const text = diff >= COACH_TEAM_LEAD ? `${soon.name} in 1 minute - you're ahead: push your wave now, and be at ${objThe(soon)} just before it spawns`
-      : diff <= -COACH_TEAM_LEAD ? `${soon.name} in 1 minute - you're behind: give it if they're set up, and take waves and towers on the other side`
-      : `${soon.name} in 1 minute - push your wave first, then go to ${objThe(soon)}`;
+    const edge = teamEdge(L);
+    const text = edge.side === 'ahead' ? `${soon.name} in 1 minute - your team is ahead (${edge.why}): ${objectiveLine(L, soon).replace(/^.* in 60 - /, '')}, and be at ${objThe(soon)} first`
+      : edge.side === 'behind' ? `${soon.name} in 1 minute - your team is behind (${edge.why}): if they are there first, take camps, waves or towers on the other side`
+      : objectiveLine(L, soon);
     add('obj', text, 75, `obj:${soon.key}@${soon.at}`);
-    // Vision før objectivet.
-    if (t >= 360 && L.gold >= 75 && !me.itemIds.includes(CONTROL_WARD)) add('ward', `Buy a Control Ward for ${objThe(soon)}`, 48, `ward:${soon.at}`);
+    // Vision før objectivet (kun vinduet: "køb" betyder recall for en jungler).
+    if (t >= 360 && L.gold >= 75 && !me.itemIds.includes(CONTROL_WARD)) add('ward', `Buy a Control Ward for ${objThe(soon)} next time you're in base`, 48, `ward:${soon.at}`);
   }
   // Død lige nu: brug tiden.
   // Kun når objectivet er oppe eller kommer inden for ca. 45 sek. efter du er i live - ellers er det bedre at farme. Junglere
   // clearer camps på vejen (programmet kan ikke se, hvilke camps der er oppe).
-  if (me.isDead && me.respawn > 0 && me.respawn <= 10 && next && (next.up || next.in - me.respawn <= 45)) add('respawn', `You respawn in ${Math.ceil(me.respawn)} sec - buy and ${me.position === 'JUNGLE' ? `clear camps on the way to ${objThe(next)}` : `go to ${objThe(next)}`}`, 74, `respawn:${next.at}`);
+  if (me.isDead && me.respawn > 0 && me.respawn <= 10 && next && (next.up || next.in - me.respawn <= 45)) {
+    add('respawn', `You respawn in ${Math.ceil(me.respawn)} sec - buy and ${jungle ? `clear camps on the way to ${objThe(next)}` : `go to ${objThe(next)}`}`, 74, `respawn:${next.at}`,
+      { say: jungle ? `Respawn soon - clear camps toward ${objThe(next)}` : `Respawn soon - go to ${objThe(next)}` });
+  }
 
-  // --- 5 mod 5: hvem vinder en kamp lige nu? (efter laning) ---
+  // --- Holdet mod holdet (efter laning, kun vinduet): kills, tårne, drager, Baron - aldrig item-guld ---
   if (!laning && alive && enemiesDown === 0 && alliesDown === 0) {
-    const diff = power(L.allies) - power(L.enemies);
-    if (diff >= COACH_FIGHT_LEAD) add('fight', `You win a 5v5 right now - look for the fight at ${next ? objThe(next) : 'the next tower'}`, 62);
-    else if (diff <= -COACH_FIGHT_LEAD) add('fight', 'You lose a 5v5 right now - avoid fights, farm safely and wait for their mistake', 61);
+    const edge = teamEdge(L);
+    if (edge.score >= COACH_FIGHT_LEAD) add('fight', `Your team is well ahead (${edge.why}) - look for the fight at ${next ? objThe(next) : 'the next tower'}`, 62);
+    else if (edge.score <= -COACH_FIGHT_LEAD) add('fight', `Your team is well behind (${edge.why}) - avoid fights, farm safely and wait for their mistake`, 61);
   }
 
   // --- Deres jungler ---
-  if (J && laning) {
-    if (J.jg.isDead && J.jg.respawn >= 15) {
-      add('jgdead', jungle ? `Their jungler is dead - invade their jungle${next ? ` or take ${objThe(next)}` : ''}` : 'Their jungler is dead - push hard in your lane now',
-        72, `jgdead:${Math.round((t + J.jg.respawn) / 5)}`);
-    } else if (J.seen?.lane && J.ago <= COACH_JG_FRESH) {
+  // Død: gælder hele kampen (også efter 14:00).
+  if (J && J.jg.isDead && J.jg.respawn >= 15) {
+    const text = jungle ? `Their jungler is dead - invade${next ? ` or take ${objThe(next)}` : ' their jungle'}`
+      : laning ? 'Their jungler is dead - push hard in your lane now'
+        : `Their jungler is dead - ${next ? `take ${objThe(next)}` : 'push a tower'} now`;
+    add('jgdead', text, 72, `jgdead:${Math.round((t + J.jg.respawn) / 5)}`);
+  } else if (J && laning) {
+    if (J.seen?.lane && J.ago <= COACH_JG_FRESH) {
       if (jungle) {
-        const other = J.seen.lane === 'top' ? 'bot side and Dragon' : 'top side and Void Grubs/Herald';
-        add('jgsafe', `Their jungler is ${J.seen.lane} - take ${other}`, 60, `jgsafe:${J.seen.t}`);
+        // Mid giver intet "andet side"-råd. Top -> bot side (Dragon), bot -> top side (grubs/Herald).
+        if (J.seen.lane !== 'mid') {
+          const other = J.seen.lane === 'top' ? 'bot' : 'top';
+          const obj = objs.find((o) => o.side === other && (o.up || o.in <= 90));
+          add('jgsafe', `Their jungler showed ${J.seen.lane} - play ${other} side${obj ? ` and take ${objThe(obj)}` : ''}`, 60, `jgsafe:${J.seen.t}`,
+            obj ? { say: `Their jungler showed ${J.seen.lane} - take ${objThe(obj)}` } : { quiet: true });
+        }
       } else if (myLane && J.seen.lane !== myLane && alive) {
-        add('jgsafe', `Their jungler was ${J.seen.lane} ${Math.round(J.ago)} sec ago - you're safe: push your wave`, 55, `jgsafe:${J.seen.t}`);
+        add('jgsafe', `Their jungler was ${J.seen.lane} ${Math.round(J.ago)} sec ago - you're safe: push your wave`, 55, `jgsafe:${J.seen.t}`,
+          { say: `Their jungler was ${J.seen.lane} - push your wave` });
       }
     } else if (!jungle && alive && t >= COACH_GANK_WINDOW[0]) {
       const since = J.seen ? J.ago : t - 90; // junglerne starter 1:30
-      if (!J.seen && t >= COACH_GANK_WINDOW[0] && t <= COACH_GANK_WINDOW[1]) add('jgfirst', 'First gank window (2:30-3:30) - play safe, and ward the river', 50, 'jgfirst');
+      if (!J.seen && t >= COACH_GANK_WINDOW[0] && t <= COACH_GANK_WINDOW[1]) add('jgfirst', 'First gank window (2:30-3:30) - play safe, and ward the river', 50, 'jgfirst',
+        { say: 'First gank window - play safe and ward river' });
       else if (since >= COACH_JG_MISSING) add('jgmissing', `Their jungler not seen for ${mmss(since)} - play safe, and don't push without a ward`, 35, `jgmissing:${Math.floor(since / 120)}`);
     }
   }
@@ -6374,16 +6523,17 @@ function liveCoachCalls(L) {
   if (opp && !jungle && alive && laning) {
     if (opp.isDead && opp.respawn >= 10) add('oppdead', `${name(opp)} is dead - push the wave and hit the tower`, 70, `oppdead:${Math.round((t + opp.respawn) / 5)}`);
     else if (!opp.isDead) {
-      // Power spikes: level 2, level 6 og færdige items.
+      // Power spikes: level 2 og 6 (levels opdateres ved hvert synligt øjeblik i lanen).
       if (t < 150 && me.level >= 2 && opp.level < 2) add('spike', 'You hit level 2 first - go in and trade now', 68, 'lvl2-me');
       else if (t < 150 && opp.level >= 2 && me.level < 2) add('spike', `${name(opp)} hit level 2 first - back off until you're 2 too`, 66, 'lvl2-opp');
       if (me.level >= 6 && opp.level < 6) add('spike', `You have ult, ${name(opp)} doesn't - look for an all-in now`, 69, 'lvl6-me');
       else if (opp.level >= 6 && me.level < 6) add('spike', `${name(opp)} has ult before you - play safe until you're 6`, 67, 'lvl6-opp');
+      // Items er "sidst set" - kun vinduet.
       const ci = completedCount(me) - completedCount(opp);
-      if (ci > 0) add('item', `You have one more finished item than ${name(opp)} - take trades now`, 52, `item-me:${completedCount(me)}`);
-      else if (ci < 0) add('item', `${name(opp)} has one more finished item - avoid long trades`, 51, `item-opp:${completedCount(opp)}`);
-      const bal = balanceOf(me, opp, name(opp));
-      if (bal.side === 'opp') add('behind', `You're behind ${name(opp)} - farm under tower and don't fight without your jungler`, 40);
+      if (ci > 0) add('item', `You have one more finished item than ${name(opp)} (last seen) - take trades now`, 52, `item-me:${completedCount(me)}`);
+      else if (ci < 0) add('item', `${name(opp)} has one more finished item (last seen) - avoid long trades`, 51, `item-opp:${completedCount(opp)}`);
+      const bal = killBalance(L, me, opp, name(opp));
+      if (bal.side === 'opp') add('behind', `You're behind ${name(opp)} (${bal.why[0]}) - farm under tower and don't fight without your jungler`, 40);
     }
   }
   const lead = leadAdvice(L, objs);
@@ -6395,67 +6545,76 @@ function liveCoachCalls(L) {
   if (alive && !jungle && laning) {
     // Efter et solo-kill i laning (level 6 eller lavere): gå hjem i stedet for at grådig-pushe.
     if (lastKill && t - lastKill.EventTime <= 10 && me.level <= 6 && opp && isPlayer(opp, lastKill.VictimName)) {
-      add('killrecall', `You killed ${name(opp)} - push the wave and recall now, so you don't give the lead away`, 71, `killrecall:${lastKill.EventTime}`);
+      add('killrecall', `You killed ${name(opp)} - push the wave and recall now, so you don't give the lead away`, 71, `killrecall:${lastKill.EventTime}`,
+        { say: `You killed ${name(opp)} - push and recall now` });
     } else if (oppDeadLong && L.gold >= 800) {
       // 8-sekunders-reglen (mid ca. 4 sek.): hans respawn + gåturen er din gratis recall.
-      add('oppgone', `${name(opp)} is gone for ${Math.round(opp.respawn)} sec - push the wave and recall now (free recall)`, 70.5, `oppgone:${Math.round((t + opp.respawn) / 5)}`);
+      add('oppgone', `${name(opp)} is gone for ${Math.round(opp.respawn)} sec - push the wave and recall now (free recall)`, 70.5, `oppgone:${Math.round((t + opp.respawn) / 5)}`,
+        { say: `${name(opp)} is dead - push and recall now` });
     }
   }
-  if (alive && laning && L.gold >= COACH_RECALL_GOLD && ((L.hp != null && L.hp < 0.6) || (L.mana != null && L.mana < 0.35))) {
-    add('recall', `You have ${L.gold.toLocaleString('en-US')} g and are low on HP/mana - push the wave, recall and buy`, 57, `recall:${Math.floor(t / 60)}`);
-  }
-  if (alive && !laning && L.gold >= COACH_UNSPENT_GOLD) {
-    add('unspent', `You're holding ${L.gold.toLocaleString('en-US')} g - recall and buy before the next fight`, 59, `unspent:${Math.floor(t / 90)}`);
-  }
+  // Den ene recall-linje (samme regel som stemmen i announce, der siger den - her kun vinduet).
+  const rl = recallLine(L);
+  if (rl) add('recall', rl.text, 57, `recall:${Math.floor(t / RECALL_EVERY)}`);
   // Kæmp ikke lige efter et objective - skub bølger eller gå hjem (fjenden har brugt tiden til at samle sig).
   const lastObj = [...(L.events || [])].reverse().find((e) => ['DragonKill', 'BaronKill', 'HeraldKill', 'HordeKill'].includes(e.EventName));
   if (alive && lastObj && t - lastObj.EventTime <= 20 && L.allies.some((p) => isPlayer(p, lastObj.KillerName)) && lastObj.EventName !== 'BaronKill') {
     add('afterobj', 'You took it - don\'t fight now: push the waves or recall', 63, `afterobj:${lastObj.EventTime}`);
   }
-  if (alive && myLane === 'mid' && laning && me.level >= 7) add('push7', 'Level 7: stop freezing - push the wave fast, and use the time to ward or roam', 33, 'push7');
+  if (alive && myLane === 'mid' && laning && me.level >= 7) add('push7', 'Level 7: stop freezing - push the wave fast, and use the time to ward or roam', 33, 'push7',
+    { say: 'Level 7 - push fast, then ward or roam' });
   if (alive && !jungle && t < COACH_LANE_END && t >= 300 && oppDeadLong && opp.respawn >= 15) {
     add('plates', 'Plates fall at 14:00 - hit the tower while they\'re dead', 49, `plates:${Math.round((t + opp.respawn) / 5)}`);
   }
-  // Jungle (Skill Capped S16): scuttle 2:55, 2. scuttle lige efter 5:00 (den mest værdifulde camp), farm ikke med
-  // guld til et item (gå hjem), og drage frem for voidgrubs.
+  // Jungle (Skill Capped S16): scuttle og drage frem for voidgrubs. Scuttle-tiderne er ikke tjekket mod den nuværende
+  // patch - derfor kun i vinduet.
   if (alive && jungle && t < COACH_LANE_END) {
-    if (t >= 160 && t < 175) add('jgplan', 'Scuttle spawns at 2:55 - finish your clear and be ready at the river', 52, 'scuttle1');
-    if (t >= 285 && t < 300) add('jgplan', 'Second scuttle spawns right after 5:00 - the most valuable camp right now', 51, 'scuttle2');
-    if (L.gold >= COACH_RECALL_GOLD && t >= 240) add('jgplan', `You have ${L.gold.toLocaleString('en-US')} g - recall and buy before you keep clearing`, 56, `jgrecall:${Math.floor(t / 90)}`);
+    if (t >= 160 && t < 175) add('jgplan', 'Scuttle spawns at 2:55 - finish your clear and be ready at the river', 52, 'scuttle1', { quiet: true });
+    if (t >= 285 && t < 300) add('jgplan', 'Second scuttle spawns right after 5:00 - the most valuable camp right now', 51, 'scuttle2', { quiet: true });
     const grubs = objs.find((o) => o.key === 'grubs' && (o.up || o.in <= 30));
     const drake = objs.find((o) => o.key === 'dragon' && (o.up || o.in <= 60));
-    if (grubs && drake) add('jgobj', 'Dragon and Void Grubs at the same time: take Dragon - grubs are a luxury (Skill Capped S16)', 53, `jgobj:${drake.at}`);
+    if (grubs && drake) add('jgobj', 'Dragon and Void Grubs at the same time: take Dragon - grubs are a luxury (Skill Capped S16)', 53, `jgobj:${drake.at}`,
+      { say: 'Grubs and Dragon together - pick Dragon' });
   }
   // Champion-råd fra Skill Cappeds guides.
   if (alive && COACH_DARK_SEAL.has(champId) && L.gold >= 350 && t < 900 && !me.itemIds.includes(DARK_SEAL) && !me.itemIds.includes(MEJAIS)) {
     add('seal', 'Buy Dark Seal next time you\'re in base (you have 350 g)', 32, 'seal');
   }
-  if (alive && champId === 'Leblanc' && me.level >= 7 && me.level <= 10) add('champ', 'LeBlanc level 7-10: your normal W hits hardest - use ult W to close the gap', 31, 'lb7');
-  if (alive && champId === 'Leblanc' && me.level >= 11) add('champ', 'LeBlanc level 11: ult W is strongest again', 31, 'lb11');
-  if (alive && champId === 'Ahri' && me.level === 3 && t < 300) add('champ', 'Ahri level 3: two Qs clear casters - push the wave and take a free recall or roam', 31, 'ahri3');
+  if (alive && champId === 'Leblanc' && me.level >= 7 && me.level <= 10) add('champ', 'LeBlanc level 7-10: your normal W hits hardest - use ult W to close the gap', 31, 'lb7', { quiet: true });
+  if (alive && champId === 'Leblanc' && me.level >= 11) add('champ', 'LeBlanc level 11: ult W is strongest again', 31, 'lb11', { quiet: true });
+  if (alive && champId === 'Ahri' && me.level === 3 && t < 300) add('champ', 'Ahri level 3: two Qs clear casters - push the wave and take a free recall or roam', 31, 'ahri3', { quiet: true });
   const champTips = CHAMP_COACH[champId];
-  if (alive && champTips) for (const tip of champTips(L, { t, laning, J, jungle })) add('champ', tip.text, tip.prio ?? 31, tip.id);
+  if (alive && champTips) for (const tip of champTips(L, { t, laning, J, jungle })) add('champ', tip.text, tip.prio ?? 31, tip.id, { say: tip.say, quiet: tip.quiet });
 
   // --- Shutdowns ---
+  // "X is fed": højt én gang pr. modstander pr. kamp - delt med announce (app.fedSpoken), ellers kun vinduet.
   const fed = L.enemy?.fed?.[0];
-  if (fed && alive) add('fed', `${name(fed)} is fed - only fight ${name(fed)} together with your team`, 45, `fed:${name(fed)}`);
+  if (fed && alive) add('fed', `${name(fed)} is fed - only fight ${name(fed)} together with your team`, 45, `fed:${name(fed)}`,
+    { say: `${name(fed)} is fed - don't fight ${name(fed)} alone`, quiet: Boolean(app.fedSpoken?.has(name(fed))) });
   for (const p of L.enemies) {
     const n = killStreak(L, p);
-    if (n >= 3 && !p.isDead) { add('shutdown', `${name(p)} has ${n} kills in a row and a big shutdown - focus ${name(p)} in the next fight`, 47, `shut:${name(p)}:${n}`); break; }
+    // Højt én gang pr. stime (id = antal dødsfald før stimen); tallet opdateres kun i vinduet.
+    if (n >= 3 && !p.isDead) { add('shutdown', `${name(p)} has ${n} kills in a row and a big shutdown - focus ${name(p)} in the next fight`, 47, `shut:${name(p)}:${killStats(L, p).deaths}`,
+      { say: `${name(p)} has a big shutdown - focus ${name(p)}` }); break; }
   }
   const mine = killStreak(L, me);
-  if (mine >= 3 && alive) add('shutdown', 'You have a big shutdown on you - play safe and don\'t die for nothing', 46, `myshut:${mine}`);
+  if (mine >= 3 && alive) add('shutdown', 'You have a big shutdown on you - play safe and don\'t die for nothing', 46, `myshut:${mine}`, { quiet: true });
 
   // --- Lige død: hvad du skal gøre anderledes (kort, mens det er frisk) ---
   const myDeath = [...(L.events || [])].reverse().find((e) => e.EventName === 'ChampionKill' && isPlayer(me, e.VictimName));
   if (myDeath && t - myDeath.EventTime <= 8) {
     const n = (L.enemies.some((p) => isPlayer(p, myDeath.KillerName)) ? 1 : 0) + (myDeath.Assisters || []).length;
     const byJungler = J && (isPlayer(J.jg, myDeath.KillerName) || (myDeath.Assisters || []).some((a) => isPlayer(J.jg, a)));
-    const text = byJungler && myDeath.EventTime < COACH_LANE_END ? 'Died to a gank - next time: ward the river and only push when you know where their jungler is'
-      : n >= 3 ? `Died vs ${n} - don't go in before your team is there`
-      : opp && isPlayer(opp, myDeath.KillerName) && completedCount(opp) > completedCount(me) ? `Died 1v1 while ${name(opp)} had more items - wait for your item before trading`
-      : null;
-    if (text) add('death', text, 73, `death:${myDeath.EventTime}`);
+    const early = myDeath.EventTime < COACH_LANE_END;
+    // Gank-teksten handler om at pushe en lane - kun for lanere. Jungleren: "track ham før du invaderer".
+    const text = byJungler && early && jungle ? 'Died to their jungler - track him before invading'
+      : byJungler && early ? 'Died to a gank - next time: ward the river and only push when you know where their jungler is'
+        : n >= 3 ? `Died vs ${n} - don't go in before your team is there`
+          : opp && isPlayer(opp, myDeath.KillerName) && completedCount(opp) > completedCount(me) ? `Died 1v1 while ${name(opp)} had more items - wait for your item before trading`
+            : null;
+    const say = !text ? null : byJungler && early && !jungle ? 'Died to a gank - ward river, track their jungler'
+      : /^Died 1v1/.test(text) ? 'Died 1v1 - wait for your item before trading' : null;
+    if (text) add('death', text, 73, `death:${myDeath.EventTime}`, { say });
   }
 
   // --- Vision-trinket (jungle/support efter level 9) ---
@@ -6473,21 +6632,69 @@ function liveCoachCalls(L) {
   return calls.sort((a, b) => b.prio - a.prio);
 }
 
+// Den talte udgave af et råd: say, ellers selve teksten hvis den er kort nok. null = kun vinduet.
+function coachSpoken(x) {
+  if (x.quiet) return null;
+  const text = x.say || x.text;
+  return speakable(text) ? text : null;
+}
+
+// Burst: hvor meget af dit liv du har tabt de sidste 4 sek. (kamptid).
+function hpBurst(c, L) {
+  if (L.hp == null) return false;
+  const h = (c.hpHist || (c.hpHist = [])).filter((x) => L.gameTime - x.t <= COACH_BURST_SEC && x.t <= L.gameTime);
+  h.push({ t: L.gameTime, hp: L.hp });
+  c.hpHist = h;
+  return Math.max(...h.map((x) => x.hp)) - L.hp >= COACH_BURST;
+}
+
+// Hvornår hver modstanders level/CS/items sidst ændrede sig, eller han sidst var med i et kill (= sidst set).
+function trackEnemySeen(c, L) {
+  const seen = c.enemySeen || (c.enemySeen = new Map());
+  for (const p of L.enemies) {
+    const fp = `${p.level}|${p.cs}|${p.itemIds.join('.')}`;
+    const s = seen.get(p.key);
+    if (!s || s.fp !== fp) seen.set(p.key, { fp, t: L.gameTime });
+  }
+  for (const e of L.events || []) {
+    if (e.EventName !== 'ChampionKill') continue;
+    for (const p of L.enemies) {
+      if (isPlayer(p, e.KillerName) || isPlayer(p, e.VictimName) || (e.Assisters || []).some((a) => isPlayer(p, a))) {
+        const s = seen.get(p.key);
+        if (s && e.EventTime > s.t) s.t = e.EventTime;
+      }
+    }
+  }
+}
+
 // Kaldes fra live-løkken: gem rådene til vinduet og sig det vigtigste nye højt (hvis stemmen er slået til).
+// Stemmen går gennem den fælles port i speak() (budget for ALT der siges højt).
 function runLiveCoach(L) {
   if (!app.cfg.liveCoach) { app.coach = null; return; }
   const c = app.coach || (app.coach = { calls: [], said: new Map(), lastSay: 0, ai: null, aiCalls: 0, aiUsd: 0, aiAt: 0, aiBusy: false, aiSeen: 0, aiError: null });
+  gameLogTime(L);
+  L.hpBurst = hpBurst(c, L);
+  trackEnemySeen(c, L);
   c.calls = liveCoachCalls(L);
+  // Alle råd der vises i vinduet (de 3 øverste) gemmes i kampens coach-log - én gang pr. råd.
+  const g = gameLogFile();
+  for (const x of c.calls.slice(0, 3)) {
+    if (g.shownIds.has(x.id)) continue;
+    g.shownIds.add(x.id);
+    gameLogAdd('shown', { key: x.key, text: x.text });
+  }
   runAiLive(L, c);
-  if (!app.cfg.voice || Date.now() - c.lastSay < COACH_SAY_GAP) return;
+  if (!app.cfg.voice) return;
   const now = Date.now();
   const gap = (x) => (COACH_REPEAT[x.key] || 60) * 1000;
-  const fresh = c.calls.find((x) => now - (c.said.get(x.id) || -Infinity) > Math.max(gap(x), 30000) && now - (c.said.get(x.key) || -Infinity) > gap(x));
+  const fresh = c.calls.find((x) => coachSpoken(x) && now - (c.said.get(x.id) || -Infinity) > Math.max(gap(x), 30000)
+    && (COACH_REPEAT_PER_ID.has(x.key) || now - (c.said.get(x.key) || -Infinity) > gap(x)));
   if (!fresh) return;
-  if (speak(`coach-${fresh.key}`, fresh.text)) {
+  if (speak(`coach-${fresh.key}`, coachSpoken(fresh))) {
     c.said.set(fresh.id, now);
     c.said.set(fresh.key, now);
     c.lastSay = now;
+    if (fresh.key === 'fed') (app.fedSpoken || (app.fedSpoken = new Set())).add(fresh.id.replace(/^fed:/, ''));
   }
 }
 
@@ -6513,7 +6720,15 @@ function runReplayTest(data) {
   if (!L) return;
   L.gold = null;
   L.replay = true;
-  if (!t.started) { t.started = true; app.coach = null; t.file = path.join(path.dirname(HISTORY_FILE), `ai-replay-test-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`); log(`Replay test (saved to ${path.basename(t.file)}): following ${L.me.champ?.name || 'you'} (${L.me.position || '?'}).`); }
+  // Replays sender ingen hændelser for monstre: Void Grubs kun 90 sek. efter spawn ("kan være taget").
+  if (L.objectives) L.objectives = objectiveTimers(L.events, L.gameTime, L.score, true);
+  if (!t.started) {
+    t.started = true;
+    app.coach = null;
+    t.file = path.join(path.dirname(HISTORY_FILE), `ai-replay-test-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`);
+    app.gameLog = { spoken: [], shown: [], shownIds: new Set(), file: t.file, replay: true };
+    log(`Replay test (saved to ${path.basename(t.file)}): following ${L.me.champ?.name || 'you'} (${L.me.position || '?'}).`);
+  }
   if (t.lastTime != null && L.gameTime < t.lastTime - 5) { app.coach = null; log('Replay test: rewound - starting over.'); }
   t.lastTime = L.gameTime;
   runLiveCoach(L);
@@ -6521,18 +6736,22 @@ function runReplayTest(data) {
 }
 
 // ---------- AI live-coach (Claude) - kun med liveCoach + aiLiveCoach og en API-nøgle ----------
-// Hvert minut og ved store hændelser (dit dødsfald, objectives, tårne, inhibitors, ace) får Claude kampens tilstand lige
+// Kun ved hændelser (dit kill/dødsfald, objectives, tårne, inhibitors, ace, en kamp) og ca. 60 sek. før et objective -
+// aldrig mens du er død (medmindre du er i live inden for 10 sek.) - får Claude kampens tilstand lige
 // nu (kun champions - ingen spillernavne) og svarer med højst ét kort råd, eller ingenting. Koster penge pr. kald:
 // stopper ved aiLiveMaxUsd pr. kamp. Svaret bliver til et råd i listen (og stemmen) som de andre.
+const AI_LIVE_TRIGGERS = ['jungler_seen', 'enemies_dead', 'allies_dead', 'opponent_dead', 'danger_unseen', 'none'];
 const AI_LIVE_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['skip', 'say', 'why', 'urgent'],
+  required: ['skip', 'say', 'why', 'urgent', 'importance', 'trigger'],
   properties: {
-    skip: { type: 'boolean', description: 'true if no tip changes what the player should do in the next 30-60 sec.' },
+    skip: { type: 'boolean', description: 'true unless importance >= 4 and trigger != "none".' },
     say: { type: 'string', description: 'The tip read aloud: English, at most 10 words, starts with a verb, exactly one action.' },
     why: { type: 'string', description: 'Short reason based on the numbers, at most 10 words (shown in the window). Never mention the player\'s own deaths or KDA.' },
     urgent: { type: 'boolean', description: 'true if it must be done within 10 sec.' },
+    importance: { type: 'integer', minimum: 1, maximum: 5, description: '5 = changes the game in the next 30 sec (objective/fight/gank). 3 = nice to know. 1 = generic. Be harsh.' },
+    trigger: { type: 'string', enum: AI_LIVE_TRIGGERS, description: 'The opening or danger the tip is based on (see the allowed triggers). "none" if there is none.' },
   },
 };
 // Skill Cappeds principper (genfortalt fra deres gratis videoer - docs/skill-capped-research.md). Bruges af AI-coachen
@@ -6555,29 +6774,41 @@ const AI_LIVE_SYSTEM = [
   'You are a Challenger League of Legends player coaching a player live by voice while he plays. You get the current game state as JSON.',
   'Answer with at most one tip: the most important thing the player should do in the next 30-60 seconds. If nothing changes his next action, set skip=true.',
   'The tip is read aloud mid-game: English, at most 10 words, starts with a verb, exactly ONE action (e.g. "Recall now - Dragon spawns in 90 seconds."). No explanation in the tip itself.',
-  'Always answer in English. Silence is often the best coaching: set skip=true when the tip would mean the same as one in "recentTips", when it would only be "farm safely" / "play safe" again, or when nothing has changed.',
+  'Always answer in English. Set skip=true when the tip would mean the same as one in "recentTips" or "appTips", or when nothing has changed.',
+  'You are only worth hearing when you name an OPENING or a DANGER the player cannot see on his own screen. Default is skip=true. Expect to skip about 3 of every 4 calls.',
+  'Speak only if at least one of these is true, name it in "trigger" and in "why":',
+  ' 1. jungler_seen: the enemy jungler was just shown on one side (enemyJunglerLastSeen.secAgo <= 20) -> what to do on the other side.',
+  ' 2. enemies_dead: 2+ enemies dead with 20+ sec left, or the enemy jungler dead with 30+ sec left -> one objective, turret or invade.',
+  ' 3. allies_dead: 2+ allies dead, or an objective spawning within 45 sec that your team cannot contest -> give it and name the trade.',
+  ' 4. opponent_dead: the player\'s lane opponent died (laners) -> plates / shove / free recall.',
+  ' 5. danger_unseen: a real danger he cannot see: enemy jungler unseen 90+ sec during 2:45-4:30 while the player is low on HP or mana.',
+  'Never say: what to buy, "buy a Control Ward", "clear your camps", "farm", "play safe", "avoid fights", "defend base", "group with your team", "recall" because of low HP (he can see his HP), or anything that "appTips" already says in other words.',
+  'Never give a tip while the player is dead unless he respawns within 10 sec AND trigger 1-3 applies.',
+  'Enemy "lvl", CS, items and item gold are only updated while that enemy is visible. Treat any enemy marked "(stale Ns)" as unknown. Only kills, deaths, assists, turrets, dragons and Baron ("score", "recentEvents") are reliable - never claim a team or player is ahead or behind from items, gold, CS or levels.',
+  'Only mention a turret if it is listed in "turrets" as standing.',
+  'For a jungler: never tell him to recall while an objective he is taking is still in progress (see "objectiveInProgress").',
+  'For a laner ("role"): Dragon/Baron timing is only a reason when his own lane is pushed and he has 50%+ HP and mana.',
   'Never mention the player\'s own deaths or KDA (it tilts him). Save mistakes for the post-game review.',
-  'Short format: "Jax lvl13 2/5/2 147cs 6683g: items" = champion, level, KDA, CS, gold spent on items (roles are under "teams" in the fixed part); "DEAD 42s" = dead for 42 sec. In the kill feed (a) is your team, (e) the enemy team and YOU the player himself. "gold" is what he can spend now - an item costs its full price (Lich Bane approx. 2,900 g), so only tell him to buy what he can afford.',
+  'Short format: "Jax lvl13 2/5/2 147cs 6683g: items" = champion, level, KDA, CS, gold spent on items (roles are under "teams" in the fixed part); "DEAD 42s" = dead for 42 sec; "(stale 95s)" = that enemy\'s level, CS and items were last seen 95 sec ago and may be outdated. In the kill feed (a) is your team, (e) the enemy team and YOU the player himself. "gold" is what he can spend now - an item costs its full price (Lich Bane approx. 2,900 g), so only tell him to buy what he can afford.',
   'The data is the game\'s Live Client Data: levels, items, KDA, CS, who is dead and for how long, the kill feed (who killed whom, with assists), objectives and turrets. There are NO positions - the enemy jungler\'s location is only known from "enemyJunglerLastSeen". Never claim to know where anyone is.',
   'Think like a Challenger player:',
   '- Waves: push the wave under their turret before you recall or roam; freeze near your turret when you are ahead and their jungler is unknown.',
-  '- Back timing: recall when you have gold for a key component and the wave is pushed, ideally 60-90 sec. before an objective, so you return with full HP and a Control Ward.',
+  '- Back timing: recall when you have gold for a key component and the wave is pushed, ideally 60-90 sec. before an objective.',
   '- Objectives: be at Dragon/Baron/Void Grubs 30-60 sec. before they spawn with prio in mid/bot; take them when enemies are dead or seen on the other side; give them up if you are behind and they are ready, and take something else instead (cross-map).',
   '- Enemy jungler: seen on one side = the other side is safe; not seen for long in laning = play safe; dead = pressure or invade.',
   '- Power spikes: level 2, 3 and 6, completed items and ult. Fight when you have spiked and he has not; wait when it is the other way around.',
   '- After laning: sidelanes with vision and info, group for objectives, Baron after a won fight or a dead carry; with Baron/Elder: pressure two lanes, no unnecessary fights.',
   '- Numbers: never fight outnumbered; when 2+ of them are dead, it is time for an objective or a turret.',
   '- Shutdowns: focus a fed carry; do not die yourself when you are worth a lot.',
-  'If the player is dead, give a tip for when he is alive again (e.g. what to buy or where to go).',
   'If there is "playerWeaknesses" (measured in his own previous games), prefer the tip that fixes exactly those when the situation fits - that is where he loses the most games. Follow "junglePlan" for the first 10 minutes.',
   'You cannot see which jungle camps are up. If the player is the jungler, only send him straight to an objective when it is up or spawns within approx. 45 sec. - otherwise: clear camps on the way there.',
   'Hard rules (from Challenger reviews of your earlier tips):',
   '- Respawn windows: an enemy death is only an opening if "deadEnemies" shows enough seconds left: invade/gank 20+ sec., Dragon/Void Grubs/Herald 30+ sec., Baron 40+ sec. Never call someone dead who is not in "deadEnemies".',
   '- You do not know where the player is. Never give a "now" order that needs crossing the map (e.g. bot side to top side) unless the window is 45+ sec.; say "head toward" instead of "go now".',
-  '- Objective calls: only say "take X" when X is up or spawns within 45 sec. AND (2+ enemies dead, or their jungler dead, or "lanes" shows your bot+mid not losing). If "lanes" shows bot or mid losing, or teamGold is behind: give it and name the trade (camps, a turret, Void Grubs on the other side).',
+  '- Objective calls: only say "take X" when X is up or spawns within 45 sec. AND (2+ enemies dead, or their jungler dead, or their jungler was just shown on the other side). If 2+ allies are dead, or "score" shows your team clearly behind on kills and objectives: give it and name the trade (camps, a turret, Void Grubs on the other side).',
   '- Keep the plan: do not reverse an objective call from "recentTips" (take/give) unless a new event in "recentEvents" changed the situation.',
   '- Fights: if 2+ kills happened in the last 10 sec. and the player is alive, only say "back off" or a cleanup action - or skip.',
-  '- Jungler basics: recall when gold is 1,100+ and nothing spawns within 60 sec.; boots by ~10 min if he has none ("noBoots"); after a death, the tip is what to buy and where to go.',
+  '- Jungler basics: boots by ~10 min if he has none ("noBoots"). The app already tells him when to recall - do not.',
   '- Never pull a laner off a wave for an objective that is more than 45 sec. away. Never claim a CS gap under 20.',
   '- "threats" are fed enemies: never send the player alone into the side of the map they were last involved in.',
   'If "appTips" says something different about the same objective than you, say clearly what applies (the app\'s fixed tips about the same objective are hidden).',
@@ -6594,7 +6825,6 @@ function aiLiveTrigger(e, L) {
   if (J && isPlayer(J.jg, e.VictimName)) return true;
   return (L.events || []).filter((x) => x.EventName === 'ChampionKill' && Math.abs(x.EventTime - e.EventTime) <= 15).length >= 2;
 }
-const AI_LIVE_IDLE_MAX = 180000; // er intet sket, spørges der alligevel efter 3 min.
 const AI_OBJ_TOPICS = [/drage|dragon|drake/i, /baron/i, /grubs/i, /herald/i, /atakhan/i, /elder/i];
 const AI_LIVE_MIN_GAP = 30000; // højst ét kald pr. 30 sek. (også ved mange hændelser)
 
@@ -6609,9 +6839,21 @@ function aiBuilding(code, myTeam) {
 function aiLiveState(L) {
   const champ = (p) => p.champ?.name || '?';
   const items = (p) => p.itemIds.filter((id) => isCompleted(dd.items[id]) || isBoots(dd.items[id])).map(itemName);
+  const c = app.coach;
+  // Modstandernes level/CS/items opdateres kun mens de er synlige: "(stale Ns)" når de ikke har ændret sig (eller været
+  // med i et kill) i over 30 sek. - og så ingen item-navne (de kan være forældede).
+  const staleSec = (p) => {
+    if (!L.enemies.includes(p)) return 0;
+    const s = c?.enemySeen?.get(p.key);
+    return s ? Math.max(0, Math.round(L.gameTime - s.t)) : 0;
+  };
   // Roller står i den faste (cachede) del. Item-navne kun for dig og deres hold - for jeres hold er item-guld nok.
-  const player = (p, withItems = true) => `${champ(p)} lvl${p.level} ${p.kills}/${p.deaths}/${p.assists} ${p.cs}cs ${p.itemGold}g`
-    + (withItems && items(p).length ? `: ${items(p).join(', ')}` : '') + (p.isDead ? ` - DEAD ${Math.round(p.respawn)}s` : '');
+  const player = (p, withItems = true) => {
+    const stale = staleSec(p) > 30;
+    return `${champ(p)} lvl${p.level} ${p.kills}/${p.deaths}/${p.assists} ${p.cs}cs ${p.itemGold}g`
+      + (stale ? ` (stale ${staleSec(p)}s)` : '')
+      + (withItems && !stale && items(p).length ? `: ${items(p).join(', ')}` : '') + (p.isDead ? ` - DEAD ${Math.round(p.respawn)}s` : '');
+  };
   const all = [...L.allies, ...L.enemies];
   const nameOf = (n) => { const p = all.find((x) => isPlayer(x, n)); return p ? (p === L.me ? 'YOU' : `${champ(p)}(${L.allies.includes(p) ? 'a' : 'e'})`) : n && /turret/i.test(n) ? 'turret' : n && /minion/i.test(n) ? 'minions' : 'other'; };
   const MON = { DragonKill: 'Dragon', BaronKill: 'Baron', HeraldKill: 'Herald', HordeKill: 'Void Grubs', AtakhanKill: 'Atakhan' };
@@ -6625,40 +6867,56 @@ function aiLiveState(L) {
     if (e.EventName === 'Ace') return `${t} ACE (${e.AcingTeam === L.me.team ? 'your team' : 'enemy team'})`;
     return null;
   }).filter(Boolean).slice(-8);
-  const sc = (team) => { const x = L.score?.[team]; return x ? `${x.dragons} dragons, ${x.barons} baron, ${x.heralds} herald, ${x.turrets} turrets` : null; };
+  const edge = teamEdge(L);
+  const sc = (team, kills) => { const x = L.score?.[team]; return x ? `${kills} kills, ${x.dragons} dragons, ${x.barons} baron, ${x.heralds} herald, ${x.turrets} turrets` : null; };
   const enemyTeam = L.me.team === 'ORDER' ? 'CHAOS' : 'ORDER';
   const J = enemyJunglerSeen(L);
-  const c = app.coach;
-  const me = { you: player(L.me), gold: L.gold ?? 'unknown (replay - only level, KDA, CS and items are known)' };
+  const jungle = L.me.position === 'JUNGLE' || (!L.me.position && L.me.hasSmite);
+  const me = { role: L.me.position ? `you are ${({ MIDDLE: 'MID', BOTTOM: 'BOT', UTILITY: 'SUPPORT' })[L.me.position] || L.me.position}` : (jungle ? 'you are JUNGLE' : 'unknown'),
+    you: player(L.me), gold: L.gold ?? 'unknown (replay - only level, KDA, CS and items are known)' };
   if (L.gameTime >= 480 && !L.me.itemIds.some((id) => isBoots(dd.items[id]))) me.noBoots = true;
-  // Lane for lane (rollerne fra klienten): item-guld + level mod modstanderen.
-  const lanes = {};
-  for (const pos of ['TOP', 'MIDDLE', 'BOTTOM']) {
-    const a = L.allies.find((p) => p.position === pos), e = L.enemies.find((p) => p.position === pos);
-    if (!a || !e) continue;
-    const d = (a.itemGold - e.itemGold) + (a.level - e.level) * 300;
-    lanes[pos.toLowerCase()] = d >= 700 ? 'winning' : d <= -700 ? 'losing' : 'even';
-  }
-  const goldDiff = L.allies.reduce((x, p) => x + p.itemGold, 0) - L.enemies.reduce((x, p) => x + p.itemGold, 0);
   if (L.hp != null) me.hp = Math.round(L.hp * 100) + '%';
   if (L.mana != null) me.mana = Math.round(L.mana * 100) + '%';
+  // Objectives. Void Grubs: live kommer HordeKill-hændelserne -> "oppe (n/3 taget)". Kun i replays ved vi det ikke.
+  const objectives = (L.objectives || []).map((o) => (o.up ? (o.key === 'grubs' ? grubsText(o, L.replay)
+    : L.replay ? `${o.name} spawned (kills not reported - may already be taken)` : `${o.name} up`) : `${o.name} in ${Math.round(o.in)}s`));
+  // I gang: dit hold tog en grub inden for 30 sek., og der er flere tilbage.
+  const grubs = (L.objectives || []).find((o) => o.key === 'grubs' && o.up);
+  const lastGrub = [...(L.events || [])].reverse().find((e) => e.EventName === 'HordeKill');
+  const objectiveInProgress = !L.replay && grubs && lastGrub && L.gameTime - lastGrub.EventTime <= 30 && L.allies.some((p) => isPlayer(p, lastGrub.KillerName))
+    ? `your team is taking Void Grubs (${grubs.taken || 0}/3)` : null;
   return {
     gameTime: mmss(L.gameTime),
     ...me,
     yourTeam: L.allies.filter((p) => p !== L.me).map((p) => player(p, false)),
     enemyTeam: L.enemies.map((p) => player(p)),
-    score: { yours: sc(L.me.team), enemy: sc(enemyTeam) },
-    // I replays sender League ingen hændelser for drager, grubs, Herald og Baron (målt 17/12-2026) - så "oppe" kan være forkert.
-    objectives: (L.objectives || []).map((o) => (o.up ? (L.replay || o.key === 'grubs' ? `${o.name} spawned (kills not reported - may already be taken)` : `${o.name} up`) : `${o.name} in ${Math.round(o.in)}s`)),
+    // Pålideligt (kill-feedet): kills, drager, Baron, Herald, tårne.
+    score: { yours: sc(L.me.team, edge.kills.ally), enemy: sc(enemyTeam, edge.kills.enemy) },
+    turrets: aiTurrets(L),
+    objectives,
+    ...(objectiveInProgress ? { objectiveInProgress } : {}),
     deadEnemies: L.enemies.filter((p) => p.isDead).map((p) => `${champ(p)} ${Math.round(p.respawn)}s left`),
-    lanes,
-    teamGold: goldDiff >= 1500 ? `ahead ${goldDiff}` : goldDiff <= -1500 ? `behind ${-goldDiff}` : 'even',
     threats: L.enemies.filter((p) => p.kills - p.deaths >= 4).map((p) => `${champ(p)} ${p.kills}/${p.deaths}`),
     enemyJunglerLastSeen: J ? { champion: champ(J.jg), deadSec: J.jg.isDead ? Math.round(J.jg.respawn) : 0, lane: J.seen?.lane || null, secAgo: J.ago == null ? null : Math.round(J.ago) } : null,
     recentEvents: recent,
     appTips: (c?.calls || []).filter((x) => x.key !== 'ai').slice(0, 2).map((x) => x.text),
-    recentTips: (c?.aiHistory || []).slice(-3),
+    recentTips: (c?.aiHistory || []).filter((x) => L.gameTime - x.t <= 180).slice(-3).map((x) => x.say),
   };
+}
+
+// Stående tårne pr. lane for begge hold (fra TurretKilled). Tårne falder udefra og ind (ydre, indre, inhibitor), så
+// antallet af faldne pr. lane giver hvilke der står. Tårne uden kendt lane (fx nexus-tårne) tælles ikke.
+function aiTurrets(L) {
+  const lost = { ORDER: { top: 0, mid: 0, bot: 0 }, CHAOS: { top: 0, mid: 0, bot: 0 } };
+  for (const e of L.events || []) {
+    if (e.EventName !== 'TurretKilled') continue;
+    const b = parseBuilding(e.TurretKilled);
+    if (b?.kind === 'turret' && b.lane && lost[b.owner]) lost[b.owner][b.lane]++;
+  }
+  const TIERS = ['outer', 'inner', 'inhib'];
+  const side = (team) => Object.fromEntries(['top', 'mid', 'bot'].map((lane) => [lane, TIERS.slice(Math.min(3, lost[team][lane])).join(', ') || 'none']));
+  const enemyTeam = L.me.team === 'ORDER' ? 'CHAOS' : 'ORDER';
+  return { yours: side(L.me.team), enemy: side(enemyTeam) };
 }
 
 // Det der ikke ændrer sig i løbet af kampen (champion-noter og wincons). Står i en system-blok med cache, så det kun
@@ -6684,21 +6942,39 @@ function aiLiveStatic(L) {
   return 'Fixed for this game: ' + JSON.stringify({ teams, championNotes: notes, wincons: w, junglePlan: plan, playerWeaknesses: weak });
 }
 
-// Hvad der er sket siden sidste kald. Er intet ændret (ingen hændelser, ingen køb, intet level, ingen der døde eller
-// kom tilbage, intet objective på vej, under 400 g mere), springes det faste minut-kald over - et svar ville ligne det forrige.
-function aiLiveFingerprint(L) {
-  const dead = [...L.allies, ...L.enemies].map((p) => (p.isDead ? 1 : 0)).join('');
-  const objs = (L.objectives || []).map((o) => (o.up ? 'u' : o.in <= 90 ? 's' : '-')).join('');
-  const lastEv = (L.events || []).reduce((m, e) => Math.max(m, e.EventID || 0), 0);
-  return [dead, L.me.level, Math.floor((L.gold || 0) / 400), (L.me.itemIds || []).join('.'), objs, lastEv].join('|');
-}
-
 // Én linje i loggen efter kampen: hvad AI live-coachen kostede.
 function aiLiveSummary(c) {
   if (!c?.aiCalls) return;
   const tk = c.aiTok || {};
   log(`AI live coach: ${c.aiCalls} calls, $${c.aiUsd.toFixed(3)} total (approx. ${((c.aiUsd / c.aiCalls) * 100).toFixed(1)} cents per call; tokens in ${tk.in || 0} + cache ${tk.cr || 0}/${tk.cw || 0}, out ${tk.out || 0}).`);
 }
+
+// Må et AI-svar vises/siges? null = ja, ellers årsagen (gemmes i kampens coach-log, så alt kan gennemgås bagefter).
+// out = svaret, asked = kamptid for spørgsmålet, L = kampen nu, c = coachen.
+function aiLiveVerdict(out, say, asked, L, c) {
+  if (out.skip || !say) return 'skip';
+  if (!(Number(out.importance) >= AI_LIVE_MIN_IMPORTANCE) || out.trigger === 'none') return 'importance';
+  // Svaret er for gammelt (kamptid), eller der er sket noget afgørende siden spørgsmålet: et kill med spilleren eller et objective.
+  if ((L.gameTime ?? asked) - asked > AI_LIVE_MAX_LAG) return 'late';
+  const changed = (L.events || []).some((e) => e.EventTime > asked && (['DragonKill', 'BaronKill', 'HeraldKill', 'HordeKill', 'AtakhanKill'].includes(e.EventName)
+    || (e.EventName === 'ChampionKill' && (isPlayer(L.me, e.KillerName) || isPlayer(L.me, e.VictimName) || (e.Assisters || []).some((a) => isPlayer(L.me, a))))));
+  if (changed) return 'outdated';
+  // Billig forsikring ud over prompten: køb-, "clear camps"- og "spil sikkert"-råd siges aldrig.
+  if (AI_LIVE_BANNED.test(say)) return 'banned';
+  // Højst ét ikke-hastende AI-råd pr. 2 min. (kamptid).
+  if (!out.urgent && asked - (c.aiShownAt ?? -Infinity) < AI_LIVE_TIP_GAP) return 'budget';
+  // Gentager det appens egne råd lige nu (samme objective eller samme handling)? Så siges kun appens.
+  const app2 = (c.calls || []).filter((x) => x.key !== 'ai').slice(0, 3);
+  const sameTopic = (a, b) => AI_OBJ_TOPICS.some((re) => re.test(a) && re.test(b)) || AI_ACTIONS.some((re) => re.test(a) && re.test(b));
+  if (app2.some((x) => sameTopic(say, x.say || x.text))) return 'duplicate';
+  return null;
+}
+const AI_LIVE_MIN_IMPORTANCE = 4;
+const AI_LIVE_MAX_LAG = 8;        // sek. kamptid: ældre svar er gammelt nyt
+const AI_LIVE_TIP_GAP = 120;      // sek. kamptid mellem to ikke-hastende AI-råd
+const AI_LIVE_DEAD_OK = 10;       // død: kun kald når du er i live igen inden for 10 sek.
+const AI_ACTIONS = [/\brecall|\bback (off|now)|\bgo back\b/i, /\btake\b/i, /\bgive\b/i, /\binvade\b/i, /\bpush\b/i];
+const AI_LIVE_BANNED = /^buy\b|control ward|^(clear your camps|continue your clear|start your clear|avoid fights|defend base|group with|farm\b|play safe)|^recall now - .*hp/i;
 
 function runAiLive(L, c) {
   if (!app.cfg.aiLiveCoach || !aiKeyAvailable() || c.aiBusy || L.gameTime < 60) return;
@@ -6707,18 +6983,20 @@ function runAiLive(L, c) {
     if (!c.aiCapped) { c.aiCapped = true; log(`AI live coach: stopped for this game - the spending limit ($${max}) was reached.`); }
     return;
   }
+  // Død: ingen kald før du er i live igen inden for 10 sek. (17 af 51 råd i 3 kampe kom mens spilleren var død - næsten
+  // alle støj). Hændelserne gemmes til da.
+  if (L.me.isDead && !(L.me.respawn <= AI_LIVE_DEAD_OK)) return;
   // Replay: kamptid i stedet for uret, så et replay i 2-4x fart giver de samme kald som kampen.
   const now = L.replay ? L.gameTime * 1000 : Date.now();
+  if (now - c.aiAt < AI_LIVE_MIN_GAP) return;
+  // Kun hændelser (ingen faste minut-kald, intet 1:00-kald): en ny hændelse, eller et objective ca. 60 sek. før spawn
+  // (ét kald pr. spawn).
   const events = L.events || [];
   const newEvent = events.some((e) => e.EventID > c.aiSeen && aiLiveTrigger(e, L));
-  const every = Math.max(30, Number(app.cfg.aiLiveEverySec) || 90) * 1000;
-  if (now - c.aiAt < AI_LIVE_MIN_GAP || (!newEvent && now - c.aiAt < every)) return;
-  const fp = aiLiveFingerprint(L);
-  if (!newEvent && fp === c.aiFp && now - c.aiAt < AI_LIVE_IDLE_MAX) return;
-  // Død: ét råd pr. død (til når du er i live igen) - nye minut-kald mens du venter siger det samme.
-  if (!newEvent && L.me.isDead && c.aiDeadAt === L.me.deaths) return;
-  c.aiDeadAt = L.me.isDead ? L.me.deaths : null;
-  c.aiFp = fp;
+  const asked0 = c.aiObjAsked || (c.aiObjAsked = new Set());
+  const objSoon = (L.objectives || []).find((o) => !o.up && o.in <= 60 && o.in > 40 && !asked0.has(`${o.key}@${o.at}`));
+  if (!newEvent && !objSoon) return;
+  if (objSoon) asked0.add(`${objSoon.key}@${objSoon.at}`);
   c.aiSeen = events.reduce((m, e) => Math.max(m, e.EventID || 0), c.aiSeen);
   c.aiAt = now;
   c.aiBusy = true;
@@ -6758,17 +7036,18 @@ function runAiLive(L, c) {
       if (app.coach !== c) return; // kampen er slut
       c.aiError = null;
       const say = String(out.say || '').replace(/[–—]/g, '-').trim().slice(0, 160);
-      if (out.skip || !say) return;
-      // Kom svaret mere end 25 sek. efter spørgsmålet, er situationen en anden: vis det ikke.
-      const lag = (app.live?.gameTime ?? asked) - asked;
-      if (lag > 25) return;
-      c.ai = { say, why: String(out.why || '').replace(/[–—]/g, '-').trim().slice(0, 300), urgent: Boolean(out.urgent), t: asked };
-      (c.aiHistory || (c.aiHistory = [])).push(say);
-      (c.aiTips || (c.aiTips = [])).push({ t: asked, say, why: c.ai.why, usage: u, state });
-      // Gem alle råd med kampdata i en fil ved siden af history.json (loggen i vinduet har kun de seneste 60 linjer).
-      if (!c.aiFile) c.aiFile = app.replayTest?.started && L.replay ? app.replayTest.file : path.join(path.dirname(HISTORY_FILE), `ai-live-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`);
-      try { fs.writeFileSync(c.aiFile, JSON.stringify({ replay: Boolean(L.replay), calls: c.aiCalls, usd: c.aiUsd, tok: c.aiTok, tips: c.aiTips }, null, 1)); } catch {}
-      if (L.replay) log(`AI ${mmss(asked)}: ${say}${c.ai.why ? ` (${c.ai.why})` : ''}`);
+      const why = String(out.why || '').replace(/[–—]/g, '-').trim().slice(0, 300);
+      const Lnow = (L.replay ? null : app.live) || L;
+      const dropped = aiLiveVerdict(out, say, asked, { ...Lnow, gameTime: L.replay ? asked : Lnow.gameTime }, c);
+      // Alle svar (også de droppede, med årsag) gemmes i kampens coach-log ved siden af history.json.
+      (c.aiTips || (c.aiTips = [])).push({ t: asked, say, why, importance: out.importance ?? null, trigger: out.trigger ?? null, urgent: Boolean(out.urgent),
+        ...(dropped ? { dropped } : {}), usage: u, state });
+      gameLogWrite();
+      if (dropped) return;
+      c.ai = { say, why, urgent: Boolean(out.urgent), t: asked };
+      c.aiShownAt = asked;
+      (c.aiHistory || (c.aiHistory = [])).push({ t: asked, say });
+      if (L.replay) log(`AI ${mmss(asked)}: ${say}${why ? ` (${why})` : ''}`);
       c.calls = liveCoachCalls(app.live || L);
       broadcast();
     } catch (e) {
@@ -7156,7 +7435,8 @@ function planView() {
     oppCore: p.oppCore.map(item),
     phases: p.phases || [],
     phaseNow: live ? phaseNow(app.live, p) : null,
-    balance: live ? balanceOf(app.live.me, live, p.opponent) : null,
+    // Jungler: "modstanderen" er deres jungler, som næsten altid er i fog - ingen foran/bagud-dom.
+    balance: live && app.live.me.position !== 'JUNGLE' ? balanceOf(app.live.me, live, p.opponent) : null,
     duels: p.duels.map((d) => ({ t: d.t, won: d.won, solo: d.solo, context: d.context })),
     record: matchupRecord(p),
     now: live ? planNow(p, app.live) : null,
@@ -7276,7 +7556,7 @@ function viewModel() {
     aiLive: app.cfg.liveCoach ? { on: Boolean(app.cfg.aiLiveCoach), key: aiKeyAvailable(), max: Number(app.cfg.aiLiveMaxUsd) || 0,
       calls: app.coach?.aiCalls || 0, usd: Math.round((app.coach?.aiUsd || 0) * 1000) / 1000, error: app.coach?.aiError || null, capped: Boolean(app.coach?.aiCapped),
       replayTest: app.replayTest ? { on: true, started: Boolean(app.replayTest.started), calls: app.coach?.aiCalls || 0,
-        usd: Math.round((app.coach?.aiUsd || 0) * 1000) / 1000, tips: (app.coach?.aiTips || []).slice(-6).reverse().map((x) => ({ t: mmss(x.t), say: x.say, why: x.why })) } : null,
+        usd: Math.round((app.coach?.aiUsd || 0) * 1000) / 1000, tips: (app.coach?.aiTips || []).filter((x) => !x.dropped).slice(-6).reverse().map((x) => ({ t: mmss(x.t), say: x.say, why: x.why })) } : null,
       model: aiLiveModel(), models: Object.entries(AI_PRICES).map(([id, p]) => ({ id, name: p.name, note: p.note })) } : null,
     // AI-coachen: om der er en nøgle (selve nøglen sendes aldrig til vinduet) og prisen pr. million tokens.
     ai: app.cfg.aiCoach ? { key: aiKeyAvailable(), model: AI_MODEL, price: AI_PRICE } : null,

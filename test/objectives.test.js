@@ -29,11 +29,19 @@ const S0 = { ORDER: { dragons: 0 }, CHAOS: { dragons: 0 } };
 let o = timers([], 60, S0);
 assert.deepStrictEqual(o.map((x) => [x.key, x.at]), [['dragon', 300], ['grubs', 480], ['herald', 900], ['baron', 1200]]);
 assert.strictEqual(o[0].in, 240);
-// Voidgrubs står på listen i 90 sek. efter 8:00 (om de er taget, meldes ikke sikkert i live-API'et)
+// Voidgrubs: live kommer HordeKill - de står på listen til 3 er taget eller 14:45 (GRUBS_GONE), med antal taget.
 assert(timers([], 500, S0).find((x) => x.key === 'grubs').up);
-// Drage dræbt 6:10 -> ny 11:10; voidgrubs væk efter 9:30
 o = timers([{ EventName: 'DragonKill', EventTime: 370 }], 580, S0);
-assert.deepStrictEqual(o.map((x) => [x.key, x.at]), [['dragon', 670], ['herald', 900], ['baron', 1200]]);
+assert.deepStrictEqual(o.map((x) => [x.key, x.at]), [['grubs', 480], ['dragon', 670], ['herald', 900], ['baron', 1200]], 'grubs stadig oppe 9:40 i en live-kamp');
+const hk = (n) => Array.from({ length: n }, (_, i) => ({ EventName: 'HordeKill', EventTime: 500 + i * 5, KillerName: 'Mig' }));
+assert.strictEqual(timers(hk(1), 600, S0).find((x) => x.key === 'grubs').taken, 1, '1/3 taget');
+assert(!timers(hk(3), 600, S0).some((x) => x.key === 'grubs'), '3 taget -> væk');
+assert(!timers([], 890, S0).some((x) => x.key === 'grubs'), 'væk efter 14:45');
+// Replay (ingen monster-hændelser): kun 90 sek. efter spawn.
+assert(!plain(run('objectiveTimers')([], 580, S0, true)).some((x) => x.key === 'grubs'), 'replay: væk efter 9:30');
+ctx.__o = timers(hk(1), 600, S0).find((x) => x.key === 'grubs');
+assert.strictEqual(run('grubsText(__o, false)'), 'Void Grubs up (1/3 taken)');
+assert.strictEqual(run('grubsText(__o, true)'), 'Void Grubs spawned (kills not reported - may be taken)');
 // Herald oppe 15:00-19:45 hvis ikke dræbt; dræbt -> væk
 o = timers([], 1000, S0);
 assert(o.find((x) => x.key === 'herald').up);
@@ -51,22 +59,33 @@ let v = plain(run('objectiveView(__L)'));
 assert.strictEqual(v.list[0].name, 'Dragon');
 assert.strictEqual(v.list[0].text, 'in 1:10');
 assert(v.list[0].soon);
-assert(v.lines.some((l) => /Dragon in 1:10: buy now/.test(l)), v.lines.join(' | '));
-assert(!v.lines.some((l) => /ahead/.test(l)), 'før 6 min: ingen føringsråd');
-// Foran ved 8:00 (drage dræbt 6:10 -> ny 11:10, mere end 2 min væk): pres tårnet
-ctx.__L = { gameTime: 575, me: me(), matchup: { player: opp() }, objectives: timers([{ EventName: 'DragonKill', EventTime: 450 }], 575, S0) };
-v = plain(run('objectiveView(__L)'));
-assert(v.lines.some((l) => /^You're ahead of Zed \(.*\)\. Pressure the turret/.test(l)), v.lines.join(' | '));
+assert(v.lines.some((l) => /^Dragon in 1:10: push your wave, and be at the pit early/.test(l)), v.lines.join(' | '));
+assert(!v.lines.some((l) => /ahead/.test(l)), 'objective-visningen har ingen føringstekst');
+ctx.__L = { gameTime: 230, gold: 1200, me: me({ position: 'JUNGLE' }), matchup: { player: opp() }, objectives: timers([], 230, S0) };
+assert(plain(run('objectiveView(__L)')).lines.some((l) => /^Dragon in 1:10: finish your camps, recall and buy/.test(l)), 'jungle-ordlyd');
+// "Omsæt føringen" (leadAdvice): KUN kill-feedet. 3 solo-kills på Zed = foran; Zeds item-guld/level betyder intet.
+const kills = (n, killer = 'Mig', victim = 'Zed') => Array.from({ length: n }, (_, i) => ({ EventName: 'ChampionKill', EventTime: 200 + i * 60, KillerName: killer, VictimName: victim, Assisters: [] }));
+ctx.__L = { gameTime: 575, events: kills(3), me: me(), matchup: { player: opp() }, objectives: timers([{ EventName: 'DragonKill', EventTime: 450 }, ...hk(3)], 575, S0) };
+let la = plain(run('leadAdvice(__L, __L.objectives)'));
+assert(/^You're ahead of Zed \(kills 3\/0 vs 0\/3\)\. Pressure the turret/.test(la.text), la.text);
+// Foran på item-guld og level, men ingen kills: intet føringsråd.
+ctx.__L = { gameTime: 575, events: [], me: me({ itemGold: 9000, level: 12 }), matchup: { player: opp({ itemGold: 500, level: 3 }) }, objectives: timers([], 575, S0) };
+assert.strictEqual(run('leadAdvice(__L, __L.objectives)'), null, 'item-guld/level giver aldrig "foran"');
 // Foran og dragen om 1:30: gå til dragen
-ctx.__L = { gameTime: 580, me: me(), matchup: { player: opp() }, objectives: timers([{ EventName: 'DragonKill', EventTime: 370 }], 580, S0) };
-v = plain(run('objectiveView(__L)'));
-assert(v.lines.some((l) => /Dragon in 1:30: push your wave and go to Dragon/.test(l)), v.lines.join(' | '));
-// Jungle foran
-ctx.__L = { gameTime: 575, me: me({ position: 'JUNGLE' }), matchup: { player: opp({ position: 'JUNGLE' }) }, objectives: timers([{ EventName: 'DragonKill', EventTime: 450 }], 575, S0) };
-assert(plain(run('objectiveView(__L)')).lines.some((l) => /Take enemy camps/.test(l)));
+ctx.__L = { gameTime: 580, events: kills(3), me: me(), matchup: { player: opp() }, objectives: timers([{ EventName: 'DragonKill', EventTime: 370 }, ...hk(3)], 580, S0) };
+la = plain(run('leadAdvice(__L, __L.objectives)'));
+assert(/Dragon in 1:30: push your wave and go to Dragon/.test(la.text), la.text);
+// Jungler: aldrig "foran deres jungler" - kun holdets kills/tårne/drager. Enorm item-guld-føring mod deres jungler (i fog) = intet.
+const jgMe = me({ position: 'JUNGLE', itemGold: 6000 });
+const jgOpp = opp({ position: 'JUNGLE', itemGold: 500, champ: run('dd.champions[10]'), key: 'Kayle#1', name: 'Kayle' });
+ctx.__L = { gameTime: 575, events: [], me: jgMe, allies: [jgMe], enemies: [jgOpp], score: S0, matchup: { player: jgOpp }, objectives: timers([], 575, S0) };
+assert.strictEqual(run('leadAdvice(__L, __L.objectives)'), null, 'jungler: item-guld mod deres jungler giver intet');
+ctx.__L = { ...ctx.__L, events: [...kills(4, 'Mig', 'Kayle'), ...kills(2, 'Mig', 'Zed')], enemies: [jgOpp, opp()] };
+la = plain(run('leadAdvice(__L, __L.objectives)'));
+assert(/^Your team is ahead \(kills 6-0/.test(la.text) && !/ahead of Kayle/.test(la.text), la.text);
 // Bagud: ingen føringsråd
-ctx.__L = { gameTime: 480, me: me({ itemGold: 1500, kills: 0, deaths: 3, level: 6 }), matchup: { player: opp({ itemGold: 4000, kills: 3, deaths: 0, level: 8 }) }, objectives: timers([], 480, S0) };
-assert(!plain(run('objectiveView(__L)')).lines.some((l) => /ahead/.test(l)));
+ctx.__L = { gameTime: 480, events: kills(3, 'Zed', 'Mig'), me: me({ itemGold: 1500, kills: 0, deaths: 3, level: 6 }), matchup: { player: opp({ itemGold: 4000, kills: 3, deaths: 0, level: 8 }) }, objectives: timers([], 480, S0) };
+assert.strictEqual(run('leadAdvice(__L, __L.objectives)'), null);
 // Død når dragen spawner
 ctx.__L = { gameTime: 270, me: me({ isDead: true, respawn: 45 }), matchup: null, objectives: timers([], 270, S0) };
 assert(plain(run('objectiveView(__L)')).lines.some((l) => /You'll be dead when Dragon spawns \(45 sec\)/.test(l)));
@@ -75,30 +94,39 @@ run('app.cfg = { ...DEFAULT_CONFIG, objectiveCoach: false }');
 assert.strictEqual(run('objectiveView(__L)'), null);
 run('app.cfg = { ...DEFAULT_CONFIG }');
 
-// 3) Stemmen: én gang 1,5 min før, én gang hvis du er død; ikke igen ved næste tjek
+// 3) Stemmen: ÉN linje ca. 1 min før (ikke 1,5 min), én gang hvis du er død; ikke igen ved næste tjek
 const said = [];
 ctx.__say = (kind, text) => { said.push(text); return true; };
-for (const t of [208, 212, 214]) {
+for (const t of [208, 212, 242, 244]) {
   ctx.__L = { gameTime: t, me: me(), objectives: timers([], t, S0) };
   run('announceObjectives(__L, __say)');
 }
-assert.deepStrictEqual(said, ['Dragon in a minute and a half - buy now and get ready']);
+assert.deepStrictEqual(said, ['Dragon in 60 - push your wave, then go']);
 for (const t of [270, 272]) {
   ctx.__L = { gameTime: t, me: me({ isDead: true, respawn: 40 }), objectives: timers([], t, S0) };
   run('announceObjectives(__L, __say)');
 }
-assert.deepStrictEqual(said.slice(1), ["The Dragon spawns before you're alive - ping your team away"]);
+assert.deepStrictEqual(said.slice(1), ['The Dragon spawns before you respawn - ping off']);
+// Jungler: "finish camps", og "recall and buy" kun med mindst 1.000 g
+run('app.objSpoken = null');
+said.length = 0;
+ctx.__L = { gameTime: 242, gold: 400, me: me({ position: 'JUNGLE' }), objectives: timers([], 242, S0) };
+run('announceObjectives(__L, __say)');
+run('app.objSpoken = null');
+ctx.__L = { gameTime: 242, gold: 1100, me: me({ position: 'JUNGLE' }), objectives: timers([], 242, S0) };
+run('announceObjectives(__L, __say)');
+assert.deepStrictEqual(said, ['Dragon in 60 - finish camps, then go', 'Dragon in 60 - recall and buy, then go']);
 // Afvist af stemmens 8-sek.-grænse -> prøves igen
 const said2 = [];
 let allow = false;
 ctx.__say2 = (kind, text) => { if (allow) said2.push(text); return allow; };
 run('app.objSpoken = null');
-ctx.__L = { gameTime: 1115, me: me(), objectives: timers([], 1115, S0) };
+ctx.__L = { gameTime: 1145, me: me(), objectives: timers([], 1145, S0) };
 run('announceObjectives(__L, __say2)');
 allow = true;
-ctx.__L = { gameTime: 1117, me: me(), objectives: timers([], 1117, S0) };
+ctx.__L = { gameTime: 1147, me: me(), objectives: timers([], 1147, S0) };
 run('announceObjectives(__L, __say2)');
-assert.deepStrictEqual(said2, ['Baron in a minute and a half - buy now and get ready']);
+assert.deepStrictEqual(said2, ['Baron in 60 - push your wave, then go']);
 
 // 4) Wincon i kampgennemgangen: kills på jer + højeste status, læring og tal på tværs af kampe
 ctx.__W = { ally: { wincon: { id: '222', name: 'Jinx' } }, enemy: { wincon: { id: '10', name: 'Kayle' } } };

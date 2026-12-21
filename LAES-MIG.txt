@@ -405,7 +405,7 @@ INDSTILLINGER (config.json ved siden af programmet)
 - liveCoach: true = direkte råd under kampen - mod Riots regler, din risiko (standard false)
 - aiLiveCoach: true = Claude giver også live-råd (koster penge, standard false)
 - aiLiveMaxUsd: højst så mange dollar til AI live-coach pr. kamp (standard 1)
-- aiLiveEverySec: sekunder mellem AI live-råd uden store hændelser (standard 60, mindst 30)
+- aiLiveEverySec: bruges ikke længere (fra 1.45.0 spørges AI live-coachen kun ved hændelser i kampen)
 - aiCoach: false = skjul AI-coachen; anthropicApiKey: din Anthropic API-nøgle (sættes i vinduet)
 - flashKey: "keep", "D" eller "F"
 - openWindow: false hvis browservinduet ikke skal åbne ved start

@@ -1301,6 +1301,8 @@ server.listen(0, '127.0.0.1', async () => {
     LOL_HELPER_MCP: `http://127.0.0.1:${mcpServer.address().port}/mcp`,
     LOL_HELPER_OPGG_WEB: `http://127.0.0.1:${opggWeb.address().port}`,
     LOL_HELPER_SAY_CMD: sayCmd,
+    // Stemme-porten (2 pr. min., 20 sek. imellem) 100x hurtigere, så testen ikke skal vente minutter.
+    LOL_HELPER_SPEECH_SCALE: '0.01',
     LOL_HELPER_OBS: `ws://127.0.0.1:${obsServer.address().port}`,
     LOL_HELPER_REVIEW_RETRY_MS: '500',
     LOL_HELPER_CONFIG: path.join(tmp, 'config.json'),
@@ -1673,8 +1675,9 @@ server.listen(0, '127.0.0.1', async () => {
     assert(starter && starter.items.length >= 1, `startitems ved kampstart: ${JSON.stringify(S0.inventory)}`);
     assert(starter.cost > 0 && starter.cost <= 500 && starter.canAfford, `pris og råd: ${JSON.stringify(starter)}`);
     assert(starter.items.every((i) => i.name && i.icon && i.count >= 1));
-    // Startitems siges når gameplanen mod lane-modstanderen er klar (højst 5 sek. efter kampstart).
-    await waitFor(() => /^Start: /m.test(said()), 10000, 'stemme ved kampstart');
+    // Startitems står kun i vinduet (1.45.0: siges ikke højt).
+    await wait(3000);
+    assert(!/^Start: /m.test(said()), `startitems siges ikke: ${said()}`);
     console.log('Startitems:', starter.items.map((i) => `${i.count}x ${i.name}`).join(', '), `(${starter.cost} g)`, starter.vs ? `mod ${starter.vs}` : '(generelle)');
     // Spejder: Zed (lane) og Graves (jungler) slås op på OP.GG med klientens region (EUNE fra /riotclient/region-locale)
     let sc = [];
@@ -1703,7 +1706,7 @@ server.listen(0, '127.0.0.1', async () => {
     console.log('Spillere:', [...pl.ally, ...pl.enemy].map((p) => `${p.champion.name} ${p.rank || p.status}`).join(', '));
     assert(est && typeof est.draft === 'number' && est.draft > 0 && est.draft < 1, `estimat: ${JSON.stringify(est)}`);
     console.log('Vinder-estimat:', Math.round(est.draft * 100) + '%', est.live != null ? `(live ${Math.round(est.live * 100)}%)` : '');
-    await waitFor(() => said().includes('Zed: 340 games, 61 percent win rate'), 10000, 'spejder-stemme');
+    assert(!said().includes('Zed: 340 games'), 'spejderen siges ikke højt (kun vinduet)');
     const ejLive = (await gui('GET', '/state')).body.enemyJungle;
     assert(ejLive && ejLive.guessed === false && ejLive.sides[0].side === 'RED' && ejLive.champion.name === 'Graves', `fjendens jungler live: ${JSON.stringify(ejLive)}`);
     console.log('Spejder:', sc.map((x) => `${x.text} · ${x.rank}`).join(' | '));
@@ -1712,7 +1715,7 @@ server.listen(0, '127.0.0.1', async () => {
       await wait(Number(process.env.HOLD_START));
     }
     await wait(2500);
-    assert.strictEqual(said().split('\n').filter((l) => l.startsWith('Start: ')).length, 1, 'startitems siges kun én gang');
+    assert.strictEqual(said().split('\n').filter((l) => l.startsWith('Start: ')).length, 0, 'startitems siges aldrig');
 
     live.data = liveGame(zhonyaPart);
     await wait(2500);
@@ -1734,21 +1737,22 @@ server.listen(0, '127.0.0.1', async () => {
     const Lspent = (await gui('GET', '/state')).body.live;
     assert.strictEqual(Lspent.skill.unspent, 0);
     assert.strictEqual(Lspent.skill.next, null, 'intet forslag uden ubrugte points');
-    // Ved kampstart siges kun startitems (ikke alt det andet der allerede gælder)
-    assert.strictEqual(said().split('\n').filter((l) => l && !l.startsWith('Start: ') && !l.startsWith('Zed: 340 games')).join('|'), '', `kun startitems (og spejderen) siges ved kampstart: ${said()}`);
+    // Ved kampstart siges intet (ikke alt det der allerede gælder)
+    assert.strictEqual(said().trim(), '', `intet siges ved kampstart: ${said()}`);
     live.data.activePlayer.abilities.W.abilityLevel = 2; // nyt level -> ubrugt point igen
     await wait(2500);
-    assert(said().includes('Level up: W'), `stemme ved level op: ${said()}`);
+    assert(!said().includes('Level up'), `skill-points siges ikke (kun vinduet): ${said()}`);
 
     // Stemme: råd til et forslag + en ny fed modstander (enemyAlerts)
     live.data.activePlayer.currentGold = 5000;
     await wait(2500);
-    assert(/Can afford |Recall and buy /.test(said()), `stemme ved råd nu: ${said()}`);
+    assert(/^You can afford /m.test(said()), `stemme ved råd nu (uden live-coach: kun fakta): ${said()}`);
+    assert.strictEqual(said().split('\n').filter((l) => /^You can afford /.test(l)).length, 1, 'én recall-linje');
     live.data.activePlayer.currentGold = 1400;
     const darius = live.data.allPlayers.find((p) => p.championName === 'Darius');
     darius.scores.kills = 10;
     await wait(2500);
-    assert(said().includes('Darius is fed'), `stemme ved ny fed modstander: ${said()}`);
+    await waitFor(() => said().includes("Darius is fed - don't fight Darius alone"), 10000, `stemme ved ny fed modstander: ${said()}`);
     darius.scores.kills = 2;
     // Stemme fra/til gemmes i config
     assert.strictEqual((await gui('POST', '/api/voice', { enabled: false })).body.enabled, false);
@@ -1767,25 +1771,25 @@ server.listen(0, '127.0.0.1', async () => {
     zed.items.push({ itemID: 6694, count: 1, slot: 4 });
     await wait(2500);
     lp = (await gui('GET', '/state')).body.plan;
-    assert(lp.log[0]?.text === "Zed bought Serylda's Grudge", `ændringslog: ${JSON.stringify(lp.log)}`);
-    assert(said().includes("Zed bought Serylda's Grudge"), `stemme om modstanderens køb: ${said()}`);
+    assert(/^Zed has Serylda's Grudge \(seen \d+:\d\d\)$/.test(lp.log[0]?.text), `ændringslog: ${JSON.stringify(lp.log)}`);
+    assert(!said().includes("Serylda's Grudge"), `modstanderens items siges aldrig: ${said()}`);
     zed.items.pop();
     console.log('Gameplan lige nu:', lp.now.join(' | '));
 
     // Styrkeforhold + fase (øjebliksbilledet med Serylda's): Zed er 2 level og 3 færdige items foran -> fordel Zed; 20 min -> midgame
     assert.strictEqual(lp.balance?.side, 'opp', `styrkeforhold: ${JSON.stringify(lp.balance)}`);
     assert.strictEqual(lp.balance.label, 'Advantage Zed');
-    assert(lp.balance.why.includes('2 levels behind') && lp.balance.why.includes('3 completed items behind'), JSON.stringify(lp.balance.why));
+    assert(lp.balance.why.includes('2 levels behind') && lp.balance.why.includes('3 completed items behind (last seen)'), JSON.stringify(lp.balance.why));
     assert.strictEqual(lp.phaseNow, 'mid', 'midgame efter 14 min');
-    // Det skifter (2 tjek i træk) -> stemmen siger det
+    // Det skifter (2 tjek i træk) -> vinduet viser det, men stemmen siger det ALDRIG (modstanderens items er gamle i fog)
     const zedKeep = { items: zed.items, level: zed.level };
     zed.items = [];
     zed.level = 1;
     await wait(5000);
     lp = (await gui('GET', '/state')).body.plan;
     assert.strictEqual(lp.balance.side, 'me', JSON.stringify(lp.balance));
-    assert(said().includes('Advantage you vs Zed: 10 levels ahead, you have ult'), `stemme om styrkeforhold: ${said()}`);
-    assert(lp.log.some((l) => l.text.startsWith('Advantage you vs Zed')), 'styrkeforhold i ændringsloggen');
+    assert(!/Advantage|ahead/.test(said()), `styrkeforhold siges aldrig: ${said()}`);
+    assert(!lp.log.some((l) => l.text.startsWith('Advantage you vs Zed')), 'ændringsloggen bruger kun kill-feedet (ingen kills her)');
     Object.assign(zed, zedKeep);
 
     // Dueller fra kill-feedet: du dør til Zed (solo), du dræber Zed (med hjælp); gamle kills ignoreres
@@ -1851,7 +1855,7 @@ server.listen(0, '127.0.0.1', async () => {
     const keepItems = meLive.items;
     meLive.items = [...keepItems, { itemID: Number(coreItem.id), count: 1, slot: 5 }];
     await wait(2500);
-    assert(said().includes(`${coreItem.name} done - 1 of ${lp.myCore.length} in your core build`), `stemme ved core-item: ${said()}`);
+    assert(!said().includes(`${coreItem.name} done`), `færdige core-items siges ikke: ${said()}`);
     meLive.items = keepItems;
 
     // Stemme-ui) Dit eget level 6 siges én gang; side og Oracle Lens-info (kun for camouflage-champions)
@@ -1864,11 +1868,11 @@ server.listen(0, '127.0.0.1', async () => {
     meLive.level = 6;
     live.data.activePlayer.level = 6;
     await wait(2500);
-    assert(said().includes('Level 6 - R'), `stemme ved dit level 6: ${said()}`);
+    assert(!said().includes('Level 6'), `level 6 siges ikke: ${said()}`);
     meLive.level = 11;
     live.data.activePlayer.level = 11;
     await wait(2500);
-    assert.strictEqual(said().split('\n').filter((l) => l.startsWith('Level 6')).length, 1, 'level 6 siges kun én gang');
+    assert.strictEqual(said().split('\n').filter((l) => l.startsWith('Level 6')).length, 0, 'level 6 siges aldrig');
     assert(!/Voice failed/.test(out), 'ingen fejl fra stemmen');
     assert.strictEqual(L.matchup?.name, 'Zed', 'live lane-modstander ud fra position');
     assert(L.matchup.winRate > 0.3, 'live matchup win rate');
