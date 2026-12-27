@@ -68,6 +68,7 @@ const DEFAULT_CONFIG = {
   winEstimate: true,      // vinder-estimat når alle har låst (draft + din form), justeret med spillernes form i kampen; måles mod resultaterne
   objectiveCoach: true,   // objective-vagt: drage/voidgrubs/Herald/Baron-timere + stemme 1,5 min før, og "omsæt føringen" når du er foran
   wincons: true,          // wincons: hvem bærer hvert hold (champion select + live-status) og hvem der ikke må blive fed
+  accounts: [],           // dine egne League-konti til siden "Accounts": { login, gameName, tagLine, region, note } - aldrig adgangskoder
   myRunes: {},            // dine egne rune-sider pr. champion-id (sættes i vinduet under "Mine runer") - bruges før OP.GG's
   championPool: true,     // "Din champion-pulje": win rate, form og mastery pr. champion i hver rolle + én linje i champion select
   openWindow: true,       // åbn vinduet i browseren ved start
@@ -1177,6 +1178,90 @@ function profileView() {
     recent: r ? { games: r.length, wins: r.filter((g) => g.win).length, source: 'the client' } : null,
     opgg: p.opggStatus,
   };
+}
+
+// ---------- Dine konti (siden "Accounts") ----------
+// Listen ligger kun i config.json. Kun Riot ID og region sendes til OP.GG - aldrig login-navn eller note.
+const ACCOUNT_FIELDS = [
+  'data.summoner.{level,updated_at}',
+  'data.summoner.league_stats[].tier_info.{division,lp,tier}',
+  'data.summoner.league_stats[].{game_type,lose,win}',
+  'data.summoner.previous_seasons[].season_id',
+  'data.summoner.previous_seasons[].tier_info.{division,lp,tier}',
+  'data.summoner.ranked_most_champions.my_champion_stats[].{id,play,win}',
+];
+const ACCOUNT_TTL = 10 * 60 * 1000;
+const ACCOUNT_MAX = 30;
+const TIER_ORDER = ['IRON', 'BRONZE', 'SILVER', 'GOLD', 'PLATINUM', 'EMERALD', 'DIAMOND', 'MASTER', 'GRANDMASTER', 'CHALLENGER'];
+const accountId = (a) => `${a.region}|${a.gameName}#${a.tagLine}`.toLowerCase();
+
+// "Navn#TAG" eller et OP.GG-link (/summoners/euw/Navn-TAG; det sidste "-" skiller tagget fra).
+function parseAccount(input, region) {
+  const text = String(input || '').trim();
+  let name, tag, reg = toOpggRegion(region);
+  const m = /op\.gg\/(?:[a-z-]+\/)*summoners\/([a-z0-9]+)\/([^/?#\s]+)/i.exec(text);
+  if (m) {
+    let slug; try { slug = decodeURIComponent(m[2]); } catch { slug = m[2]; }
+    const i = slug.lastIndexOf('-');
+    reg = toOpggRegion(m[1]);
+    if (i > 0) { name = slug.slice(0, i); tag = slug.slice(i + 1); }
+  } else {
+    const i = text.lastIndexOf('#');
+    if (i > 0) { name = text.slice(0, i); tag = text.slice(i + 1); }
+  }
+  name = (name || '').trim(); tag = (tag || '').trim();
+  if (!name || !tag || name.length > 32 || tag.length > 10) throw new Error('Paste an OP.GG link or write the Riot ID as Name#TAG');
+  if (!reg) throw new Error('Unknown region');
+  return { gameName: name, tagLine: tag, region: reg };
+}
+const accountList = () => (Array.isArray(app.cfg.accounts) ? app.cfg.accounts : []).filter((a) => a && a.gameName && a.tagLine && a.region).slice(0, ACCOUNT_MAX);
+function saveAccounts(list) {
+  if (!saveConfigValue('accounts', list)) throw new Error('Could not save to config.json (see the log)');
+  app.cfg = { ...app.cfg, accounts: list };
+}
+
+function fetchAccount(a) {
+  const id = createHash('sha1').update(accountId(a)).digest('hex').slice(0, 16);
+  return cachedJson(`account_${id}`, async () => {
+    const x = (await mcpCall('lol_get_summoner_profile', { game_name: a.gameName, tag_line: a.tagLine, region: a.region, desired_output_fields: ACCOUNT_FIELDS }))?.data?.summoner;
+    if (!x || typeof x !== 'object') throw new Error('OP.GG: no player in the response');
+    const arr = (v) => (Array.isArray(v) ? v : []);
+    return {
+      level: x.level ?? null,
+      updatedAt: x.updated_at || null,
+      tiers: arr(x.league_stats).map((q) => ({ type: q.game_type, tier: q.tier_info?.tier || null, division: q.tier_info?.division ?? null, lp: q.tier_info?.lp ?? null, win: q.win ?? null, lose: q.lose ?? null })),
+      previous: arr(x.previous_seasons).filter((p) => p.tier_info?.tier).sort((p, q) => q.season_id - p.season_id).slice(0, 3)
+        .map((p) => ({ tier: p.tier_info.tier, division: p.tier_info.division ?? null, lp: p.tier_info.lp ?? null })),
+      champs: arr(x.ranked_most_champions?.my_champion_stats).map((c) => ({ id: String(c.id), play: Number(c.play) || 0, win: Number(c.win) || 0 }))
+        .filter((c) => c.play > 0).sort((p, q) => q.play - p.play).slice(0, 3),
+    };
+  }, ACCOUNT_TTL);
+}
+
+// showLogin: login-navnet vises kun på computeren selv, ikke på telefonen.
+async function accountsView(showLogin) {
+  const rows = await Promise.all(accountList().map(async (a) => {
+    const current = Boolean(app.me && app.me.region === a.region && `${app.me.gameName}#${app.me.tagLine}`.toLowerCase() === `${a.gameName}#${a.tagLine}`.toLowerCase());
+    const row = { id: accountId(a), name: `${a.gameName}#${a.tagLine}`, region: a.region, note: a.note || null, login: showLogin ? a.login || null : null, url: opggProfileUrl(a.region, a.gameName, a.tagLine), current };
+    let d = null;
+    try { d = await fetchAccount(a); } catch { row.error = "OP.GG didn't respond, or the account was not found"; }
+    // Er kontoen logget ind, er klientens egne tal nyere end OP.GG's.
+    const live = current && app.profile?.key === app.me.key ? app.profile : null;
+    const solo = live?.solo || opggQueue(d, 'SOLORANKED');
+    const flex = live?.flex || opggQueue(d, 'FLEXRANKED');
+    row.solo = rankRow('Solo/duo', solo, live?.solo ? 'the client' : 'OP.GG');
+    row.flex = rankRow('Flex', flex, live?.flex ? 'the client' : 'OP.GG');
+    const div = solo?.division ? Object.keys(ROMAN).find((k) => ROMAN[k] === solo.division) : 1;
+    row.sort = solo?.tier ? TIER_ORDER.indexOf(solo.tier) * 10000 + (4 - Number(div)) * 1000 + Math.min(solo.lp || 0, 9999) : -1;
+    if (d) {
+      row.level = d.level;
+      row.updatedAt = d.updatedAt;
+      row.previous = d.previous.map((p) => `${TIER_NAME(p.tier)}${APEX.includes(p.tier) ? '' : ` ${ROMAN[p.division] || ''}`}`.trim());
+      row.champs = d.champs.map((c) => ({ champion: champView(c.id), games: c.play, wins: c.win, wr: c.win / c.play }));
+    }
+    return row;
+  }));
+  return { accounts: rows.sort((a, b) => b.sort - a.sort) };
 }
 
 // ---------- Gameplan mod din lane-modstander ----------
@@ -5258,7 +5343,7 @@ function poolPick(championId, position) {
 
 // ---------- Opdateringer ----------
 
-const VERSION = '1.45.0';
+const VERSION = '1.46.0';
 const UPDATE_URL = process.env.LOL_HELPER_UPDATE_URL || 'https://api.github.com/repos/tvg-invest/lol-rune-helper/releases/latest';
 const UPDATE_ASSET = { win32: 'LoL-Rune-Helper.exe', darwin: 'LoL-Rune-Helper-mac' }[process.platform];
 
@@ -7859,6 +7944,23 @@ async function handleRequest(req, res, html) {
     }
   }
   // Mine runer: træet til editoren, startside for en champion, og gem/slet din side.
+  if (req.method === 'GET' && req.url === '/api/accounts') return json(200, await accountsView(LOOPBACK.has(req.socket.remoteAddress)));
+  if (req.method === 'POST' && req.url === '/api/accounts') {
+    if (!LOOPBACK.has(req.socket.remoteAddress)) return json(403, { error: 'Only from the computer itself' });
+    const b = await readBody(req);
+    const list = accountList();
+    try {
+      if (b.remove) saveAccounts(list.filter((a) => accountId(a) !== String(b.remove)));
+      else {
+        const a = parseAccount(b.account, b.region);
+        if (list.some((x) => accountId(x) === accountId(a))) throw new Error('That account is already on the list');
+        if (list.length >= ACCOUNT_MAX) throw new Error(`At most ${ACCOUNT_MAX} accounts`);
+        const short = (v) => String(v || '').trim().slice(0, 60);
+        saveAccounts([...list, { ...a, login: short(b.login), note: short(b.note) }]);
+      }
+    } catch (e) { return json(400, { error: e.message }); }
+    return json(200, { ok: true });
+  }
   if (req.method === 'GET' && req.url === '/api/rune-trees') return json(200, runeTreesView());
   if (req.method === 'POST' && req.url === '/api/rune-start') {
     const championId = Number((await readBody(req)).championId);

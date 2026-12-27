@@ -314,6 +314,14 @@
   table.hist th { color: var(--muted); font-weight: 500; font-size: 12px; }
   table.hist img { width: 22px; height: 22px; border-radius: 4px; vertical-align: middle; margin-right: 6px; }
   .tablewrap { overflow-x: auto; }
+  table.accs { font-size: 14px; }
+  table.accs td { padding: 10px 12px 10px 6px; }
+  table.accs tr.me td { background: var(--panel2); }
+  .acc-on { color: var(--green); font-size: 12px; }
+  .acc-champ { margin-right: 10px; }
+  .acc-form { display: flex; flex-wrap: wrap; gap: 8px; }
+  .acc-form input { flex: 1 1 200px; min-width: 0; }
+  .acc-form input, .acc-form select { background: var(--panel2); color: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; }
   .skillup { display: inline-flex; align-items: center; gap: 8px; margin-top: 6px; padding: 4px 10px 4px 8px; border-radius: 8px; background: rgba(10,200,185,.12); border: 1px solid var(--blue); font-size: 13px; font-weight: 600; }
   .skillup .key { width: 26px; height: 26px; }
   .skillup.compact { margin-top: 0; padding: 2px 6px; font-size: 12px; gap: 5px; }
@@ -1925,9 +1933,9 @@ const DRAFT_STATUS = {
 };
 
 // Startskærmens faner. Efter en kamp åbnes kampgennemgangen af sig selv (se onState).
-const TABS = [['home', 'Overview'], ['review', 'Game review'], ['coach', 'Coach'], ['runes', 'My runes'], ['history', 'History']];
+const TABS = [['home', 'Overview'], ['review', 'Game review'], ['coach', 'Coach'], ['runes', 'My runes'], ['history', 'History'], ['accounts', 'Accounts']];
 let tab = 'home';
-const setTab = (id) => { tab = id; render(lastState); };
+const setTab = (id) => { tab = id; if (id === 'accounts') loadAccounts(); render(lastState); };
 const nothing = (title, text) => el('div', { class: 'card' }, el('h2', {}, title), el('div', { class: 'muted' }, text));
 
 function renderHome(s) {
@@ -1965,6 +1973,8 @@ function renderHome(s) {
       : nothing('Coach', 'Play some games with the app open so the coach can measure your tips.'));
   } else if (tab === 'runes') {
     put(runeEditorCard(), myRunesCard(s));
+  } else if (tab === 'accounts') {
+    put(accountsCard(s));
   } else {
     put(champs ? el('div', { class: 'cols two' }, el('div', {}, champs), el('div', {}, wincon, estimate))
       : nothing('History', 'Your games with the app are collected here.'));
@@ -2169,6 +2179,65 @@ function opggLink(s) {
 }
 
 // Din profil øverst på startskærmen. Hvert tal står med sin kilde (klienten eller OP.GG).
+// ---------- Dine konti ----------
+let accounts = null, accountsBusy = false, accountsError = null;
+async function loadAccounts() {
+  if (accountsBusy) return;
+  accountsBusy = true;
+  try {
+    const r = await fetch('/api/accounts');
+    if (!r.ok) throw new Error();
+    accounts = (await r.json()).accounts; accountsError = null;
+  } catch { accountsError = 'Could not load your accounts.'; }
+  accountsBusy = false;
+  if (tab === 'accounts') render(lastState);
+}
+async function changeAccounts(body) {
+  accountsError = null;
+  try {
+    const r = await fetch('/api/accounts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (!r.ok) throw new Error((await r.json()).error);
+  } catch (e) { accountsError = e.message || 'Could not save.'; render(lastState); return false; }
+  await loadAccounts();
+  return true;
+}
+function accountsCard(s) {
+  const rank = (r) => !r || !r.rank ? el('span', { class: 'muted' }, 'Unranked') : [el('b', {}, r.rank), r.lp != null ? ` ${r.lp} LP` : ''];
+  const wl = (r) => r && r.games ? [`${r.wins}W ${r.losses}L `, el('b', { class: r.games >= 10 ? wrClass(r.wr) : '' }, `${Math.round(r.wr * 100)}%`)] : '-';
+  const day = (t) => Date.parse(t || '') ? new Date(t).toLocaleDateString('en-US', { day: 'numeric', month: 'short' }) : '-';
+  const head = ['Account', 'Solo/duo', 'Record', 'Flex', 'Most played', 'Earlier seasons', 'Level', 'OP.GG updated', ''];
+  const list = accounts || [];
+  const val = (id) => (document.getElementById(id) || {}).value || '';
+  return [el('div', { class: 'card' }, el('h2', {}, 'Your accounts'),
+    accountsError ? el('div', { style: 'color:var(--red);margin-bottom:8px' }, accountsError) : null,
+    !accounts ? el('div', { class: 'muted' }, 'Loading from OP.GG...')
+      : !list.length ? el('div', { class: 'muted' }, 'No accounts yet. Add one below.')
+        : el('div', { class: 'tablewrap' }, el('table', { class: 'hist accs' },
+          el('tr', {}, head.map((h) => el('th', {}, h))),
+          list.map((a) => el('tr', { class: a.current ? 'me' : '' },
+            el('td', {}, el('a', { href: a.url, target: '_blank', rel: 'noopener' }, a.name), a.current ? el('span', { class: 'acc-on' }, ' logged in') : null,
+              el('div', { class: 'muted small' }, [a.region, a.login ? `login: ${a.login}` : null, a.note].filter(Boolean).join(' · ')),
+              a.error ? el('div', { class: 'small', style: 'color:var(--red)' }, a.error) : null),
+            el('td', {}, a.error && !a.solo ? '-' : rank(a.solo)), el('td', {}, wl(a.solo)), el('td', {}, a.error && !a.flex ? '-' : rank(a.flex)),
+            el('td', {}, a.champs && a.champs.length ? a.champs.map((c) => el('span', { class: 'acc-champ', title: `${c.champion.name}: ${c.games} ranked games, ${Math.round(c.wr * 100)}% won` }, img(c.champion.icon, c.champion.name), `${c.games}`)) : '-'),
+            el('td', {}, a.previous && a.previous.length ? a.previous.join(', ') : '-'),
+            el('td', {}, a.level != null ? String(a.level) : '-'), el('td', {}, day(a.updatedAt)),
+            el('td', {}, IS_LOCAL ? el('button', { title: `Remove ${a.name} from the list`, onclick: () => { if (confirm(`Remove ${a.name} from the list?`)) changeAccounts({ remove: a.id }); } }, 'Remove') : null))))),
+    el('div', { class: 'muted small', style: 'margin-top:10px' }, 'Numbers come from OP.GG and are only as new as its last update. The account you are logged in to uses the League client\'s own rank.')),
+  IS_LOCAL ? el('div', { class: 'card' }, el('h2', {}, 'Add account'),
+    el('form', { class: 'acc-form', onsubmit: async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      if (await changeAccounts({ account: val('acc-id'), region: val('acc-region'), login: val('acc-login'), note: val('acc-note') })) f.reset();
+    } },
+    el('input', { id: 'acc-id', placeholder: 'OP.GG link or Name#TAG', 'aria-label': 'OP.GG link or Riot ID' }),
+    el('select', { id: 'acc-region', 'aria-label': 'Region' }, ['EUW', 'EUNE', 'NA', 'KR', 'TR', 'BR', 'OCE'].map((r) => el('option', { value: r }, r))),
+    el('input', { id: 'acc-login', placeholder: 'Login name (optional)', 'aria-label': 'Login name', autocomplete: 'off' }),
+    el('input', { id: 'acc-note', placeholder: 'Note, e.g. skins (optional)', 'aria-label': 'Note' }),
+    el('button', { type: 'submit' }, 'Add')),
+    el('div', { class: 'muted small', style: 'margin-top:8px' }, 'Saved only on this computer. Never write passwords here.')) : null];
+}
+
 function profileCard(p) {
   if (!p) return null;
   const wrTxt = (w, g) => `${Math.round(w / g * 100)}% WR`;
