@@ -2708,16 +2708,27 @@ function trackClear(g, L) {
 // er sikkert, hvis tallet ikke er steget i 2 min. Tiden tæller forfra, når du er tilbage efter en død.
 const FARM_SLOW_SEC = 120;
 const FARM_WALK_SEC = 20; // fra basen til den første camp/wave
+// Jungle: har du lige ryddet (20+ CS på de 2 min før stilstanden), er dine camps nede - små camps er 2:15 om at komme
+// igen (docs/skill-capped-research.md). Så ventes der 3 min. Camps kan ikke ses i live-API'et.
+const FARM_CLEARED_SEC = 180;
 function trackFarm(g, L) {
   const t = L.gameTime;
-  const f = g.farm || (g.farm = { cs: L.me.cs, since: null, slow: false });
-  if (L.me.cs > f.cs) { f.cs = L.me.cs; f.since = t; }
+  const f = g.farm || (g.farm = { cs: L.me.cs, since: null, slow: false, jumps: [], from: t, last: t, deadSec: 0, alivePace: null, wait: FARM_SLOW_SEC });
+  if (L.me.isDead) f.deadSec += Math.max(0, t - f.last);
+  f.last = t;
+  if (L.me.cs > f.cs) {
+    f.cs = L.me.cs; f.since = t;
+    f.jumps = [...f.jumps.filter((x) => t - x <= 120), t];
+    f.wait = L.me.position === 'JUNGLE' && f.jumps.length >= 3 ? FARM_CLEARED_SEC : FARM_SLOW_SEC;
+    // Lige når tallet stiger, er det præcist nok til et tempo. Kræver at hele kampen er set (ellers er død-tiden ukendt).
+    if (f.from <= CLEAR_SEEN_BY && t >= 300) f.alivePace = f.cs / ((t - f.deadSec) / 60);
+  }
   if (L.me.isDead) f.dead = true;
   else if (f.dead) { f.dead = false; if (f.since != null) f.since = t + FARM_WALK_SEC; }
   const fought = (L.events || []).some((e) => e.EventName === 'ChampionKill' && t - e.EventTime < 45 && t >= e.EventTime
     && [e.KillerName, e.VictimName, ...(e.Assisters || [])].some((n) => isPlayer(L.me, n)));
   const objective = (L.objectives || []).some((o) => !o.up && o.in <= 30);
-  f.slow = !L.me.isDead && t >= 300 && f.since != null && t - f.since >= FARM_SLOW_SEC && !fought && !objective;
+  f.slow = !L.me.isDead && t >= 300 && f.since != null && t - f.since >= f.wait && !fought && !objective;
 }
 
 // Følger dine køb under kampen: hvilke færdige items, hvornår, og om de var blandt forslagene.
@@ -3852,6 +3863,38 @@ function csGoal(position) {
   return { value: v, auto: true, typical, hits: last.filter((x) => x >= v).length };
 }
 
+// Hvor mange CS du skal have ved et tidspunkt for at ende på målet. CS kommer ikke jævnt (camps er nede, farmen falder
+// sent), så formen er medianen af dine egne bedste ranked-kampe i rollen (bedste tredjedel, mindst 5): andel af
+// slut-tempoet pr. minut. Uden kampe nok: en lige linje.
+const CS_CURVE_MIN = 5;
+let csCurveCache = null;
+function csCurve(position) {
+  const key = `${position}|${history.games.length}|${history.games[0]?.date}|${Boolean(history.games[0]?.review)}`;
+  if (csCurveCache?.key === key) return csCurveCache.curve;
+  const games = rankedCsGames().filter((g) => g.position === position && csPace(g) > 0).sort((a, b) => csPace(b) - csPace(a));
+  const best = games.slice(0, Math.max(CS_CURVE_MIN, Math.ceil(games.length / 3)));
+  let curve = null;
+  if (best.length >= CS_CURVE_MIN) {
+    curve = [];
+    for (let m = 1; m <= 60; m++) {
+      const v = nums(best.map((g) => (typeof g.review.csm[m] === 'number' && m * 60 <= g.review.dur ? g.review.csm[m] / csPace(g) : null)));
+      if (v.length < CS_CURVE_MIN) break;
+      curve[m] = Math.max(curve[m - 1] || 0, median(v)); // "minutter værd" ved slut-tempoet
+    }
+  }
+  csCurveCache = { key, curve };
+  return curve;
+}
+function csDue(position, pace, sec) {
+  const c = csCurve(position); const m = sec / 60;
+  if (!c || c.length < 6) return pace * m;
+  const end = c.length - 1;
+  // Efter kurvens slut fortsætter målet med samme forspring, der glider tilbage til linjen over 10 min.
+  if (m >= end) return pace * Math.max(c[end], m + (c[end] - end) * Math.max(0, 1 - (m - end) / 10));
+  const i = Math.floor(m); const a = c[i] || 0; const b = c[i + 1];
+  return pace * (a + (b - a) * (m - i));
+}
+
 // Hvor dine CS bliver af: hvert minut holdt op mod 8 CS, og hvad der skete i minuttet. Uden de første minutter,
 // hvor der næsten ikke er noget at tage.
 const CS_FULL = 8;
@@ -3962,16 +4005,21 @@ function csView() {
 }
 
 // Under kampen: hvor mange CS målet svarer til lige nu, og din første clear mod din bedste. Kun tal, ingen stemme.
+const CS_BEHIND = 8; // to camps - mindre er støj
 function csLive(L) {
   const practice = L.gameMode === 'PRACTICETOOL';
-  const goal = csGoal(LIVE_POSITION[L.me.position] || (practice ? (L.me.hasSmite ? 'JUNGLE' : 'MID') : null));
+  const pos = LIVE_POSITION[L.me.position] || (practice ? (L.me.hasSmite ? 'JUNGLE' : 'MID') : null);
+  const goal = csGoal(pos);
   // Live-tallet er rundet ned til hele tiere: "bagud" siges kun, når det passer selv med de skjulte 9.
-  const due = goal ? Math.round(goal.value * L.gameTime / 60) : 0;
+  const due = goal ? Math.round(csDue(pos, goal.value, L.gameTime)) : 0;
   const behind = due - (L.me.cs + 9);
+  // Tempoet er målt da tallet sidst steg. Er der gået længe siden, kan det højst være (CS + 9) pr. levende minut.
+  const farm = app.game?.farm;
+  const alive = farm?.alivePace == null ? null : Math.min(farm.alivePace, (L.me.cs + 9) / ((L.gameTime - farm.deadSec) / 60));
   const map = app.game?.clear; const id = Number(L.me.champ?.key);
   const times = nums(srGames().filter((g) => g.championId === id).map(cleanClear));
   return {
-    goal: goal && (L.gameMode === 'CLASSIC' || practice) && L.gameTime >= 300 ? { cs: due, pace: goal.value, state: behind > 0 ? 'behind' : L.me.cs >= due ? 'ahead' : 'even', behind: Math.max(0, behind) } : null,
+    goal: goal && (L.gameMode === 'CLASSIC' || practice) && L.gameTime >= 300 ? { cs: due, pace: goal.value, state: behind >= CS_BEHIND ? 'behind' : L.me.cs >= due ? 'ahead' : 'even', behind: Math.max(0, behind), alivePace: alive } : null,
     clear: map?.t && L.gameTime < 300 ? { t: map.t, clean: map.clean, best: times.length ? Math.min(...times) : null } : null,
   };
 }
@@ -5544,7 +5592,7 @@ function poolPick(championId, position) {
 
 // ---------- Opdateringer ----------
 
-const VERSION = '1.48.0';
+const VERSION = '1.49.0';
 const UPDATE_URL = process.env.LOL_HELPER_UPDATE_URL || 'https://api.github.com/repos/tvg-invest/lol-rune-helper/releases/latest';
 const UPDATE_ASSET = { win32: 'LoL-Rune-Helper.exe', darwin: 'LoL-Rune-Helper-mac' }[process.platform];
 
@@ -6906,8 +6954,9 @@ function liveCoachCalls(L) {
   // --- Farm: under 10 CS på 2 min, mens du er i live og uden kamp eller objective lige nu ---
   const farm = app.game?.farm;
   if (farm?.slow && REF.cs[LIVE_POSITION[me.position]] && !L.replay) {
-    add('farm', jungle ? 'Under 10 CS in 2 minutes - take your nearest camp' : 'Under 10 CS in 2 minutes - catch the nearest safe wave', 56, `farm:${farm.since}`,
-      { say: jungle ? 'Farm is slow - take your nearest camp' : 'Farm is slow - catch the nearest safe wave' });
+    const mins = Math.round(farm.wait / 60);
+    add('farm', `Under 10 CS in ${mins} minutes - ${jungle ? 'check which camps are up' : 'catch the nearest safe wave'}`, 56, `farm:${farm.since}`,
+      { say: jungle ? 'Farm is slow - check your camps' : 'Farm is slow - catch the nearest safe wave' });
   }
 
   // --- Vision-trinket (jungle/support efter level 9) ---

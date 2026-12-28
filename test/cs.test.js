@@ -72,14 +72,28 @@ try {
   assert.strictEqual(slow(F(400, 30), F(410, 40), F(480, 40, { dead: true }), F(500, 40), F(560, 40)), false, 'lige respawnet');
   assert.strictEqual(slow(F(400, 30), F(410, 40), F(531, 40, { events: [{ EventName: 'ChampionKill', EventTime: 520, KillerName: 'Me#1', VictimName: 'X' }] })), false, 'i kamp');
   assert.strictEqual(slow(F(400, 30), F(410, 40), F(531, 40, { objectives: [{ up: false, in: 20 }] })), false, 'objective om lidt');
-  assert(run("speakable('Farm is slow - catch the nearest safe wave') && speakable('Farm is slow - take your nearest camp')"));
+  assert(run("speakable('Farm is slow - catch the nearest safe wave') && speakable('Farm is slow - check your camps')"));
+  const J = (gameTime, cs) => { const l = F(gameTime, cs); l.me.position = 'JUNGLE'; return l; };
+  const cleared = [J(300, 20), J(340, 30), J(380, 40), J(420, 50)];
+  assert.strictEqual(slow(...cleared, J(560, 50)), false, 'lige ryddet: camps er nede');
+  assert.strictEqual(slow(...cleared, J(601, 50)), true);
+  { const g = {}; [F(10, 0), F(300, 30), F(310, 30, { dead: true }), F(340, 30, { dead: true }), F(350, 30), F(640, 60)].forEach((l) => farm(g, l)); assert.strictEqual(g.farm.alivePace, 6, 'tempo uden de 40 sek. som død'); }
+  { const g = {}; [F(400, 30), F(500, 40)].forEach((l) => farm(g, l)); assert.strictEqual(g.farm.alivePace, null, 'startet midt i kampen'); }
 
   // Live-målet
   ctx.games = Array.from({ length: 4 }, (_, i) => game(i)); run('history.games = games; app.cfg.csGoal = 0;');
   run("app.game = { clear: { t: 190, clean: true } };");
   const live = (t, mode = 'CLASSIC', cs = 60) => { ctx.L = { gameTime: t, gameMode: mode, me: { cs, position: 'JUNGLE', champ: { key: '76' } } }; return plain(run('csLive(L)')); };
-  assert.deepStrictEqual(live(600), { goal: { cs: 65, pace: 6.5, state: 'even', behind: 0 }, clear: null });
-  assert.deepStrictEqual([live(600, 'CLASSIC', 50).goal.state, live(600, 'CLASSIC', 50).goal.behind, live(600, 'CLASSIC', 70).goal.state], ['behind', 6, 'ahead']);
+  assert.deepStrictEqual(live(600), { goal: { cs: 65, pace: 6.5, state: 'even', behind: 0, alivePace: null }, clear: null });
+  assert.deepStrictEqual([live(600, 'CLASSIC', 50).goal.state, live(600, 'CLASSIC', 50).goal.behind, live(600, 'CLASSIC', 70).goal.state], ['even', 6, 'ahead'], 'under 8 CS er støj');
+  assert.deepStrictEqual([live(600, 'CLASSIC', 40).goal.state, live(600, 'CLASSIC', 40).goal.behind], ['behind', 16]);
+  run("app.game = { farm: { alivePace: 6, deadSec: 60 } };");
+  assert.strictEqual(live(660, 'CLASSIC', 60).goal.alivePace, 6); assert.strictEqual(live(1260, 'CLASSIC', 51).goal.alivePace, 3, 'fryser ikke uden ny CS');
+  // Kurven: 6/min til 25 min og 2/min til 30 = 5,33 i snit; ved 20 min skal man derfor have 120 for at ende på 5,33
+  ctx.games = Array.from({ length: 6 }, (_, i) => game(i)); run('history.games = games;');
+  const due = run('csDue'); assert.strictEqual(Math.round(due('JUNGLE', 160 / 30, 1200)), 120); assert.strictEqual(Math.round(due('JUNGLE', 160 / 30, 1800)), 160);
+  assert.strictEqual(Math.round(due('JUNGLE', 5, 3000)), 250, 'langt efter kurven: linjen'); assert.strictEqual(due('MID', 6, 600), 60, 'ingen kampe: linjen');
+  for (let x = 60; x < 3600; x += 7) assert(due('JUNGLE', 7, x) <= due('JUNGLE', 7, x + 7) + 1e-9, 'målet falder aldrig');
   assert.deepStrictEqual(live(200), { goal: null, clear: { t: 190, clean: true, best: 180 } });
   assert.strictEqual(live(600, 'ARAM').goal, null);
   run('history.games = [];'); assert.deepStrictEqual(plain(run('csView()')).roles, []);

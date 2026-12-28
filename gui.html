@@ -326,7 +326,7 @@
   .cs-leak { display: grid; grid-template-columns: 1fr 44px 44px; gap: 8px; font-size: 14px; padding: 5px 0; border-bottom: 1px solid var(--line); }
   .cs-leak b, .cs-leak .muted { text-align: right; }
   .cs-gaps { margin: 12px 0; font-size: 14px; }
-  .cs-set { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; }
+  .cs-set { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
   .cs-set select { background: var(--panel2); color: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; }
   .cs-bars { margin: 14px 0 10px; }
   .cs-row { display: grid; grid-template-columns: 84px 1fr 34px; gap: 10px; align-items: center; margin: 6px 0; font-size: 14px; }
@@ -1857,6 +1857,7 @@ function renderLive(s) {
       el('div', { class: 'right' }, L.matchup ? el('div', { class: 'oppname' }, el('small', {}, 'vs'), L.matchup.name) : null, el('div', { class: 'figs' },
         fig(gold(L.gold), 'your gold', 'money'), fig(clock(L.gameTime), 'game time'),
         L.csLive && L.csLive.goal ? fig(String(L.csLive.goal.cs), csGoalText(L.csLive.goal), L.csLive.goal.state === 'behind' ? 'bad' : L.csLive.goal.state === 'ahead' ? 'good' : '') : null,
+        L.csLive && L.csLive.goal && L.csLive.goal.alivePace != null ? fig(L.csLive.goal.alivePace.toFixed(1), 'CS/min while alive') : null,
         L.csLive && L.csLive.clear ? fig(clock(L.csLive.clear.t), L.csLive.clear.clean ? 'first clear' : 'level 4') : null,
         fig(`${L.me.kills}/${L.me.deaths}/${L.me.assists}`, 'KDA'), matchupLine(L.matchup)))),
     coachNowCard(s),
@@ -2115,7 +2116,7 @@ function overlayContent(s) {
   if (L) {
     const bar = ovBar([el('span', { class: 'gold' }, gold(L.gold)), skillLine(L, true), el('span', { class: 'clock' }, clock(L.gameTime))]);
     const cl = L.csLive || {};
-    const csLine = cl.goal ? el('div', { class: 'ov-foot ' + (cl.goal.state === 'behind' ? 'bad' : cl.goal.state === 'ahead' ? 'good' : '') }, `CS goal now: ${cl.goal.cs}` + (cl.goal.state === 'behind' ? ` · ${cl.goal.behind}+ behind` : cl.goal.state === 'ahead' ? ' · on pace' : '')) : null;
+    const csLine = cl.goal ? el('div', { class: 'ov-foot ' + (cl.goal.state === 'behind' ? 'bad' : cl.goal.state === 'ahead' ? 'good' : '') }, `CS goal now: ${cl.goal.cs}` + (cl.goal.state === 'behind' ? ` · ${cl.goal.behind}+ behind` : cl.goal.state === 'ahead' ? ' · on pace' : '') + (csAlive(cl.goal) ? ` · ${csAlive(cl.goal)}` : '')) : null;
     if (settings.ovMode === 'compact') {
       // Kompakt: kun det næste køb (det første forslag) - eller starter-items i starten.
       const a = L.advice[0];
@@ -2205,6 +2206,7 @@ function opggLink(s) {
 // Din profil øverst på startskærmen. Hvert tal står med sin kilde (klienten eller OP.GG).
 // ---------- CS ----------
 const csGoalText = (x) => x.state === 'behind' ? `CS goal now, ${x.behind}+ behind` : x.state === 'ahead' ? 'CS goal now, on pace' : 'CS goal now';
+const csAlive = (x) => x.alivePace == null ? '' : `${x.alivePace.toFixed(1)}/min while alive`;
 function csCards(c) {
   if (!c || (!c.roles.length && !c.clears.length)) return null;
   const n1 = (x) => x == null ? '-' : x.toFixed(1);
@@ -2231,7 +2233,7 @@ function csCards(c) {
   };
   const setting = IS_LOCAL ? el('div', { class: 'cs-set' }, el('label', { for: 'cs-goal' }, 'CS goal'),
     el('select', { id: 'cs-goal', onchange: (e) => post('/api/cs-goal', { goal: Number(e.target.value) }) },
-      [[0, 'Automatic - goes up as you improve'], ...[6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10].map((v) => [v, `${v.toFixed(1)} CS/min`])].map(([v, name]) => el('option', { value: String(v), selected: v === c.setting ? '' : null }, name)))) : null;
+      [[0, 'Automatic - goes up as you improve'], ...[6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10].map((v) => [v, `${v.toFixed(1)} CS/min`])].map(([v, name]) => el('option', { value: String(v), selected: v === c.setting ? '' : null }, name))), el('span', { class: 'muted small' }, 'In game the goal follows the pattern of your own best games.')) : null;
   return [setting, c.roles.length ? el('div', { class: 'cols two' }, c.roles.map(role)) : null,
     c.clears.length ? el('div', { class: 'card' }, el('h2', {}, 'First clear'), el('div', { class: 'tablewrap' }, el('table', { class: 'hist accs' },
       el('tr', {}, ['Champion', 'Best', 'Typical', 'Latest', 'Measured', 'CS at 3:00'].map((h) => el('th', {}, h))),
