@@ -317,6 +317,15 @@
   table.accs { font-size: 14px; }
   table.accs td { padding: 10px 12px 10px 6px; }
   table.accs tr.me td { background: var(--panel2); }
+  .cs-top { font-size: 15px; margin-bottom: 12px; }
+  .cs-top b { font-size: 32px; }
+  .cs-focus { background: var(--panel2); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+  .cs-focus.minor > b { font-weight: 600; }
+  .cs-bars { margin: 14px 0 10px; }
+  .cs-row { display: grid; grid-template-columns: 84px 1fr 34px; gap: 10px; align-items: center; margin: 6px 0; font-size: 14px; }
+  .cs-track { height: 8px; border-radius: 4px; background: var(--panel2); overflow: hidden; }
+  .cs-fill { display: block; height: 100%; background: var(--green); }
+  .cs-fill.low { background: var(--red); }
   .acc-on { color: var(--green); font-size: 12px; }
   .acc-champ { margin-right: 10px; }
   .acc-form { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -1840,6 +1849,8 @@ function renderLive(s) {
         el('div', { class: 'meta' }, el('span', { class: 'live-badge' }, 'Live'), L.gameMode || ''), obsLine(s), skillLine(L)),
       el('div', { class: 'right' }, L.matchup ? el('div', { class: 'oppname' }, el('small', {}, 'vs'), L.matchup.name) : null, el('div', { class: 'figs' },
         fig(gold(L.gold), 'your gold', 'money'), fig(clock(L.gameTime), 'game time'),
+        L.csLive && L.csLive.goal ? fig(String(L.csLive.goal.cs), `CS goal now (${L.csLive.goal.tier})`) : null,
+        L.csLive && L.csLive.clear ? fig(clock(L.csLive.clear.t), L.csLive.clear.clean ? 'first clear' : 'level 4') : null,
         fig(`${L.me.kills}/${L.me.deaths}/${L.me.assists}`, 'KDA'), matchupLine(L.matchup)))),
     coachNowCard(s),
     clashCard(L),
@@ -1933,7 +1944,7 @@ const DRAFT_STATUS = {
 };
 
 // Startskærmens faner. Efter en kamp åbnes kampgennemgangen af sig selv (se onState).
-const TABS = [['home', 'Overview'], ['review', 'Game review'], ['coach', 'Coach'], ['runes', 'My runes'], ['history', 'History'], ['accounts', 'Accounts']];
+const TABS = [['home', 'Overview'], ['review', 'Game review'], ['coach', 'Coach'], ['cs', 'CS'], ['runes', 'My runes'], ['history', 'History'], ['accounts', 'Accounts']];
 let tab = 'home';
 const setTab = (id) => { tab = id; if (id === 'accounts') loadAccounts(); render(lastState); };
 const nothing = (title, text) => el('div', { class: 'card' }, el('h2', {}, title), el('div', { class: 'muted' }, text));
@@ -1973,6 +1984,8 @@ function renderHome(s) {
       : nothing('Coach', 'Play some games with the app open so the coach can measure your tips.'));
   } else if (tab === 'runes') {
     put(runeEditorCard(), myRunesCard(s));
+  } else if (tab === 'cs') {
+    put(csCards(s.csPage) || nothing('CS', 'Play at least 5 ranked games in a role with the app open.'));
   } else if (tab === 'accounts') {
     put(accountsCard(s));
   } else {
@@ -2107,8 +2120,11 @@ function overlayContent(s) {
             el('div', { class: 't' }, el('div', { class: 'n' }, 'Start: ' + st.items.map((it) => it.name).join(', ')), el('div', { class: 'c' + (st.canAfford ? ' ok' : '') }, st.canAfford ? 'BUY NOW' : gold(st.cost))))
             : el('div', { class: 'ov-foot' }, L.inventory && L.inventory.full ? 'Full build' : 'Nothing to buy right now')];
     }
+    const cl = L.csLive || {};
     return [
       bar,
+      cl.goal ? el('div', { class: 'ov-foot' }, `CS goal now: ${cl.goal.cs}`) : null,
+      cl.clear ? el('div', { class: 'ov-foot' }, `${cl.clear.clean ? 'First clear' : 'Level 4'} ${clock(cl.clear.t)}` + (cl.clear.best ? ` · best ${clock(cl.clear.best)}` : '')) : null,
       s.coachCalls && s.coachCalls.length ? el('div', { class: 'ov-coach' }, s.coachCalls[0].text) : null,
       L.inventory && L.inventory.starter ? el('div', { class: 'ov-row progress' },
         L.inventory.starter.items.map((it) => img(it.icon, it.name)),
@@ -2179,6 +2195,41 @@ function opggLink(s) {
 }
 
 // Din profil øverst på startskærmen. Hvert tal står med sin kilde (klienten eller OP.GG).
+// ---------- CS ----------
+function csCards(c) {
+  if (!c || (!c.roles.length && !c.clears.length)) return null;
+  const n1 = (x) => x == null ? '-' : x.toFixed(1);
+  const sign = (x) => x == null ? '-' : `${x > 0 ? '+' : ''}${Math.round(x)}`;
+  const POS = { TOP: 'Top', JUNGLE: 'Jungle', MID: 'Mid', ADC: 'ADC' };
+  const role = (r) => {
+    const max = Math.max(r.target.value, ...r.phases.map((p) => p.pace || 0));
+    const facts = [r.last != null ? `Last 5 games: ${n1(r.last)} (the ${r.games - 5} before: ${n1(r.before)})` : null,
+      r.won != null && r.lost != null ? `Wins ${n1(r.won)}, losses ${n1(r.lost)}` : null,
+      r.vs10 != null ? `Against your opponent: ${sign(r.vs10)} CS at 10 min${r.vs15 != null ? `, ${sign(r.vs15)} at 15 min` : ''}` : null].filter(Boolean);
+    return el('div', { class: 'card' }, el('h2', {}, POS[r.pos], el('span', { class: 'muted', style: 'font-weight:400' }, ` · last ${r.games} ranked games`)),
+      el('div', { class: 'cs-top' }, el('b', { class: r.pace >= r.target.value ? 'good' : 'bad' }, n1(r.pace)), el('span', {}, ` CS/min · goal ${n1(r.target.value)} (typical ${r.target.tier})`)),
+      r.focus.map((f, i) => el('div', { class: 'cs-focus' + (i ? ' minor' : '') }, el('b', {}, f.title), el('div', {}, f.todo), el('div', { class: 'muted small' }, f.why))),
+      el('div', { class: 'cs-bars' }, r.phases.map((p) => el('div', { class: 'cs-row' }, el('span', { class: 'muted' }, p.label),
+        el('span', { class: 'cs-track' }, el('span', { class: 'cs-fill' + (p.pace != null && p.pace < r.target.value ? ' low' : ''), style: `width:${p.pace == null ? 0 : Math.round(p.pace / max * 100)}%` })),
+        el('span', { title: `${p.games} games` }, n1(p.pace))))),
+      facts.map((t) => el('div', { class: 'muted small' }, t)));
+  };
+  return [c.roles.length ? el('div', { class: 'cols two' }, c.roles.map(role)) : null,
+    c.clears.length ? el('div', { class: 'card' }, el('h2', {}, 'First clear'), el('div', { class: 'tablewrap' }, el('table', { class: 'hist accs' },
+      el('tr', {}, ['Champion', 'Best', 'Typical', 'Latest', 'Measured', 'CS at 3:00'].map((h) => el('th', {}, h))),
+      c.clears.map((x) => el('tr', {}, el('td', {}, img(x.champion.icon, x.champion.name), ' ', x.champion.name),
+        el('td', {}, x.best ? el('b', { class: x.best <= c.clearGoal ? 'good' : '' }, clock(x.best)) : '-'), el('td', {}, x.median ? clock(x.median) : '-'), el('td', {}, x.last ? clock(x.last) : '-'),
+        el('td', {}, `${x.measured} of ${x.games} games`), el('td', {}, x.cs3 == null ? '-' : `${Math.round(x.cs3)} of 24`))))),
+      el('div', { class: 'muted small', style: 'margin-top:10px' }, 'The time you reach level 4 without a kill, assist or death before. Measured from version 1.47, so it fills up as you play. Goal: 3:00 or faster.')) : null,
+    c.recent.length ? el('div', { class: 'card' }, el('h2', {}, 'Latest ranked games'), el('div', { class: 'tablewrap' }, el('table', { class: 'hist accs' },
+      el('tr', {}, ['Game', 'Result', 'CS/min', 'CS at 10', 'vs opponent', 'After 25 min', 'Time dead', 'Level 4'].map((h) => el('th', {}, h))),
+      c.recent.map((x) => el('tr', {}, el('td', {}, img(x.champion.icon, x.champion.name), ` ${x.champion.name} `, el('span', { class: 'muted small' }, POS[x.pos])),
+        el('td', {}, isWin(x.result) ? 'Win' : isLoss(x.result) ? 'Loss' : '-'), el('td', {}, el('b', { class: x.ok ? 'good' : 'bad' }, n1(x.pace))),
+        el('td', {}, x.cs10 == null ? '-' : String(x.cs10)), el('td', {}, sign(x.vs10)), el('td', {}, n1(x.late)), el('td', {}, `${Math.round(x.dead * 100)}%`),
+        el('td', {}, x.clear ? clock(x.clear) + (x.clearClean ? '' : '*') : '-'))))),
+      el('div', { class: 'muted small', style: 'margin-top:10px' }, '* with a fight before level 4, or without a full clear. Everyone farms less late in the game, so compare "After 25 min" with your own games.')) : null];
+}
+
 // ---------- Dine konti ----------
 let accounts = null, accountsBusy = false, accountsError = null;
 async function loadAccounts() {

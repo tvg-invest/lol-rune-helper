@@ -2683,6 +2683,26 @@ const history = (() => {
   }
 })();
 
+// Live-API'et runder CS ned til hele tiere - gennemgangens tal er de rigtige.
+function syncCs(g) {
+  const cs = g.review?.stats?.cs; const dur = g.review?.dur || g.duration;
+  if (!(cs > 0) || !(dur > 0)) return;
+  g.cs = cs;
+  g.csPerMin = Math.round((cs / (dur / 60)) * 10) / 10;
+}
+history.games.forEach(syncCs);
+
+// Første clear: seks camps giver level 4. Tiden er når du når level 4, og "clean" er uden kill/assist/død før.
+// Kun hvis programmet så kampen fra starten - ellers er tidspunktet ukendt.
+const CLEAR_SEEN_BY = 90;
+function trackClear(g, L) {
+  if (!g.clear) g.clear = { from: L.gameTime, t: null, clean: null };
+  const c = g.clear;
+  if (c.t || c.from > CLEAR_SEEN_BY || !(L.me.position === 'JUNGLE' || (!L.me.position && L.me.hasSmite)) || L.me.level < 4) return;
+  c.t = Math.round(L.gameTime);
+  c.clean = L.me.level === 4 && !(L.me.kills || L.me.deaths || L.me.assists);
+}
+
 // Følger dine køb under kampen: hvilke færdige items, hvornår, og om de var blandt forslagene.
 function trackGame(data, L) {
   const t = L.gameTime;
@@ -2694,6 +2714,7 @@ function trackGame(data, L) {
     if (pr && pr.champ === L.me.champ?.key && Date.now() - pr.startedAt < RECORDING_MAX_MS) app.game.rec = { startedAt: pr.startedAt, t0: pr.t0 };
   }
   const g = app.game;
+  trackClear(g, L);
   // Dine dødsfald fra kill-feedet: hvem, med hvor mange hjælpere, og styrkeforholdet mod drabsmanden.
   for (const e of data.events?.Events || []) {
     if (e.EventName !== 'ChampionKill' || g.events.has(e.EventID)) continue;
@@ -2838,6 +2859,7 @@ function finishGame() {
     items: L.me.itemIds.filter((id) => isCompleted(dd.items[id])),
     buys: g.buys,
     shops: g.shops || [],
+    clear: g.clear?.t ? { t: g.clear.t, clean: g.clear.clean } : null,
     followed: g.buys.length ? g.buys.filter((b) => b.suggested).length / g.buys.length : null,
     adaptedBought: g.buys.filter((b) => b.adapted).map((b) => itemName(b.id)),
     goldDiff: L.allies.reduce((s, p) => s + p.itemGold, 0) - L.enemies.reduce((s, p) => s + p.itemGold, 0),
@@ -3286,7 +3308,8 @@ function scReview(g) {
   // Jungle (Skill Capped S16): hurtig første clear (ca. 24 CS ved 3:00 = 6 camps), ganks der lykkes (80 %-reglen).
   if (r.lane === 'Jungle' || g.position === 'JUNGLE') {
     const cs3 = Array.isArray(r.csm) ? r.csm[3] : null;
-    if (typeof cs3 === 'number') checks.push({ ok: cs3 >= 20, text: `CS at 3:00: ${cs3}` + (cs3 < 20 ? ' - first clear is slow (Skill Capped: a fast clear matters most; Nidalee average 3:14)' : '') });
+    if (typeof cs3 === 'number') checks.push({ ok: cs3 >= 20, text: `CS at 3:00: ${cs3}` + (cs3 < 20 ? ' - first clear is slow (Skill Capped: a fast clear matters most)' : '') });
+    if (g.clear?.t) checks.push({ ok: g.clear.t <= CLEAR_GOAL, text: `Level 4 at ${mmss(g.clear.t)}` + (g.clear.clean ? ' (first clear)' : ' (with a fight before)') });
     const gk = r.ganks || [];
     if (gk.length) {
       const bad = gk.filter((x) => x.died).length;
@@ -3379,6 +3402,7 @@ async function fetchReview(summary, attempts) {
       const review = buildReview(game, timeline, { ...summary, puuid: app.puuid });
       if (!review) { lastErr = new Error('the game could not be read'); continue; }
       summary.review = review;
+      syncCs(summary);
       // Resultatet mangler, når kampen sluttede uden GameEnd-event i live-API'et: klienten ved det.
       if (!summary.result && review.win != null) summary.result = review.win ? 'Sejr' : 'Nederlag';
       saveHistory();
@@ -3773,6 +3797,103 @@ function gameRefs(g) {
   if (REF.vision[pos] && typeof st.vision === 'number' && dur) out.push(`${fix(st.vision / (dur / 60), 2)} vision score/min - typical ${pos}: ${list(REF.vision[pos], (x) => fix(x, 2))}`);
   if (REF.controlWards[pos] && typeof st.controlWards === 'number') out.push(`${st.controlWards} Control Wards - typical ${pos}: ${list(REF.controlWards[pos], (x) => fix(x))}`);
   return out;
+}
+
+// ---------- CS (siden "CS") ----------
+// Kun ranked solo/duo og flex, kampe over 15 min, seneste 20 pr. rolle. Alt er målt i gennemgangen (CS pr. minut).
+const CS_QUEUES = [420, 440];
+const CS_GAMES = 20;
+const CS_MIN_GAMES = 5;
+const CLEAR_GOAL = 180; // median i Master+ er 2:57, Gold 3:06 (fogbreak.eu, patch 26.21-26.23)
+const CS_PHASES = [[0, 5], [5, 10], [10, 15], [15, 25], [25, null]];
+const csPace = (g) => g.review.stats.cs / (g.review.dur / 60);
+const deadShare = (g) => (g.review.deaths || []).reduce((a, d) => a + (d.dead || 0), 0) / g.review.dur;
+function phasePace(g, from, to) {
+  const c = g.review.csm; const end = to ?? g.review.dur / 60;
+  if (to == null && end - from < 3) return null; // for kort et stykke til et tempo
+  const a = from === 0 ? 0 : c[from]; const b = to == null ? g.review.stats.cs : c[to];
+  return typeof a === 'number' && typeof b === 'number' ? (b - a) / (end - from) : null;
+}
+const rankedCsGames = () => srGames().filter((g) => CS_QUEUES.includes(g.review?.queue) && g.review.dur > 900 && g.review.stats?.cs >= 0 && Array.isArray(g.review.csm));
+// Målet: typisk CS/min i Gold - eller rangen over, hvis du er Gold/Platinum.
+function csTarget(position) {
+  const i = Math.max(...refTiers());
+  return REF.cs[position] ? { value: REF.cs[position][i], tier: tierName(i) } : null;
+}
+const nums = (xs) => xs.filter((x) => typeof x === 'number' && Number.isFinite(x));
+const medOf = (xs, min = 1) => { const v = nums(xs); return v.length >= min ? median(v) : null; };
+// En ren første clear: level 4 uden kamp før, og mindst 24 CS (seks camps) ved 4:00, når gennemgangen findes.
+const cleanClear = (g) => (g.clear?.clean && !(typeof g.review?.csm?.[4] === 'number' && g.review.csm[4] < 24) ? g.clear.t : null);
+
+function csFocus(pos, games, phases) {
+  const out = []; const jungle = pos === 'JUNGLE';
+  const avgMin = medOf(games.map((g) => g.review.dur / 60));
+  const mid = phases[3]?.pace; const late = phases[4];
+  if (mid != null && late?.pace != null && late.pace < mid * 0.75 && avgMin > 25) {
+    out.push({ cost: (mid - late.pace) * (avgMin - 25) / avgMin, title: 'Keep farming after 25 min',
+      why: `You go from ${fix(mid)} CS/min (15-25 min) to ${fix(late.pace)} after 25 min.`,
+      todo: jungle ? 'Next game: after every fight or recall, clear the camps on your way before you group.' : 'Next game: after every fight or recall, catch the nearest safe side wave before you group.' });
+  }
+  const xs = games.map((g) => ({ p: csPace(g), d: deadShare(g) }));
+  const md = median(xs.map((x) => x.d));
+  const low = xs.filter((x) => x.d <= md).map((x) => x.p); const high = xs.filter((x) => x.d > md).map((x) => x.p);
+  if (low.length >= CS_MIN_GAMES && high.length >= CS_MIN_GAMES && median(low) - median(high) >= 0.5) {
+    out.push({ cost: (median(low) - median(high)) / 2, title: 'Spend less time dead',
+      why: `You are dead ${Math.round(md * 100)}% of a typical game. In your games below that you get ${fix(median(low))} CS/min, above it ${fix(median(high))}.`,
+      todo: jungle ? 'Next game: if you cannot see their jungler and the gank is not safe, take the next camp instead.' : 'Next game: when their jungler is missing, stay on your half of the lane and take the CS that comes to you.' });
+  }
+  const cs4 = jungle ? medOf(games.map((g) => g.review.csm[4]), CS_MIN_GAMES) : null;
+  if (cs4 != null && cs4 < 24) {
+    out.push({ cost: 0.3, title: 'Finish the first clear', why: `You have ${decs(cs4)} CS at 4:00. A full clear is 24.`, todo: 'Next game: take all six camps before you gank.' });
+  }
+  return out.sort((a, b) => b.cost - a.cost).slice(0, 2).map(({ cost, ...x }) => x);
+}
+
+function csView() {
+  const all = rankedCsGames();
+  const roles = Object.keys(REF.cs).map((pos) => {
+    const every = all.filter((g) => g.position === pos); const games = every.slice(0, CS_GAMES);
+    if (games.length < CS_MIN_GAMES) return null;
+    const phases = CS_PHASES.map(([a, b]) => {
+      const v = nums(games.map((g) => phasePace(g, a, b)));
+      return { label: b == null ? `${a}+ min` : `${a}-${b} min`, pace: v.length >= CS_MIN_GAMES ? median(v) : null, games: v.length };
+    });
+    const vs = (m) => medOf(games.map((g) => { const x = g.review.at?.[m]; return x && typeof x.cs === 'number' && typeof x.oppCs === 'number' ? x.cs - x.oppCs : null; }), CS_MIN_GAMES);
+    const won = games.filter((g) => g.result === 'Sejr').map(csPace); const lost = games.filter((g) => g.result === 'Nederlag').map(csPace);
+    return {
+      pos, games: games.length, pace: median(games.map(csPace)), target: csTarget(pos),
+      last: games.length >= 10 ? median(games.slice(0, 5).map(csPace)) : null, before: games.length >= 10 ? median(games.slice(5).map(csPace)) : null,
+      won: medOf(won, 3), lost: medOf(lost, 3), vs10: vs(10), vs15: vs(15), phases, focus: csFocus(pos, games, phases),
+    };
+  }).filter(Boolean).sort((a, b) => b.games - a.games);
+  // Første clear pr. champion (alle Summoner's Rift-kampe, nyeste først).
+  const by = new Map();
+  for (const g of srGames().filter((x) => x.position === 'JUNGLE')) {
+    if (!by.has(g.championId)) by.set(g.championId, { champion: champView(g.championId), games: 0, times: [], cs3: [] });
+    const c = by.get(g.championId); c.games++;
+    const t = cleanClear(g); if (t) c.times.push(t);
+    if (typeof g.review?.csm?.[3] === 'number') c.cs3.push(g.review.csm[3]);
+  }
+  const clears = [...by.values()].filter((c) => c.games >= 3 || c.times.length).sort((a, b) => b.games - a.games).slice(0, 6)
+    .map((c) => ({ champion: c.champion, games: c.games, measured: c.times.length, best: c.times.length ? Math.min(...c.times) : null, median: medOf(c.times), last: c.times[0] ?? null, cs3: medOf(c.cs3) }));
+  const recent = all.filter((g) => REF.cs[g.position]).slice(0, 12).map((g) => {
+    const t = csTarget(g.position); const x = g.review.at?.[10];
+    return { date: g.date, champion: champView(g.championId), pos: g.position, result: g.result, pace: csPace(g), ok: csPace(g) >= t.value, cs: g.review.stats.cs,
+      cs10: x?.cs ?? null, vs10: x && typeof x.cs === 'number' && typeof x.oppCs === 'number' ? x.cs - x.oppCs : null,
+      late: phasePace(g, 25, null), dead: deadShare(g), clear: g.clear?.t || null, clearClean: Boolean(cleanClear(g)) };
+  });
+  return { roles, clears, recent, clearGoal: CLEAR_GOAL };
+}
+
+// Under kampen: hvor mange CS målet svarer til lige nu, og din første clear mod din bedste. Kun tal, ingen stemme.
+function csLive(L) {
+  const target = csTarget(LIVE_POSITION[L.me.position]);
+  const map = app.game?.clear; const id = Number(L.me.champ?.key);
+  const times = nums(srGames().filter((g) => g.championId === id).map(cleanClear));
+  return {
+    goal: target && L.gameMode === 'CLASSIC' && L.gameTime >= 300 ? { cs: Math.round(target.value * L.gameTime / 60), pace: target.value, tier: target.tier } : null,
+    clear: map?.t && L.gameTime < 300 ? { t: map.t, clean: map.clean, best: times.length ? Math.min(...times) : null } : null,
+  };
 }
 
 // Champion-erfaring (iTero, 1M+ solo queue-kampe omkring Gold, patch 13.7): win rate krydser 50 % ved ca.
@@ -5343,7 +5464,7 @@ function poolPick(championId, position) {
 
 // ---------- Opdateringer ----------
 
-const VERSION = '1.46.0';
+const VERSION = '1.47.0';
 const UPDATE_URL = process.env.LOL_HELPER_UPDATE_URL || 'https://api.github.com/repos/tvg-invest/lol-rune-helper/releases/latest';
 const UPDATE_ASSET = { win32: 'LoL-Rune-Helper.exe', darwin: 'LoL-Rune-Helper-mac' }[process.platform];
 
@@ -7420,6 +7541,7 @@ function liveView() {
   const names = (list) => list.map((p) => p.champ?.name || p.name);
   return {
     gameTime: L.gameTime,
+    csLive: safeView(() => csLive(L)),
     gameMode: L.gameMode,
     gold: L.gold,
     skill: L.skill,
@@ -7627,6 +7749,7 @@ function viewModel() {
     reviews: app.live ? null : safeView(reviewView),
     patterns: app.live ? null : safeView(patternsView),
     climb: app.live ? null : safeView(climbView),
+    csPage: app.live ? null : safeView(csView),
     // Coachen: kun før og efter kampen (under kampen kun fakta og valg).
     coach: app.live ? null : safeView(coachView),
     // Tilt-vagten også i champion select før du låser (draften).
