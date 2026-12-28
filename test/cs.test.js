@@ -87,7 +87,7 @@ try {
   assert.deepStrictEqual(live(600), { goal: { cs: 65, pace: 6.5, state: 'even', behind: 0, alivePace: null }, clear: null });
   assert.deepStrictEqual([live(600, 'CLASSIC', 50).goal.state, live(600, 'CLASSIC', 50).goal.behind, live(600, 'CLASSIC', 70).goal.state], ['even', 6, 'ahead'], 'under 8 CS er støj');
   assert.deepStrictEqual([live(600, 'CLASSIC', 40).goal.state, live(600, 'CLASSIC', 40).goal.behind], ['behind', 16]);
-  run("app.game = { farm: { alivePace: 6, deadSec: 60 } };");
+  run("app.game = { clear: { t: 190, clean: true }, farm: { alivePace: 6, deadSec: 60 } };");
   assert.strictEqual(live(660, 'CLASSIC', 60).goal.alivePace, 6); assert.strictEqual(live(1260, 'CLASSIC', 51).goal.alivePace, 3, 'fryser ikke uden ny CS');
   // Kurven: 6/min til 25 min og 2/min til 30 = 5,33 i snit; ved 20 min skal man derfor have 120 for at ende på 5,33
   ctx.games = Array.from({ length: 6 }, (_, i) => game(i)); run('history.games = games;');
