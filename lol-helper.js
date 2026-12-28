@@ -69,6 +69,7 @@ const DEFAULT_CONFIG = {
   objectiveCoach: true,   // objective-vagt: drage/voidgrubs/Herald/Baron-timere + stemme 1,5 min før, og "omsæt føringen" når du er foran
   wincons: true,          // wincons: hvem bærer hvert hold (champion select + live-status) og hvem der ikke må blive fed
   accounts: [],           // dine egne League-konti til siden "Accounts": { login, gameName, tagLine, region, note } - aldrig adgangskoder
+  csGoal: 0,              // CS/min-mål: 0 = automatisk (stiger et halvt trin, når du klarer det i 3 af 5 ranked-kampe), ellers 5-10
   myRunes: {},            // dine egne rune-sider pr. champion-id (sættes i vinduet under "Mine runer") - bruges før OP.GG's
   championPool: true,     // "Din champion-pulje": win rate, form og mastery pr. champion i hver rolle + én linje i champion select
   openWindow: true,       // åbn vinduet i browseren ved start
@@ -2703,6 +2704,22 @@ function trackClear(g, L) {
   c.clean = L.me.level === 4 && !(L.me.kills || L.me.deaths || L.me.assists);
 }
 
+// Farm-tempo under kampen. CS kommer i hele tiere, så tempoet kendes kun når tallet stiger: under 10 CS på 2 min
+// er sikkert, hvis tallet ikke er steget i 2 min. Tiden tæller forfra, når du er tilbage efter en død.
+const FARM_SLOW_SEC = 120;
+const FARM_WALK_SEC = 20; // fra basen til den første camp/wave
+function trackFarm(g, L) {
+  const t = L.gameTime;
+  const f = g.farm || (g.farm = { cs: L.me.cs, since: null, slow: false });
+  if (L.me.cs > f.cs) { f.cs = L.me.cs; f.since = t; }
+  if (L.me.isDead) f.dead = true;
+  else if (f.dead) { f.dead = false; if (f.since != null) f.since = t + FARM_WALK_SEC; }
+  const fought = (L.events || []).some((e) => e.EventName === 'ChampionKill' && t - e.EventTime < 45 && t >= e.EventTime
+    && [e.KillerName, e.VictimName, ...(e.Assisters || [])].some((n) => isPlayer(L.me, n)));
+  const objective = (L.objectives || []).some((o) => !o.up && o.in <= 30);
+  f.slow = !L.me.isDead && t >= 300 && f.since != null && t - f.since >= FARM_SLOW_SEC && !fought && !objective;
+}
+
 // Følger dine køb under kampen: hvilke færdige items, hvornår, og om de var blandt forslagene.
 function trackGame(data, L) {
   const t = L.gameTime;
@@ -2715,6 +2732,7 @@ function trackGame(data, L) {
   }
   const g = app.game;
   trackClear(g, L);
+  trackFarm(g, L);
   // Dine dødsfald fra kill-feedet: hvem, med hvor mange hjælpere, og styrkeforholdet mod drabsmanden.
   for (const e of data.events?.Events || []) {
     if (e.EventName !== 'ChampionKill' || g.events.has(e.EventID)) continue;
@@ -3820,12 +3838,69 @@ function csTarget(position) {
   const i = Math.max(...refTiers());
   return REF.cs[position] ? { value: REF.cs[position][i], tier: tierName(i) } : null;
 }
+// Dit mål lige nu: det laveste halve trin du endnu ikke klarer i mindst 3 af de seneste 5 ranked-kampe i rollen.
+const CS_STEPS = [5.5, 10];
+function csGoal(position) {
+  const typical = csTarget(position);
+  if (!typical) return null;
+  const own = Number(app.cfg.csGoal);
+  if (own >= 5 && own <= 10) return { value: own, auto: false, typical, hits: null };
+  const last = rankedCsGames().filter((g) => g.position === position).slice(0, 5).map(csPace);
+  if (last.length < 5) return { value: Math.round(typical.value * 2) / 2, auto: true, typical, hits: null };
+  let v = CS_STEPS[0];
+  while (v < CS_STEPS[1] && last.filter((x) => x >= v).length >= 3) v += 0.5;
+  return { value: v, auto: true, typical, hits: last.filter((x) => x >= v).length };
+}
+
+// Hvor dine CS bliver af: hvert minut holdt op mod 8 CS, og hvad der skete i minuttet. Uden de første minutter,
+// hvor der næsten ikke er noget at tage.
+const CS_FULL = 8;
+const CS_LEAKS = { dead: 'Dead or just respawned', shop: 'Recall and shopping', objective: 'Dragon, Baron and grubs', fight: 'Ganks, roams and duels', other: 'No clear reason' };
+function csMinutes(g) {
+  const r = g.review; const out = [];
+  for (let m = g.position === 'JUNGLE' ? 3 : 2; m < r.csm.length - 1; m++) {
+    const a = r.csm[m]; const b = r.csm[m + 1];
+    if (typeof a !== 'number' || typeof b !== 'number') continue;
+    const s = m * 60; const e = s + 60;
+    const near = (list, pad) => (list || []).some((x) => x.t >= s - pad && x.t <= e + pad);
+    const why = (r.deaths || []).some((d) => d.t < e && d.t + (d.dead || 0) > s) ? 'dead'
+      : near(g.shops, 20) ? 'shop'
+        : near((r.objectives || []).filter((o) => (o.mine || o.near) && !['TOWER', 'INHIBITOR'].includes(o.k)), 20) ? 'objective'
+          : near([...(r.ganks || []), ...(r.roams || []), ...(g.duels || [])], 10) ? 'fight' : 'other';
+    out.push({ m, cs: b - a, why });
+  }
+  return out;
+}
+function csLeaks(games) {
+  const lost = {}; let alive = 0; let aliveN = 0;
+  for (const g of games) {
+    for (const x of csMinutes(g)) {
+      lost[x.why] = (lost[x.why] || 0) + Math.max(0, CS_FULL - x.cs);
+      if (x.why !== 'dead') { alive += x.cs; aliveN++; }
+    }
+  }
+  const total = Object.values(lost).reduce((a, b) => a + b, 0);
+  return { full: CS_FULL, alivePace: aliveN ? alive / aliveN : null,
+    list: Object.entries(CS_LEAKS).map(([k, label]) => ({ key: k, label, cs: (lost[k] || 0) / games.length, share: total ? (lost[k] || 0) / total : 0 })).sort((a, b) => b.cs - a.cs) };
+}
+// De længste stræk i én kamp med højst 2 CS i minuttet (mindst 2 min i træk).
+function csGaps(g) {
+  const out = []; let cur = null;
+  for (const x of [...csMinutes(g), null]) {
+    if (x && x.cs <= 2) { if (cur) { cur.to = x.m + 1; cur.cs += x.cs; cur.why.push(x.why); } else cur = { from: x.m, to: x.m + 1, cs: x.cs, why: [x.why] }; continue; }
+    if (cur && cur.to - cur.from >= 2) out.push(cur);
+    cur = null;
+  }
+  return out.sort((a, b) => (b.to - b.from) - (a.to - a.from)).slice(0, 3)
+    .map((x) => ({ from: x.from, to: x.to, cs: x.cs, why: [...new Set(x.why)].map((k) => CS_LEAKS[k].toLowerCase()).join(', ') }));
+}
+
 const nums = (xs) => xs.filter((x) => typeof x === 'number' && Number.isFinite(x));
 const medOf = (xs, min = 1) => { const v = nums(xs); return v.length >= min ? median(v) : null; };
 // En ren første clear: level 4 uden kamp før, og mindst 24 CS (seks camps) ved 4:00, når gennemgangen findes.
 const cleanClear = (g) => (g.clear?.clean && !(typeof g.review?.csm?.[4] === 'number' && g.review.csm[4] < 24) ? g.clear.t : null);
 
-function csFocus(pos, games, phases) {
+function csFocus(pos, games, phases, leaks) {
   const out = []; const jungle = pos === 'JUNGLE';
   const avgMin = medOf(games.map((g) => g.review.dur / 60));
   const mid = phases[3]?.pace; const late = phases[4];
@@ -3834,12 +3909,10 @@ function csFocus(pos, games, phases) {
       why: `You go from ${fix(mid)} CS/min (15-25 min) to ${fix(late.pace)} after 25 min.`,
       todo: jungle ? 'Next game: after every fight or recall, clear the camps on your way before you group.' : 'Next game: after every fight or recall, catch the nearest safe side wave before you group.' });
   }
-  const xs = games.map((g) => ({ p: csPace(g), d: deadShare(g) }));
-  const md = median(xs.map((x) => x.d));
-  const low = xs.filter((x) => x.d <= md).map((x) => x.p); const high = xs.filter((x) => x.d > md).map((x) => x.p);
-  if (low.length >= CS_MIN_GAMES && high.length >= CS_MIN_GAMES && median(low) - median(high) >= 0.5) {
-    out.push({ cost: (median(low) - median(high)) / 2, title: 'Spend less time dead',
-      why: `You are dead ${Math.round(md * 100)}% of a typical game. In your games below that you get ${fix(median(low))} CS/min, above it ${fix(median(high))}.`,
+  const dead = leaks.list.find((x) => x.key === 'dead');
+  if (dead.share >= 0.35 && leaks.alivePace != null) {
+    out.push({ cost: dead.cs / avgMin, title: 'Stay alive - that is your biggest CS loss',
+      why: `Minutes with a death cost you about ${Math.round(dead.cs)} CS per game. In all other minutes you farm ${fix(leaks.alivePace)} CS/min.`,
       todo: jungle ? 'Next game: if you cannot see their jungler and the gank is not safe, take the next camp instead.' : 'Next game: when their jungler is missing, stay on your half of the lane and take the CS that comes to you.' });
   }
   const cs4 = jungle ? medOf(games.map((g) => g.review.csm[4]), CS_MIN_GAMES) : null;
@@ -3859,11 +3932,13 @@ function csView() {
       return { label: b == null ? `${a}+ min` : `${a}-${b} min`, pace: v.length >= CS_MIN_GAMES ? median(v) : null, games: v.length };
     });
     const vs = (m) => medOf(games.map((g) => { const x = g.review.at?.[m]; return x && typeof x.cs === 'number' && typeof x.oppCs === 'number' ? x.cs - x.oppCs : null; }), CS_MIN_GAMES);
+    const leaks = csLeaks(games);
     const won = games.filter((g) => g.result === 'Sejr').map(csPace); const lost = games.filter((g) => g.result === 'Nederlag').map(csPace);
     return {
-      pos, games: games.length, pace: median(games.map(csPace)), target: csTarget(pos),
+      pos, games: games.length, pace: median(games.map(csPace)), target: csTarget(pos), goal: csGoal(pos), leaks,
+      gaps: { champion: champView(games[0].championId), pace: csPace(games[0]), list: csGaps(games[0]) },
       last: games.length >= 10 ? median(games.slice(0, 5).map(csPace)) : null, before: games.length >= 10 ? median(games.slice(5).map(csPace)) : null,
-      won: medOf(won, 3), lost: medOf(lost, 3), vs10: vs(10), vs15: vs(15), phases, focus: csFocus(pos, games, phases),
+      won: medOf(won, 3), lost: medOf(lost, 3), vs10: vs(10), vs15: vs(15), phases, focus: csFocus(pos, games, phases, leaks),
     };
   }).filter(Boolean).sort((a, b) => b.games - a.games);
   // Første clear pr. champion (alle Summoner's Rift-kampe, nyeste først).
@@ -3876,22 +3951,27 @@ function csView() {
   }
   const clears = [...by.values()].filter((c) => c.games >= 3 || c.times.length).sort((a, b) => b.games - a.games).slice(0, 6)
     .map((c) => ({ champion: c.champion, games: c.games, measured: c.times.length, best: c.times.length ? Math.min(...c.times) : null, median: medOf(c.times), last: c.times[0] ?? null, cs3: medOf(c.cs3) }));
+  const goals = Object.fromEntries(Object.keys(REF.cs).map((p) => [p, csGoal(p)]));
   const recent = all.filter((g) => REF.cs[g.position]).slice(0, 12).map((g) => {
-    const t = csTarget(g.position); const x = g.review.at?.[10];
+    const t = goals[g.position]; const x = g.review.at?.[10];
     return { date: g.date, champion: champView(g.championId), pos: g.position, result: g.result, pace: csPace(g), ok: csPace(g) >= t.value, cs: g.review.stats.cs,
       cs10: x?.cs ?? null, vs10: x && typeof x.cs === 'number' && typeof x.oppCs === 'number' ? x.cs - x.oppCs : null,
       late: phasePace(g, 25, null), dead: deadShare(g), clear: g.clear?.t || null, clearClean: Boolean(cleanClear(g)) };
   });
-  return { roles, clears, recent, clearGoal: CLEAR_GOAL };
+  return { roles, clears, recent, clearGoal: CLEAR_GOAL, setting: Number(app.cfg.csGoal) || 0 };
 }
 
 // Under kampen: hvor mange CS målet svarer til lige nu, og din første clear mod din bedste. Kun tal, ingen stemme.
 function csLive(L) {
-  const target = csTarget(LIVE_POSITION[L.me.position]);
+  const practice = L.gameMode === 'PRACTICETOOL';
+  const goal = csGoal(LIVE_POSITION[L.me.position] || (practice ? (L.me.hasSmite ? 'JUNGLE' : 'MID') : null));
+  // Live-tallet er rundet ned til hele tiere: "bagud" siges kun, når det passer selv med de skjulte 9.
+  const due = goal ? Math.round(goal.value * L.gameTime / 60) : 0;
+  const behind = due - (L.me.cs + 9);
   const map = app.game?.clear; const id = Number(L.me.champ?.key);
   const times = nums(srGames().filter((g) => g.championId === id).map(cleanClear));
   return {
-    goal: target && L.gameMode === 'CLASSIC' && L.gameTime >= 300 ? { cs: Math.round(target.value * L.gameTime / 60), pace: target.value, tier: target.tier } : null,
+    goal: goal && (L.gameMode === 'CLASSIC' || practice) && L.gameTime >= 300 ? { cs: due, pace: goal.value, state: behind > 0 ? 'behind' : L.me.cs >= due ? 'ahead' : 'even', behind: Math.max(0, behind) } : null,
     clear: map?.t && L.gameTime < 300 ? { t: map.t, clean: map.clean, best: times.length ? Math.min(...times) : null } : null,
   };
 }
@@ -5464,7 +5544,7 @@ function poolPick(championId, position) {
 
 // ---------- Opdateringer ----------
 
-const VERSION = '1.47.0';
+const VERSION = '1.48.0';
 const UPDATE_URL = process.env.LOL_HELPER_UPDATE_URL || 'https://api.github.com/repos/tvg-invest/lol-rune-helper/releases/latest';
 const UPDATE_ASSET = { win32: 'LoL-Rune-Helper.exe', darwin: 'LoL-Rune-Helper-mac' }[process.platform];
 
@@ -6477,7 +6557,7 @@ const ORACLE_LENS = '3364';
 const COACH_REPEAT = { lowhp: 25, mana: 60, ace: 40, numbers: 30, down: 30, oppdead: 45, obj: 600, lead: 150, behind: 240, fed: 600,
   jgsafe: 40, jgmissing: 120, jgdead: 60, jgfirst: 9999, spike: 30, item: 60, respawn: 60, ward: 120, oracle: 9999, tower: 30, inhib: 60,
   baron: 120, soul: 120, fight: 180, shutdown: 120, death: 20, ai: 20, recall: 180, killrecall: 60, oppgone: 45, afterobj: 60,
-  push7: 9999, plates: 120, champ: 9999, seal: 9999, jgplan: 60, jgobj: 90 };
+  push7: 9999, plates: 120, champ: 9999, seal: 9999, jgplan: 60, jgobj: 90, farm: 240 };
 // Gentagelse tælles pr. råd (id), ikke pr. slags: ét champion-råd må ikke blokere de andre resten af kampen.
 const COACH_REPEAT_PER_ID = new Set(['champ']);
 // Siges aldrig højt (kun i vinduet): alt der sammenligner med modstandernes items/CS (lead, item, behind, fight),
@@ -6821,6 +6901,13 @@ function liveCoachCalls(L) {
     const say = !text ? null : byJungler && early && !jungle ? 'Died to a gank - ward river, track their jungler'
       : /^Died 1v1/.test(text) ? 'Died 1v1 - wait for your item before trading' : null;
     if (text) add('death', text, 73, `death:${myDeath.EventTime}`, { say });
+  }
+
+  // --- Farm: under 10 CS på 2 min, mens du er i live og uden kamp eller objective lige nu ---
+  const farm = app.game?.farm;
+  if (farm?.slow && REF.cs[LIVE_POSITION[me.position]] && !L.replay) {
+    add('farm', jungle ? 'Under 10 CS in 2 minutes - take your nearest camp' : 'Under 10 CS in 2 minutes - catch the nearest safe wave', 56, `farm:${farm.since}`,
+      { say: jungle ? 'Farm is slow - take your nearest camp' : 'Farm is slow - catch the nearest safe wave' });
   }
 
   // --- Vision-trinket (jungle/support efter level 9) ---
@@ -8067,6 +8154,15 @@ async function handleRequest(req, res, html) {
     }
   }
   // Mine runer: træet til editoren, startside for en champion, og gem/slet din side.
+  if (req.method === 'POST' && req.url === '/api/cs-goal') {
+    if (!LOOPBACK.has(req.socket.remoteAddress)) return json(403, { error: 'Only from the computer itself' });
+    const v = Number((await readBody(req)).goal);
+    if (!(v === 0 || (v >= 5 && v <= 10))) return json(400, { error: 'Goal must be 0 (auto) or 5-10' });
+    app.cfg.csGoal = v;
+    saveConfigValue('csGoal', v);
+    broadcast();
+    return json(200, { ok: true });
+  }
   if (req.method === 'GET' && req.url === '/api/accounts') return json(200, await accountsView(LOOPBACK.has(req.socket.remoteAddress)));
   if (req.method === 'POST' && req.url === '/api/accounts') {
     if (!LOOPBACK.has(req.socket.remoteAddress)) return json(403, { error: 'Only from the computer itself' });
