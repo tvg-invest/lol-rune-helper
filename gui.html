@@ -99,6 +99,7 @@
   /* Faner på startskærmen */
   .nav { display: flex; gap: 4px; margin-bottom: 16px; overflow-x: auto; border-bottom: 1px solid var(--line); }
   .nav button { flex: none; background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 8px 8px 0 0; padding: 10px 16px; color: var(--muted); font-weight: 600; }
+  .nav button.now { color: var(--accent); }
   .nav button:hover { color: var(--text); background: var(--panel); }
   .nav button[aria-current=page] { color: var(--text); border-bottom-color: var(--gold); }
   .src { margin-top: 10px; font-size: 13px; color: var(--muted); }
@@ -1936,7 +1937,7 @@ function render(s) {
       const face = s.live ? s.live.me.champion : s.champion || (s.draft ? s.draft.bansFor || s.draft.pool[0] : (s.profile && s.profile.champs && s.profile.champs.list[0] || {}).champion || (s.history && s.history.last));
       tint(face && face.icon);
       // Kun når du skifter side eller fase - aldrig ved de løbende opdateringer under kampen.
-      const view = s.live ? 'live' : s.champion ? 'pick' + s.championId : s.draft ? 'draft' : tab;
+      const view = phaseOf(s) !== 'idle' && !onNow ? 'page' + tab : s.live ? 'live' : s.champion ? 'pick' + s.championId : s.draft ? 'draft' : tab;
       if (view !== render.view && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
         $app.querySelectorAll('.hero, .card, .game').forEach((n, i) => n.animate([{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: Math.min(i * 30, 300), easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'backwards' }));
       }
@@ -1954,12 +1955,34 @@ const DRAFT_STATUS = {
 // Startskærmens faner. Efter en kamp åbnes kampgennemgangen af sig selv (se onState).
 const TABS = [['home', 'Overview'], ['review', 'Game review'], ['coach', 'Coach'], ['cs', 'CS'], ['runes', 'My runes'], ['history', 'History'], ['accounts', 'Accounts']];
 let tab = 'home';
-const setTab = (id) => { tab = id; if (id === 'accounts') loadAccounts(); render(lastState); };
+// I champion select og i kamp er der en ekstra fane først ("now"), som åbnes af sig selv, når fasen starter.
+const phaseOf = (s) => s && (s.live ? 'live' : s.champion || s.draft ? 'select' : 'idle');
+const PHASE_NAME = { live: 'Live game', select: 'Champion select' };
+let onNow = true, phase = null, pages = null;
+async function loadPages() {
+  try { const r = await fetch('/api/pages'); if (!r.ok) throw new Error(); pages = await r.json(); } catch { pages = { failed: true }; }
+  render(lastState);
+}
+const setTab = (id) => {
+  onNow = id === 'now';
+  if (!onNow) {
+    tab = id;
+    if (id === 'accounts') loadAccounts();
+    if (phase === 'live' && (!pages || pages.failed)) loadPages();
+  }
+  render(lastState);
+};
+function navBar(s) {
+  const p = phaseOf(s); const now = p !== 'idle';
+  const list = now ? [['now', PHASE_NAME[p]], ...TABS] : TABS;
+  const cur = now && onNow ? 'now' : tab;
+  return el('nav', { class: 'nav', 'aria-label': 'Pages' }, list.map(([id, name]) =>
+    el('button', { class: id === 'now' ? 'now' : '', 'aria-current': cur === id ? 'page' : null, onclick: () => { if (id !== 'runes') runeEdit = null; setTab(id); } }, name)));
+}
 const nothing = (title, text) => el('div', { class: 'card' }, el('h2', {}, title), el('div', { class: 'muted' }, text));
 
 function renderHome(s) {
   if (runeEdit) tab = 'runes';
-  const [wincon, estimate, last, champs] = historyCards(s);
   const p = s.profile;
   const g = s.history && s.history.last;
   const top = p && p.champs && p.champs.list[0];
@@ -1975,8 +1998,12 @@ function renderHome(s) {
           fig(`${g.kills}/${g.deaths}/${g.assists}`, 'KDA'), fig(String(g.csPerMin), 'CS/min')] : null)),
     s.draftStatus ? enemyJungleCard(s.enemyJungle) : null,
     guardBox(s.climbGuard),
-    el('nav', { class: 'nav', 'aria-label': 'Pages' }, TABS.map(([id, name]) =>
-      el('button', { 'aria-current': tab === id ? 'page' : null, onclick: () => { if (id !== 'runes') runeEdit = null; setTab(id); } }, name))));
+    navBar(s));
+  renderPage(s);
+}
+function renderPage(s) {
+  const [wincon, estimate, last, champs] = historyCards(s);
+  const p = s.profile;
   if (tab === 'home') {
     const recent = s.history ? s.history.recent : [];
     const known = recent.filter((x) => isWin(x.result) || isLoss(x.result));
@@ -2015,6 +2042,17 @@ function replayTestCard(s) {
 function renderInto(s) {
   put(toolbar(s, IS_LOCAL), updateBanner(s));
   if (!s.live) put(replayTestCard(s));
+  if (phaseOf(s) !== 'idle') {
+    put(navBar(s));
+    if (!onNow) {
+      if (runeEdit) tab = 'runes';
+      if (s.live && tab !== 'accounts' && tab !== 'history' && (!pages || pages.failed)) {
+        put(nothing(TABS.find((t) => t[0] === tab)[1], pages ? 'Could not load this page. Click the tab to try again.' : 'Loading...'));
+        return put(logCard(s));
+      }
+      return renderPage(s.live && pages ? { ...s, ...pages } : s);
+    }
+  }
   if (s.live) return renderLive(s);
   if (!s.champion) return s.draft ? renderDraft(s) : renderHome(s);
   const role = s.roleOverride;
@@ -2376,7 +2414,7 @@ function toolbar(s, local) {
 const closeMenu = (e) => { const m = document.querySelector('.menu[open]'); if (m && (e.key === 'Escape' || (e.type === 'click' && !m.contains(e.target)))) m.open = false; };
 document.addEventListener('click', closeMenu);
 document.addEventListener('keydown', closeMenu);
-// 1-5 skifter fane på startskærmen.
+// 1-9 skifter fane.
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || !document.querySelector('.nav')) return;
   const b = document.querySelectorAll('.nav button')[Number(e.key) - 1];
@@ -2401,6 +2439,7 @@ function connect() {
       pageVersion = next.version;
     }
     if (lastState && lastState.live && !next.live && !next.champion) tab = 'review'; // kampen er slut
+    if (phaseOf(next) !== phase) { phase = phaseOf(next); onNow = true; pages = null; }
     lastState = next;
     trackAffordable(lastState);
     render(lastState);

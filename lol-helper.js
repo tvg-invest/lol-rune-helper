@@ -5592,7 +5592,7 @@ function poolPick(championId, position) {
 
 // ---------- Opdateringer ----------
 
-const VERSION = '1.49.0';
+const VERSION = '1.50.0';
 const UPDATE_URL = process.env.LOL_HELPER_UPDATE_URL || 'https://api.github.com/repos/tvg-invest/lol-rune-helper/releases/latest';
 const UPDATE_ASSET = { win32: 'LoL-Rune-Helper.exe', darwin: 'LoL-Rune-Helper-mac' }[process.platform];
 
@@ -8211,6 +8211,11 @@ async function handleRequest(req, res, html) {
     saveConfigValue('csGoal', v);
     broadcast();
     return json(200, { ok: true });
+  }
+  // Menuens sider under en kamp: live-strømmen udelader dem, så vinduet henter dem, når du åbner en side.
+  if (req.method === 'GET' && req.url === '/api/pages') {
+    return json(200, { profile: safeView(profileView), reviews: safeView(reviewView), patterns: safeView(patternsView), climb: safeView(climbView),
+      csPage: safeView(csView), coach: safeView(coachView), pool: safeView(championPoolView), myRunes: safeView(myRunesView) });
   }
   if (req.method === 'GET' && req.url === '/api/accounts') return json(200, await accountsView(LOOPBACK.has(req.socket.remoteAddress)));
   if (req.method === 'POST' && req.url === '/api/accounts') {
