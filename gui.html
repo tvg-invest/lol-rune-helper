@@ -318,6 +318,14 @@
   table.accs { font-size: 14px; }
   table.accs td { padding: 10px 12px 10px 6px; }
   table.accs tr.me td { background: var(--panel2); }
+  .gb { display: block; width: 100%; text-align: left; background: none; color: inherit; font: inherit; border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; margin-top: 8px; }
+  button.gb:hover { background: var(--panel2); }
+  .gb.cur { background: var(--panel2); border-color: var(--green); }
+  .gb-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .gb-items { display: flex; gap: 6px; margin: 7px 0 4px; }
+  .gb-items img { width: 30px; height: 30px; border-radius: 6px; display: block; }
+  .gb.cur .gb-items img { width: 40px; height: 40px; }
+  .gb-items .own { opacity: .35; }
   .cs-top { font-size: 15px; margin-bottom: 12px; }
   .cs-top b { font-size: 32px; }
   .cs-focus { background: var(--panel2); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
@@ -1709,10 +1717,21 @@ function spellsCard(s) {
     s.skills.max.length ? el('div', { class: 'row' }, el('span', { class: 'muted', style: 'width:44px' }, 'Max'), keys(s.skills.max)) : null);
 }
 
+function guideCard(x) {
+  if (!x) return null;
+  const strip = (b) => el('div', { class: 'gb-items' }, b.items.map((it) => el('span', { class: it.owned ? 'own' : '', title: it.name }, img(it.icon, it.name))));
+  const cur = x.builds[0];
+  return el('div', { class: 'card' }, el('h2', {}, `Your ${x.champion} builds`),
+    el('div', { class: 'gb cur' }, el('div', { class: 'gb-head' }, el('b', {}, cur.name), el('span', { class: 'badge ok' }, x.manual ? 'picked by you' : 'use this')), strip(cur),
+      el('div', { class: 'muted small' }, cur.items.map((it) => it.name).join(' › ')), el('div', { class: 'small' }, x.why + (x.note ? `. ${x.note}` : ''))),
+    x.builds.slice(1).map((b) => el(IS_LOCAL ? 'button' : 'div', { class: 'gb', title: IS_LOCAL ? `Use the ${b.name.toLowerCase()}` : null, onclick: IS_LOCAL ? () => post('/api/guide-build', { key: b.key }) : null },
+      el('div', { class: 'gb-head' }, el('b', {}, b.name), b.recommended ? el('span', { class: 'badge ok' }, 'recommended') : null, el('span', { class: 'muted small' }, b.when)), strip(b))),
+    el('div', { class: 'muted small', style: 'margin-top:8px' }, 'Click a build to use it this game. The buying tips follow it. Picked from the enemy team\'s classes, not from win rates.'));
+}
 function itemsCard(s) {
   return el('div', { class: 'card' },
     el('h2', {}, 'Items'),
-    el('div', { class: 'blocks' }, s.blocks.map((b) => el('div', { class: 'block' + (/^(Mod deres hold|(Vs\.?|Against) (their|the enemy) team)$/i.test(b.title) ? ' counter' : '') },
+    el('div', { class: 'blocks' }, s.blocks.filter((b) => !b.title.startsWith('Guide:')).map((b) => el('div', { class: 'block' + (/^(Mod deres hold|(Vs\.?|Against) (their|the enemy) team)$/i.test(b.title) ? ' counter' : '') },
       el('div', { class: 'title' }, b.title),
       el('div', { class: 'items' }, b.items.map((it, i) => [i && /^Core/.test(b.title) ? el('span', { class: 'step', 'aria-hidden': 'true' }, '›') : null,
         el('div', { class: 'item' }, img(it.icon, it.name), it.count > 1 ? el('span', { class: 'count' }, it.count) : null)])),
@@ -1864,7 +1883,7 @@ function renderLive(s) {
     coachNowCard(s),
     clashCard(L),
     el('div', { class: 'cols' },
-      el('div', {}, adviceCard(L), gameplanCard(s.plan, true)),
+      el('div', {}, adviceCard(L), guideCard(s.guide), gameplanCard(s.plan, true)),
       el('div', {}, objectivesCard(L.objectives), lanesCard(L.lanes), winconsCard(s.wincons)),
       el('div', { class: 'col3' },
         L.gameTime < 600 ? jgPlanCard(s.jgPlan) : null, // planen fra champion select, de første 10 min
@@ -2069,7 +2088,7 @@ function renderInto(s) {
     poolPickLine(s.poolPick),
     runeEditorCard(),
     el('div', { class: 'cols' },
-      el('div', {}, runesCard(s), spellsCard(s), itemsCard(s)),
+      el('div', {}, runesCard(s), spellsCard(s), guideCard(s.guide), itemsCard(s)),
       el('div', {}, jgPlanCard(s.jgPlan), gameplanCard(s.plan), enemyJungleCard(s.enemyJungle), jungleCard(s.jungle)),
       el('div', { class: 'col3' }, enemyCard(s), winconsCard(s.wincons), estimateCard(s.estimate),
         coachPickCard(s.coachPick), climbPickCard(s.climbPick), patternsPickCard(s.patternsPick), phoneCard(s))),

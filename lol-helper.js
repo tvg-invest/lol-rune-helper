@@ -1492,7 +1492,8 @@ async function buildPlan(myKey, oppKey, position, myBuild) {
   const soloKill = fewGames ? null : who(guide?.soloKill);
   const playStyle = !fewGames && guide?.playStyle ? PLAY_STYLE[guide.playStyle] || guide.playStyle : null;
   const scaling = scalingNote(myBuild, oppBuild, oppName);
-  const myCore = coreOf(myBuild);
+  const myGuide = guideFor(myKey, app.pick?.enemyIds || []);
+  const myCore = myGuide ? guideCore(myGuide) : coreOf(myBuild);
   const oppCore = coreOf(oppBuild, { buildChoice: 'popular' }); // hans mest spillede core
   return {
     key: `${myKey}_${oppKey}_${position}`,
@@ -1618,6 +1619,8 @@ function planNow(plan, L) {
   lines.push(`Items: you ${num(me.itemGold)} g, ${n} ${num(opp.itemGold)} g last seen (${diff >= 0 ? '+' : ''}${num(diff)} for you)`);
   lines.push(`KDA: you ${me.kills}/${me.deaths}/${me.assists}, ${n} ${opp.kills}/${opp.deaths}/${opp.assists}`);
   const progress = (core, items) => core.filter((id) => items.includes(id));
+  const liveGuide = guideNow(plan.myKey);
+  if (liveGuide) plan.myCore = guideCore(liveGuide);
   const mine = progress(plan.myCore, me.itemIds);
   const his = progress(plan.oppCore, opp.itemIds);
   if (plan.myCore.length) lines.push(`Your core build: ${mine.length}/${plan.myCore.length}${mine.length ? ` (${mine.map(itemName).join(', ')})` : ''}`);
@@ -1752,6 +1755,70 @@ function itemBlock(type, ids) {
   return { type, hideIfSummonerSpell: '', showIfSummonerSpell: '', items: [...counts].map(([id, count]) => ({ id: String(id), count })) };
 }
 
+// ---------- Dine egne guide-builds ----------
+// Builds fra en guide Tobias spiller efter (Nidalee, sendt 30/12-2026). Alle ligger i butikken og i vinduet; programmet
+// anbefaler ét ud fra modstandernes klasser, og købsrådene i kampen følger det. Klik på et andet build for at skifte.
+// Valget er en regel (klasser), ikke målte win rates. auto: false = vælges kun af dig.
+const ZHONYAS = '3157';
+const CRYPTBLOOM = '3137';
+const GUIDE_BUILDS = {
+  Nidalee: [
+    { key: 'regular', name: 'Regular build', when: 'Works in most games', items: ['6655', '6653', '3020', '3137', '3157', '3089'] },
+    { key: 'poke', name: 'Poke build', when: 'Mostly squishy enemies', items: ['6655', '3020', '6653', '4628', '3137', '3089'] },
+    { key: 'snowball', name: 'Snowball build', when: 'Squishy enemies and you are ahead', items: ['4646', '4645', '3020', '3137', '3089', '3157'] },
+    { key: 'sustain', name: 'Sustain build', when: 'Long fights', items: ['6655', '6620', '3158', '6653', '4628', '3137'], auto: false },
+    { key: 'tanky', name: 'Vs tanks', when: 'Two or more tanks', items: ['6653', '3158', '4628', '6655', '3135', '3089'] },
+    { key: 'chill', name: 'Chill build', when: 'For fun', items: ['3100', '8010', '3020', '3089', '4628', '3157'], auto: false },
+  ],
+};
+const guideList = (champKey, mapNumber = 11) => (mapNumber === 11 && GUIDE_BUILDS[dd.champions[champKey]?.id]) || null;
+// me = din live-spiller (items, KDA) eller null i champion select.
+function guideFor(champKey, enemyIds, me = null, mapNumber = 11) {
+  const list = guideList(champKey, mapNumber);
+  if (!list) return null;
+  const klass = (enemyIds || []).map((id) => dd.champions[id]?.tags?.[0]).filter(Boolean);
+  const n = (...t) => klass.filter((x) => t.includes(x)).length;
+  const tanks = n('Tank'); const squishy = n('Marksman', 'Mage', 'Assassin', 'Support'); const divers = n('Fighter', 'Assassin');
+  const lead = me ? me.kills - me.deaths : 0;
+  let key = 'regular'; let why = 'No clear reason for anything else against this team';
+  if (klass.length < 3) why = 'Default until more of the enemy team is known';
+  else if (tanks >= 2) { key = 'tanky'; why = `They have ${tanks} tanks`; }
+  else if (squishy >= 3 && lead >= 3) { key = 'snowball'; why = `You are ahead and they have ${squishy} squishy champions`; }
+  else if (squishy >= 4) { key = 'poke'; why = `They have ${squishy} squishy champions`; }
+  // Har du færdige items, skiftes der kun til et build de passer i - ellers holdes det du er i gang med.
+  const done = me ? me.itemIds.filter((id) => isCompleted(dd.items[id]) && !isBoots(dd.items[id])) : [];
+  const fit = (b) => done.filter((id) => b.items.includes(id)).length;
+  const last = app.guideAuto?.champ === String(champKey) ? app.guideAuto : null;
+  if (done.length) {
+    const best = Math.max(...list.map(fit));
+    const ok = (k) => k && fit(list.find((b) => b.key === k)) === best;
+    if (last && last.key !== key && ok(last.key)) ({ key, why } = last);
+    else if (!ok(key)) { key = list.find((b) => fit(b) === best).key; why = 'Fits the items you already have'; }
+  }
+  if (me) app.guideAuto = { champ: String(champKey), key, why };
+  const manual = app.guideChoice?.champ === String(champKey) ? list.find((b) => b.key === app.guideChoice.key) : null;
+  const active = manual || list.find((b) => b.key === key);
+  // Mange der hopper på dig: Zhonya's før Cryptbloom.
+  let items = active.items; let note = null;
+  const z = items.indexOf(ZHONYAS); const c = items.indexOf(CRYPTBLOOM);
+  if (divers >= 3 && c >= 0 && z > c) {
+    items = [...items.filter((x) => x !== ZHONYAS)]; items.splice(c, 0, ZHONYAS);
+    note = `Zhonya's before Cryptbloom: they have ${divers} fighters or assassins`;
+  }
+  return { list, key: active.key, name: active.name, items, auto: key, why: manual ? 'Picked by you' : why, manual: Boolean(manual), note };
+}
+const guideCore = (guide) => guide.items.filter((id) => !isBoots(dd.items[id])).slice(0, 3);
+const guideNow = (champKey) => (app.live?.guide && String(app.live.me.champ?.key) === String(champKey) ? app.live.guide : guideFor(champKey, app.pick?.enemyIds || []));
+function guideView() {
+  const key = app.live ? app.live.me.champ?.key : app.pick?.championId;
+  const guide = app.live ? app.live.guide : app.pick && app.pick.gameMode !== 'ARAM' ? guideFor(key, app.pick.enemyIds) : null;
+  if (!guide) return null;
+  const owned = new Set(app.live ? app.live.me.itemIds : []);
+  const item = (id) => ({ id, name: itemName(id), icon: dd.items[id]?.icon, owned: owned.has(id) });
+  return { champion: dd.champions[key]?.name, key: guide.key, why: guide.why, note: guide.note, manual: guide.manual,
+    builds: [...guide.list].sort((a, b) => (b.key === guide.key) - (a.key === guide.key)).map((b) => ({ key: b.key, name: b.name, when: b.when, active: b.key === guide.key, recommended: b.key === guide.auto, items: (b.key === guide.key ? guide.items : b.items).map(item) })) };
+}
+
 // Matchup-data bruges kun når der er nok kampe bag (ellers er tallene støj).
 const MATCHUP_MIN_GAMES = 150;
 
@@ -1772,6 +1839,14 @@ function recommend(build, cfg, enemyIds, matchup, mapNumber = 11, championId = n
   const start = useMStart ? mStart : rankOptions(build.starter_items, { buildChoice: 'popular' })[0];
   if (useMStart) notes.push(`Starting items picked for the matchup vs ${vsName}`);
   if (start) blocks.push(itemBlock(`Start${useMStart ? ` vs ${vsName}` : ''}${skills.max.length ? ` - max ${skills.max.join(' > ')}` : ''}`, start.ids));
+
+  // Guide-builds: det anbefalede først, så resten. OP.GG's build står bagefter.
+  const guide = championId ? guideFor(championId, enemyIds, null, mapNumber) : null;
+  if (guide) {
+    blocks.push(itemBlock(`Guide: ${guide.name} (use this)`, guide.items));
+    for (const b of guide.list) if (b.key !== guide.key) blocks.push(itemBlock(`Guide: ${b.name}`, b.items));
+    notes.push(`Guide build: ${guide.name} - ${guide.why}${guide.note ? `. ${guide.note}` : ''}`);
+  }
 
   const cores = rankOptions(build.core_items, cfg);
   const core = cores[0];
@@ -2863,6 +2938,8 @@ function finishGame() {
   const g = app.game;
   const plan = app.plan;
   app.game = null;
+  app.guideChoice = null;
+  app.guideAuto = null;
   clearPick();
   // Stop optagelsen FØR forbindelsen til OBS lukkes (obsCloseSoon venter 20 sek.).
   const rec = g?.rec && !g.rec.external ? g.rec : null;
@@ -5592,7 +5669,7 @@ function poolPick(championId, position) {
 
 // ---------- Opdateringer ----------
 
-const VERSION = '1.50.0';
+const VERSION = '1.51.0';
 const UPDATE_URL = process.env.LOL_HELPER_UPDATE_URL || 'https://api.github.com/repos/tvg-invest/lol-rune-helper/releases/latest';
 const UPDATE_ASSET = { win32: 'LoL-Rune-Helper.exe', darwin: 'LoL-Rune-Helper-mac' }[process.platform];
 
@@ -6038,7 +6115,9 @@ function analyzeLive(data, build) {
   // Arena (map 30) har sin egen butik: ingen item-råd ud fra et Summoner's Rift-build.
   const mapNumber = data.gameData?.mapNumber || 11;
   const itemBuild = mapNumber === 30 || data.gameData?.gameMode === 'CHERRY' ? null : build;
+  const guide = itemBuild ? guideFor(me.champ?.key, enemies.map((p) => p.champ?.key).filter(Boolean), me, mapNumber) : null;
   const advice = liveAdvice(itemBuild, me, enemy, gold, mapNumber, {
+    guide,
     gameTime: data.gameData?.gameTime || 0,
     matchupBuild: plan?.matchupBuild || null,
     oppName: plan?.opponent || null,
@@ -6055,7 +6134,7 @@ function analyzeLive(data, build) {
   const hp = cs && cs.maxHealth > 0 && typeof cs.currentHealth === 'number' ? Math.max(0, Math.min(1, cs.currentHealth / cs.maxHealth)) : null;
   // Mana (kun champions med mana) - til "gå hjem"-rådet.
   const mana = cs && /^mana$/i.test(cs.resourceType || '') && cs.resourceMax > 0 ? Math.max(0, Math.min(1, cs.resourceValue / cs.resourceMax)) : null;
-  return { me, allies, enemies, gold, hp, mana, events: data.events?.Events || [], gameTime: data.gameData?.gameTime || 0, gameMode: data.gameData?.gameMode, score, enemy, advice, matchup, skill, inventory, objectives };
+  return { guide, me, allies, enemies, gold, hp, mana, events: data.events?.Events || [], gameTime: data.gameData?.gameTime || 0, gameMode: data.gameData?.gameMode, score, enemy, advice, matchup, skill, inventory, objectives };
 }
 
 // 2-3 forslag fra championens egen item-pulje, scoret efter popularitet + modstandernes faktiske builds.
@@ -6137,7 +6216,10 @@ function liveAdvice(build, me, enemy, gold, mapNumber, ctx = {}) {
   const next = nextInBuild(build, nonBootsDone);
   // Tidlig komponent som mange core-kombinationer starter med (fx Dark Seal på Evelynn): et valg før første færdige item.
   const early = new Map();
-  if (!nonBootsDone.length) {
+  // Guide-build: næste item i rækkefølgen først. Andre items kun hvis du er i gang med dem, eller de svarer på modstanderne.
+  const plan = (ctx.guide?.items || []).filter((id) => dd.items[id] && !owned.includes(id) && !(hasBoots && isBoots(dd.items[id])));
+  for (const id of plan) if (!((pop.get(id) || 0) >= 0.02)) pop.set(id, 0.02);
+  if (!nonBootsDone.length && !ctx.guide) {
     const plays = new Map();
     let all = 0;
     for (const c of build.core_items || []) {
@@ -6181,7 +6263,7 @@ function liveAdvice(build, me, enemy, gold, mapNumber, ctx = {}) {
     // Sjældne køb i puljen (fx Randuin's på en mage) passer sjældent til championen
     // - medmindre du er i gang med det, eller det bygges markant oftere mod din lane-modstander.
     if (popularity >= 0 && popularity < 0.02 && !inProgress && !vs) continue;
-    let score = Math.max(popularity, 0) * 100;
+    let score = ctx.guide ? 0 : Math.max(popularity, 0) * 100; // med guide styrer guidens rækkefølge
     const reasons = [];
     // Begrundelser der bygger på modstandernes tilstand (items, KDA, healere): vises kun passivt i hovedvinduet,
     // aldrig i overlayet og udløser ingen stemme/bip (Riot: ingen notifikationer om modstanderes power spikes).
@@ -6209,13 +6291,17 @@ function liveAdvice(build, me, enemy, gold, mapNumber, ctx = {}) {
     if (it.tags.includes('SpellBlock') && enemy.apShare >= 0.55) { score += 15; enemyReason(`${pct(enemy.apShare)} of their threat is AP`); }
     if (vs) { score += Math.min(30, 15 * vs.ratio); strong = true; reasons.push(`Built more often vs ${ctx.oppName} (${pct(vs.vs)} vs ${pct(vs.general)} overall)`); }
     const adapted = strong;
+    const at = plan.indexOf(id);
+    if (ctx.guide && at === -1 && !inProgress && !strong) continue;
+    if (at === 0) { score += 200; reasons.splice(inProgress ? 1 : 0, 0, `Next in your ${ctx.guide.name}`); }
+    else if (at > 0) { score += 60 - at * 10; reasons.splice(inProgress ? 1 : 0, 0, `Later in your ${ctx.guide.name}`); }
     if (first) {
       score += 45 * first.share;
       reasons.push(`${pct(first.share)} of core builds (${first.total.toLocaleString('en-US')} games) start with ${it.name}`);
     }
     // Byggerækkefølge: typisk næste item efter dem du har.
-    const share = next ? next.share(id) : 0;
-    if (share > 0) {
+    const share = ctx.guide ? (at === 0 ? 1 : 0) : next ? next.share(id) : 0;
+    if (share > 0 && !ctx.guide) {
       score += 45 * share;
       const after = nonBootsDone.length ? ` after ${nonBootsDone.map(itemName).join(' + ')}` : '';
       // Efter "Du er i gang", hvis det står der - ellers først.
@@ -7881,6 +7967,7 @@ function viewModel() {
       rate: app.jungle.rate || null, // hvor de starter (procent) pr. side
     },
     history: historyView(),
+    guide: safeView(guideView),
     enemyJungle: safeView(enemyJungleView),
     reviews: app.live ? null : safeView(reviewView),
     patterns: app.live ? null : safeView(patternsView),
@@ -8203,6 +8290,18 @@ async function handleRequest(req, res, html) {
     }
   }
   // Mine runer: træet til editoren, startside for en champion, og gem/slet din side.
+  // Skift guide-build (null = programmets anbefaling). Gælder resten af kampen.
+  if (req.method === 'POST' && req.url === '/api/guide-build') {
+    if (!LOOPBACK.has(req.socket.remoteAddress)) return json(403, { error: 'Only from the computer itself' });
+    const { key } = await readBody(req);
+    const champ = app.live ? app.live.me.champ?.key : app.pick?.championId;
+    const list = champ != null ? guideList(champ) : null;
+    if (!list || (key != null && !list.some((b) => b.key === key))) return json(400, { error: 'Unknown build' });
+    app.guideChoice = key == null ? null : { champ: String(champ), key };
+    if (app.live) app.live.guide = guideFor(champ, app.live.enemies.map((p) => p.champ?.key).filter(Boolean), app.live.me);
+    broadcast();
+    return json(200, { ok: true });
+  }
   if (req.method === 'POST' && req.url === '/api/cs-goal') {
     if (!LOOPBACK.has(req.socket.remoteAddress)) return json(403, { error: 'Only from the computer itself' });
     const v = Number((await readBody(req)).goal);
