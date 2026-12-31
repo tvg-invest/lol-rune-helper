@@ -24,7 +24,7 @@ const run = (c) => vm.runInContext(c, ctx);
   const guideFor = run('guideFor');
   const me = (itemIds = [], x = {}) => ({ itemIds, kills: 0, deaths: 0, assists: 0, dmg: { ad: 0.1, ap: 0.9 }, slotsUsed: itemIds.length, ...x });
   const reset = () => run('app.guideAuto = null; app.guideChoice = null;');
-  for (const b of run('GUIDE_BUILDS').Nidalee) {
+  for (const b of Object.values(run('GUIDE_BUILDS')).flat()) {
     assert.strictEqual(b.items.length, 6); assert.strictEqual(new Set(b.items).size, 6);
     for (const i of b.items) { const it = run('dd').items[i]; assert(it && it.purchasable && it.maps[11] !== false && run('isCompleted')(it), `${b.name}: ${i}`); }
   }
@@ -56,5 +56,21 @@ const run = (c) => vm.runInContext(c, ctx);
   const types = [...run("recommend(b, app.cfg, e, null, 11, n).blocks.map((x) => x.type)")];
   assert.strictEqual(types.filter((t) => t.startsWith('Guide:')).length, 6); assert(/Regular build \(use this\)/.test(types.find((t) => t.startsWith('Guide:'))));
   assert(!run("recommend(b, app.cfg, e, null, 12, n).blocks").some((x) => x.type.startsWith('Guide:')));
+  // Quinn: kun jungle
+  const quinn = id('Quinn');
+  for (const b of run('GUIDE_BUILDS').Quinn) { const p = b.items.flatMap((i) => run('dd').items[i].passives); assert.strictEqual(new Set(p).size, p.length, `${b.name}: samme passiv to gange`); }
+  const jg = (items = [], x = {}) => me(items, { position: 'JUNGLE', dmg: { ad: 1, ap: 0 }, ...x });
+  const mixed = team('Teemo', 'XinZhao', 'Ahri', 'Jinx', 'Ornn');
+  assert.strictEqual(guideFor(quinn, mixed, jg()).key, 'edge'); reset();
+  assert.strictEqual(guideFor(quinn, dive, jg()).key, 'safe'); reset();
+  assert.strictEqual(guideFor(quinn, team('Ornn', 'Sejuani', 'Ahri', 'Jinx', 'Lulu'), jg()).key, 'pen'); reset();
+  assert.strictEqual(guideFor(quinn, soft, jg([], { kills: 4 })).key, 'snowball'); reset();
+  assert.strictEqual(guideFor(quinn, dive, me([], { position: 'TOP' })), null, 'ikke i top');
+  assert.strictEqual(guideFor(quinn, dive, me([], { position: '', hasSmite: true })).key, 'safe'); reset();
+  run("app.build = { position: 'TOP' }"); assert.strictEqual(guideFor(quinn, dive), null);
+  run("app.build = { position: 'JUNGLE' }"); assert.strictEqual(guideFor(quinn, dive).key, 'safe');
+  ctx.q = Number(quinn); const qt = run('recommend(b, app.cfg, e, null, 11, q).blocks').filter((x) => x.type.startsWith('Guide:'));
+  assert.strictEqual(qt.length, 8); assert(/Safe build \(use this\)/.test(qt[0].type)); run('app.build = null');
+  assert.strictEqual(run('liveAdvice')(build, jg(['6698', '3009']), none, 0, 11, { guide: guideFor(quinn, mixed, jg(['6698', '3009'])) })[0].id, '3814'); reset();
   console.log('guide: alle tests bestået');
 })().catch((e) => { console.error('FEJL:', e); process.exitCode = 1; }).finally(() => fs.rmSync(tmp, { recursive: true, force: true }));

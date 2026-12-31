@@ -1722,11 +1722,11 @@ function guideCard(x) {
   const strip = (b) => el('div', { class: 'gb-items' }, b.items.map((it) => el('span', { class: it.owned ? 'own' : '', title: it.name }, img(it.icon, it.name))));
   const cur = x.builds[0];
   return el('div', { class: 'card' }, el('h2', {}, `Your ${x.champion} builds`),
-    el('div', { class: 'gb cur' }, el('div', { class: 'gb-head' }, el('b', {}, cur.name), el('span', { class: 'badge ok' }, x.manual ? 'picked by you' : 'use this')), strip(cur),
+    el('div', { class: 'gb cur' }, el('div', { class: 'gb-head' }, el('b', {}, cur.name), el('span', { class: 'badge ok' }, x.manual ? 'picked by you' : 'use this'), cur.stat ? el('span', { class: 'muted small' }, cur.stat) : null), strip(cur),
       el('div', { class: 'muted small' }, cur.items.map((it) => it.name).join(' › ')), el('div', { class: 'small' }, x.why + (x.note ? `. ${x.note}` : ''))),
     x.builds.slice(1).map((b) => el(IS_LOCAL ? 'button' : 'div', { class: 'gb', title: IS_LOCAL ? `Use the ${b.name.toLowerCase()}` : null, onclick: IS_LOCAL ? () => post('/api/guide-build', { key: b.key }) : null },
-      el('div', { class: 'gb-head' }, el('b', {}, b.name), b.recommended ? el('span', { class: 'badge ok' }, 'recommended') : null, el('span', { class: 'muted small' }, b.when)), strip(b))),
-    el('div', { class: 'muted small', style: 'margin-top:8px' }, 'Click a build to use it this game. The buying tips follow it. Picked from the enemy team\'s classes, not from win rates.'));
+      el('div', { class: 'gb-head' }, el('b', {}, b.name), b.recommended ? el('span', { class: 'badge ok' }, 'recommended') : null, el('span', { class: 'muted small' }, b.when + (b.stat ? ` · ${b.stat}` : ''))), strip(b))),
+    el('div', { class: 'muted small', style: 'margin-top:8px' }, 'Click a build to use it this game. The buying tips follow it. Picked from the enemy team\'s classes, not from win rates.' + (x.source ? ` ${x.source}` : '')));
 }
 function itemsCard(s) {
   return el('div', { class: 'card' },

@@ -1770,21 +1770,47 @@ const GUIDE_BUILDS = {
     { key: 'tanky', name: 'Vs tanks', when: 'Two or more tanks', items: ['6653', '3158', '4628', '6655', '3135', '3089'] },
     { key: 'chill', name: 'Chill build', when: 'For fun', items: ['3100', '8010', '3020', '3089', '4628', '3157'], auto: false },
   ],
+  // Quinn jungle: de tre første items er rigtige core-kombinationer fra OP.GG (patch 16.24, alle ranks, hentet 31/12-2026),
+  // stat = deres win rate. Støvler og de sidste pladser er valgt blandt OP.GG's støvler/sene items. onhit er fra Quinn top.
+  Quinn: [
+    { key: 'edge', name: 'Standard build', when: 'Works in most games', stat: '57.7% in 1,663 games', items: ['6698', '3009', '3814', '6676', '3036', '3031'] },
+    { key: 'pen', name: 'Armor pen build', when: 'Two or more tanks', stat: '51.3% in 3,558 games', items: ['6698', '3009', '6676', '3036', '3031', '3026'] },
+    { key: 'snowball', name: 'Snowball build', when: 'Squishy enemies and you are ahead', stat: '55.6% in 743 games', items: ['6697', '3009', '6676', '3031', '3036', '3814'] },
+    { key: 'safe', name: 'Safe build', when: 'Three or more fighters or assassins', stat: '52.9% in 754 games', items: ['6698', '3008', '3814', '3036', '6673', '3026'] },
+    { key: 'hubris', name: 'Hubris pen build', when: 'Early kills, but they build armor', stat: '54.0% in 2,815 games', items: ['6697', '3009', '6676', '3036', '3031', '3026'], auto: false },
+    { key: 'crit', name: 'Crit build', when: 'Late game damage', stat: '61.8% in 434 games', items: ['6676', '3006', '3036', '3031', '6673', '3026'], auto: false },
+    { key: 'antiheal', name: 'Anti-heal build', when: 'Only against heavy healing', stat: '43.9% in 246 games', items: ['6698', '3009', '6676', '3033', '3031', '3814'], auto: false },
+    { key: 'onhit', name: 'On-hit build', when: 'Borrowed from Quinn top', stat: '53.8% in 756 top games', items: ['6672', '3006', '3153', '3036', '3031', '3026'], auto: false },
+  ],
 };
-const guideList = (champKey, mapNumber = 11) => (mapNumber === 11 && GUIDE_BUILDS[dd.champions[champKey]?.id]) || null;
+const GUIDE_ROLE = { Quinn: 'JUNGLE' }; // buildene gælder kun i den rolle
+const GUIDE_SOURCE = { Quinn: 'Win rates: games that finished the first three items (OP.GG, patch 16.24, all ranks).' };
+// Regler: første der passer vinder, ellers det første build i listen.
+const GUIDE_RULES = {
+  Nidalee: ({ tanks, squishy, lead }) => (tanks >= 2 ? ['tanky', `They have ${tanks} tanks`]
+    : squishy >= 3 && lead >= 3 ? ['snowball', `You are ahead and they have ${squishy} squishy champions`]
+      : squishy >= 4 ? ['poke', `They have ${squishy} squishy champions`] : null),
+  Quinn: ({ tanks, squishy, divers, lead }) => (tanks >= 2 ? ['pen', `They have ${tanks} tanks`]
+    : squishy >= 3 && lead >= 3 ? ['snowball', `You are ahead and they have ${squishy} squishy champions`]
+      : divers >= 3 ? ['safe', `They have ${divers} fighters or assassins`] : null),
+};
+const guideRole = (me) => (me ? (me.position || (me.hasSmite ? 'JUNGLE' : null)) : app.build?.position || null);
+function guideList(champKey, mapNumber = 11, me = null) {
+  const id = dd.champions[champKey]?.id;
+  if (mapNumber !== 11 || !GUIDE_BUILDS[id]) return null;
+  return GUIDE_ROLE[id] && guideRole(me) !== GUIDE_ROLE[id] ? null : GUIDE_BUILDS[id];
+}
 // me = din live-spiller (items, KDA) eller null i champion select.
 function guideFor(champKey, enemyIds, me = null, mapNumber = 11) {
-  const list = guideList(champKey, mapNumber);
+  const list = guideList(champKey, mapNumber, me);
   if (!list) return null;
   const klass = (enemyIds || []).map((id) => dd.champions[id]?.tags?.[0]).filter(Boolean);
   const n = (...t) => klass.filter((x) => t.includes(x)).length;
   const tanks = n('Tank'); const squishy = n('Marksman', 'Mage', 'Assassin', 'Support'); const divers = n('Fighter', 'Assassin');
   const lead = me ? me.kills - me.deaths : 0;
-  let key = 'regular'; let why = 'No clear reason for anything else against this team';
+  let key = list[0].key; let why = 'No clear reason for anything else against this team';
   if (klass.length < 3) why = 'Default until more of the enemy team is known';
-  else if (tanks >= 2) { key = 'tanky'; why = `They have ${tanks} tanks`; }
-  else if (squishy >= 3 && lead >= 3) { key = 'snowball'; why = `You are ahead and they have ${squishy} squishy champions`; }
-  else if (squishy >= 4) { key = 'poke'; why = `They have ${squishy} squishy champions`; }
+  else [key, why] = GUIDE_RULES[dd.champions[champKey].id]({ tanks, squishy, divers, lead }) || [key, why];
   // Har du færdige items, skiftes der kun til et build de passer i - ellers holdes det du er i gang med.
   const done = me ? me.itemIds.filter((id) => isCompleted(dd.items[id]) && !isBoots(dd.items[id])) : [];
   const fit = (b) => done.filter((id) => b.items.includes(id)).length;
@@ -1815,8 +1841,8 @@ function guideView() {
   if (!guide) return null;
   const owned = new Set(app.live ? app.live.me.itemIds : []);
   const item = (id) => ({ id, name: itemName(id), icon: dd.items[id]?.icon, owned: owned.has(id) });
-  return { champion: dd.champions[key]?.name, key: guide.key, why: guide.why, note: guide.note, manual: guide.manual,
-    builds: [...guide.list].sort((a, b) => (b.key === guide.key) - (a.key === guide.key)).map((b) => ({ key: b.key, name: b.name, when: b.when, active: b.key === guide.key, recommended: b.key === guide.auto, items: (b.key === guide.key ? guide.items : b.items).map(item) })) };
+  return { champion: dd.champions[key]?.name, key: guide.key, why: guide.why, note: guide.note, manual: guide.manual, source: GUIDE_SOURCE[dd.champions[key]?.id] || null,
+    builds: [...guide.list].sort((a, b) => (b.key === guide.key) - (a.key === guide.key)).map((b) => ({ key: b.key, name: b.name, when: b.when, stat: b.stat || null, active: b.key === guide.key, recommended: b.key === guide.auto, items: (b.key === guide.key ? guide.items : b.items).map(item) })) };
 }
 
 // Matchup-data bruges kun når der er nok kampe bag (ellers er tallene støj).
@@ -5669,7 +5695,7 @@ function poolPick(championId, position) {
 
 // ---------- Opdateringer ----------
 
-const VERSION = '1.51.0';
+const VERSION = '1.52.0';
 const UPDATE_URL = process.env.LOL_HELPER_UPDATE_URL || 'https://api.github.com/repos/tvg-invest/lol-rune-helper/releases/latest';
 const UPDATE_ASSET = { win32: 'LoL-Rune-Helper.exe', darwin: 'LoL-Rune-Helper-mac' }[process.platform];
 
@@ -8295,7 +8321,7 @@ async function handleRequest(req, res, html) {
     if (!LOOPBACK.has(req.socket.remoteAddress)) return json(403, { error: 'Only from the computer itself' });
     const { key } = await readBody(req);
     const champ = app.live ? app.live.me.champ?.key : app.pick?.championId;
-    const list = champ != null ? guideList(champ) : null;
+    const list = champ != null ? guideList(champ, 11, app.live?.me || null) : null;
     if (!list || (key != null && !list.some((b) => b.key === key))) return json(400, { error: 'Unknown build' });
     app.guideChoice = key == null ? null : { champ: String(champ), key };
     if (app.live) app.live.guide = guideFor(champ, app.live.enemies.map((p) => p.champ?.key).filter(Boolean), app.live.me);
