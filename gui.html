@@ -322,6 +322,8 @@
   button.gb:hover { background: var(--panel2); }
   .gb.cur { background: var(--panel2); border-color: var(--green); }
   .gb-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .gb-tips { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.45; }
+  .gb-tips li { margin-bottom: 5px; }
   .gb-items { display: flex; gap: 6px; margin: 7px 0 4px; }
   .gb-items img { width: 30px; height: 30px; border-radius: 6px; display: block; }
   .gb.cur .gb-items img { width: 40px; height: 40px; }
@@ -1723,10 +1725,11 @@ function guideCard(x) {
   const cur = x.builds[0];
   return el('div', { class: 'card' }, el('h2', {}, `Your ${x.champion} builds`),
     el('div', { class: 'gb cur' }, el('div', { class: 'gb-head' }, el('b', {}, cur.name), el('span', { class: 'badge ok' }, x.manual ? 'picked by you' : 'use this'), cur.stat ? el('span', { class: 'muted small' }, cur.stat) : null), strip(cur),
-      el('div', { class: 'muted small' }, cur.items.map((it) => it.name).join(' › ')), el('div', { class: 'small' }, x.why + (x.note ? `. ${x.note}` : ''))),
+      el('div', { class: 'muted small' }, (x.early ? `First back: ${x.early.name}. ` : '') + cur.items.map((it) => it.name).join(' › ')), el('div', { class: 'small' }, x.why + (x.note ? `. ${x.note}` : ''))),
     x.builds.slice(1).map((b) => el(IS_LOCAL ? 'button' : 'div', { class: 'gb', title: IS_LOCAL ? `Use the ${b.name.toLowerCase()}` : null, onclick: IS_LOCAL ? () => post('/api/guide-build', { key: b.key }) : null },
       el('div', { class: 'gb-head' }, el('b', {}, b.name), b.recommended ? el('span', { class: 'badge ok' }, 'recommended') : null, el('span', { class: 'muted small' }, b.when + (b.stat ? ` · ${b.stat}` : ''))), strip(b))),
-    el('div', { class: 'muted small', style: 'margin-top:8px' }, 'Click a build to use it this game. The buying tips follow it. Picked from the enemy team\'s classes, not from win rates.' + (x.source ? ` ${x.source}` : '')));
+    el('div', { class: 'muted small', style: 'margin-top:8px' }, 'Click a build to use it this game. The buying tips follow it. Picked from the enemy team\'s classes, not from win rates.' + (x.source ? ` ${x.source}` : '')),
+    x.tips && x.tips.length ? [el('h3', { style: 'margin:14px 0 6px;font-size:15px' }, `How to win on ${x.champion}`), el('ol', { class: 'gb-tips' }, x.tips.map((t) => el('li', {}, t)))] : null);
 }
 function itemsCard(s) {
   return el('div', { class: 'card' },

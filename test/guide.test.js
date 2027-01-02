@@ -72,5 +72,18 @@ const run = (c) => vm.runInContext(c, ctx);
   ctx.q = Number(quinn); const qt = run('recommend(b, app.cfg, e, null, 11, q).blocks').filter((x) => x.type.startsWith('Guide:'));
   assert.strictEqual(qt.length, 8); assert(/Safe build \(use this\)/.test(qt[0].type)); run('app.build = null');
   assert.strictEqual(run('liveAdvice')(build, jg(['6698', '3009']), none, 0, 11, { guide: guideFor(quinn, mixed, jg(['6698', '3009'])) })[0].id, '3814'); reset();
+  // Evelynn
+  const eve = id('Evelynn'); const calm = team('Teemo', 'XinZhao', 'Ahri', 'Jinx', 'Lulu');
+  const ek = (enemies, items, x) => guideFor(eve, enemies, jg(items, x)).key;
+  assert.strictEqual(ek(calm, []), 'standard'); assert.strictEqual(ek(calm, ['3100'], { kills: 4 }), 'ahead', 'skift efter Lich Bane');
+  assert.strictEqual(ek(calm, ['3100'], { kills: 4, deaths: 3 }), 'ahead', 'holdes'); assert.strictEqual(ek(calm, ['3100'], { kills: 4, deaths: 5 }), 'standard');
+  assert.strictEqual(ek(calm, ['3100', '3041'], { deaths: 5 }), 'ahead', "Mejai's købt"); reset();
+  assert.strictEqual(ek(team('Ornn', 'Sejuani', 'Ahri', 'Jinx', 'Lulu'), []), 'mr'); reset();
+  assert.strictEqual(ek(team('Ornn', 'Thresh', 'Lulu', 'Jinx', 'Ahri'), []), 'cc'); reset();
+  assert.strictEqual(guideFor(eve, calm, me([], { position: 'MIDDLE' })), null);
+  const ea = (items) => { const a = [...run('liveAdvice')(build, jg(items), none, 0, 11, { guide: guideFor(eve, calm, jg(items)) })].map((x) => x.id); reset(); return a; };
+  assert.strictEqual(ea([])[0], '1082', 'Dark Seal først'); assert.strictEqual(ea(['1082'])[0], '3100'); assert(!ea(['1082']).includes('1082')); assert(!ea(['3100']).includes('1082')); assert.strictEqual(ea(['1082', '3100', '3020'])[0], '3089');
+  ctx.gs = [[2, 1], [3, 1], [5, 1], [8, 0], [9, 1], [11, 0], [6, 0]].map(([deaths, w]) => ({ championId: Number(eve), gameMode: 'CLASSIC', deaths, result: w ? 'Sejr' : 'Nederlag' }));
+  run('history.games = gs'); assert(/won 3 of 3 with 5 deaths or fewer, and 1 of 3 with 7/.test(run('guideOwnTip')(eve))); run('history.games = []'); assert.strictEqual(run('guideOwnTip')(eve), null);
   console.log('guide: alle tests bestået');
 })().catch((e) => { console.error('FEJL:', e); process.exitCode = 1; }).finally(() => fs.rmSync(tmp, { recursive: true, force: true }));
